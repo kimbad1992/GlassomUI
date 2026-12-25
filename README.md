@@ -10,11 +10,11 @@
 
 ## 같은 화면에 두 가지 유리
 
-| 살펴볼 곳 | Prism · 기본값 | Dew · 웹 전용 |
+| 살펴볼 곳 | Prism · 기본값 | Dew · 웹 및 Android |
 | --- | --- | --- |
 | 카드 너머의 풍경 | 가운데까지 볼록하게 굴절되고 밝은 부분이 테두리를 따라 번집니다. | 중심은 평평하고 가장자리에서 장면이 접힙니다. 색 분산이 없습니다. |
-| 슬라이더와 스위치 | 투명한 손잡이 안에서 레일이 확대됩니다. | 평소에는 흰 손잡이가 보이고, 누르거나 움직일 때 유리로 바뀝니다. |
-| 하단 메뉴 | 배경 사진을 비춥니다. | 메뉴 아래로 스크롤되는 내용도 비칩니다. |
+| 슬라이더와 스위치 | 투명한 손잡이 안에서 레일이 확대됩니다. | 흰 손잡이를 사용합니다. 웹에서는 누르거나 움직일 때 유리로 바뀝니다. |
+| 하단 메뉴 | 배경 사진을 비춥니다. | 배경 사진을 비춥니다. Chromium에서는 메뉴 아래로 스크롤되는 내용도 비칩니다. |
 | 어울리는 화면 | 사진, 대시보드, 조작부의 움직임이 중요한 화면 | 긴 목록, 읽을 내용이 많은 카드와 설정 화면 |
 
 ![왼쪽 두 장은 도시의 다크 테마, 오른쪽 두 장은 숲의 라이트 테마. 각각 Prism과 Dew를 50%로 맞춘 비교](skills/glassomui/references/images/styles.webp)
@@ -153,13 +153,21 @@ python3 skills/glassomui/scripts/export.py web my-app/glass
 
 [웹 API와 배경 연결](skills/glassomui/references/web.md)　·　[화면 설계와 접근성](skills/glassomui/references/design.md)　·　[굴절 계산](skills/glassomui/references/optics.md)　·　[공통 디자인 토큰](skills/glassomui/tokens.json)
 
+## Android 예제
+
+Android Studio에서 [examples/android](examples/android)를 열고 `:sample`을 실행하세요. 도시·호수·숲 사진 위에서 Prism과 Dew를 전환하고 각 스타일의 불투명도를 조절할 수 있습니다. **알림 설정 예시 열기**를 누르면 시트 안의 카드, 입력칸, 시간대 슬라이더에도 선택한 스타일이 적용됩니다.
+
+Android 예제와 Dew 지원 코드는 v4.0.0 배포 이후에 추가됐습니다. 이 저장소에서 예제와 공용 소스를 함께 받으세요.
+
+[라이브러리 빌드와 연결 방법](examples/android/README.md) · [Compose 예제 소스](examples/android/sample/src/main/java/dev/glassomui/sample/MainActivity.kt)
+
 ## 지원 환경
 
 | 환경 | 구현과 범위 |
 | --- | --- |
 | 웹 · WebGL 2 | Prism과 Dew를 지원합니다. Dew의 하단 메뉴는 Chromium에서 뒤의 내용을 굴절시킵니다. SVG 배경 필터를 지원하지 않는 브라우저에서는 흐림과 색조를 적용합니다. |
 | 웹 · 대체 렌더링 | WebGL 2가 없으면 Canvas 2D로 Prism을 그립니다. 캔버스도 쓸 수 없으면 기본 화면을 유지합니다. 시스템의 동작 줄이기와 강제 색상 설정을 우선합니다. |
-| [Android](skills/glassomui/assets/native/android) | Compose 및 Views에서 Prism을 사용합니다. 굴절에는 API 33 이상의 하드웨어 가속과 AGSL이 필요합니다. |
+| [Android](skills/glassomui/assets/native/android) | Compose에서 Prism과 Dew를 전환하고 Views에서 두 스타일의 유리판을 그립니다. API 33 이상에서 하드웨어 가속과 AGSL로 굴절을 구현합니다. |
 | [Apple](skills/glassomui/assets/native/apple) | iOS 17 또는 macOS 14 이상에서 SwiftUI와 Metal로 Prism을 그립니다. |
 | [GLSL](skills/glassomui/assets/native/glsl/glass.frag) | 직접 만든 렌더러에 장면 텍스처와 유리 영역을 전달해 Prism을 그립니다. |
 

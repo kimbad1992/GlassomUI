@@ -1,6 +1,6 @@
 ---
 name: glassomui
-description: '웹과 네이티브 앱에 GlassomUI를 적용하거나 검토할 때 사용한다. 웹에서 Prism과 Dew의 선택, 유리 불투명도, 조작부와 시트, 배경 굴절과 접근성을 구현한다. Android와 Apple에서는 Prism과 공통 디자인 토큰을 사용한다. Use for GlassomUI 4, refractive surfaces, the web kit, Android Compose, SwiftUI and GLSL.'
+description: '웹과 네이티브 앱에 GlassomUI를 적용하거나 검토할 때 사용한다. 웹과 Android에서 Prism과 Dew의 선택, 유리 불투명도, 조작부와 시트, 배경 굴절과 접근성을 구현한다. Apple에서는 Prism과 공통 디자인 토큰을 사용한다. Use for GlassomUI 4, refractive surfaces, the web kit, Android Compose, SwiftUI and GLSL.'
 ---
 
 # GlassomUI Unified Design System (`v4.0.0`)
@@ -15,13 +15,13 @@ description: '웹과 네이티브 앱에 GlassomUI를 적용하거나 검토할 
    - **Apple (iOS 17+ / macOS 14+):** `python3 scripts/export.py apple <dest>` (`GlassomTokens.swift`, `GlassomUI.swift`, `GlassomUI.metal`, `GlassomSwiftUIKit.swift`)
    - **독립 GLSL:** `python3 scripts/export.py glsl <dest>` (`glass.frag`)
 2. **루트 마운트 & 실제 광학 엔진 연결:**
-   - **웹:** `glassomui-all.css` + `glassomui.js` 1-Link 연결, `<div class="xg-shell">`에 `GlassomUI.mount(root, options)` 호출. 유리 스타일은 `style: 'prism'`(기본)과 `'dew'` 중 하나를 앱 전체에 쓴다([차이와 고르는 법](references/web.md#유리-스타일-고르기-prism--dew)). Dew는 웹 전용이다.
-   - **Android Compose:** 화면 루트를 `GlassomBackdrop(darkTheme, opacityPercent, wallpaper, preset, brand)`로 감싸 `GlassomScene` + `GlassOptics`(실제 AGSL `RuntimeShader`)를 자동 바인딩한다. (`GlassOptics.supportsRefraction()` 로그로 하드웨어 AGSL 가동 확인 필수.)
-   - **Android Views:** `GlassomScene`으로 `sharp`/`mist`/`illumination` 3장 셰이더를 생성해 `scene.bindTo(glassOptics)`로 연결한다.
+   - **웹:** `glassomui-all.css` + `glassomui.js` 1-Link 연결, `<div class="xg-shell">`에 `GlassomUI.mount(root, options)` 호출. 유리 스타일은 `style: 'prism'`(기본)과 `'dew'` 중 하나를 앱 전체에 쓴다([차이와 고르는 법](references/web.md#유리-스타일-고르기-prism--dew)).
+   - **Android Compose:** 화면 루트를 `GlassomBackdrop(glassStyle = style, darkTheme = dark, opacityPercent = opacity)`로 감싸 `GlassomScene` + `GlassOptics`(실제 AGSL `RuntimeShader`)를 자동 바인딩한다. `GlassStyle.Prism`은 기본 22%, `GlassStyle.Dew`는 기본 50%로 시작하고 불투명도는 스타일별로 기억한다. (`GlassOptics.supportsRefraction()` 로그로 하드웨어 AGSL 가동 확인 필수.)
+   - **Android Views:** `GlassomScene`으로 `sharp`/`mist`/`frosted`/`illumination` 4장 셰이더를 생성해 `scene.bindTo(glassOptics)`로 연결한다.
    - **Apple SwiftUI:** `GlassomPresetBackdrop` 또는 불투명 배경 이미지에 `.glassomUI(...)`와 `.glassomTheme(isDark:brand:)`를 적용한다.
 3. **표준 컴포넌트 & 템플릿 조립 (커스텀 흉내 금지):**
    - **웹:** [templates/](templates/) 및 [공식 클래스 표](references/design.md#화면을-구성한다-공식-컴포넌트-카탈로그)의 `.xg-*` 조합.
-   - **Android Compose:** `GlassomTopBar`, `GlassomCard`(Layer 1 초투명), `GlassomHeroBanner`, `GlassomPillNav`(Prism `Role.SELECTION` 크리스털 활성 탭), `GlassomButton`(Primary 틴트 리퀴드 글래스 / 카드 위 중첩 버튼 Layer 2 프로스티드), `GlassomIconButton`, `GlassomSegment`, `GlassomChoicePill`, `GlassomQuickTile`, `GlassomSlider`(Prism 해석적 벡터 레일 + 크리스털 렌즈), `GlassomSwitch`(Prism Eclipse 반투명 크리스털 캡슐 + `sin(π·t)` 탄성 유리 칩), `GlassomInputPill`, `GlassomSheet`(Layer 2 최상단 겹침 `+22%` 프로스티드 시트), `GlassomRow`, `GlassomMeter`, `GlassomBadge`만 조합한다.
+   - **Android Compose:** `GlassomTopBar`, `GlassomCard`(Layer 1 초투명), `GlassomHeroBanner`, `GlassomPillNav`(Prism `Role.SELECTION` 크리스털 활성 탭), `GlassomButton`(Primary 틴트 리퀴드 글래스 / 카드 위 중첩 버튼 Layer 2 프로스티드), `GlassomIconButton`, `GlassomSegment`, `GlassomChoicePill`, `GlassomQuickTile`, `GlassomSlider`, `GlassomRangeSlider`, `GlassomSwitch`(Prism 크리스털 렌즈 또는 Dew 흰색 손잡이), `GlassomInputPill`, `GlassomSheet`(Layer 2 최상단 겹침 `+22%` 프로스티드 시트), `GlassomRow`, `GlassomMeter`, `GlassomBadge`만 조합한다.
    - **Apple SwiftUI:** `GlassomSwiftUIKit.swift`의 공식 컴포넌트 + `.glassomUI(...)` 조합.
 4. **호스트 기능 연결:** 기존 이벤트, 라우팅, 접근성 이름, 실제 데이터에 연결한다. 예제의 가짜 데이터·사진·내비게이션 문구는 제품에 옮기지 않는다.
 5. **자동 정합성 검증 (필수 게이트):**

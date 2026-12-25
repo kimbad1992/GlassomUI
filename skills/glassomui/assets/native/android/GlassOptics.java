@@ -76,6 +76,13 @@ public final class GlassOptics {
     public void draw(Canvas canvas, RectF bounds, float radiusPx, int opacity, float frostLevel,
                      int tintColor, float tintAlpha, Role role,
                      boolean highContrast, boolean reduceTransparency, boolean darkInk) {
+        draw(canvas, bounds, radiusPx, opacity, frostLevel, tintColor, tintAlpha, role,
+                highContrast, reduceTransparency, darkInk, false);
+    }
+
+    public void draw(Canvas canvas, RectF bounds, float radiusPx, int opacity, float frostLevel,
+                     int tintColor, float tintAlpha, Role role, boolean highContrast,
+                     boolean reduceTransparency, boolean darkInk, boolean dew) {
         if (bounds.isEmpty()) return;
         final float half = .5f * Math.min(bounds.width(), bounds.height());
         final float r = radiusPx > 0 ? Math.min(radiusPx, half) : half;
@@ -91,7 +98,7 @@ public final class GlassOptics {
                 paint.setColor(darkInk ? Color.rgb(237, 244, 253) : Color.rgb(20, 38, 63));
             }
         } else if (engine != null && canvas.isHardwareAccelerated()) {
-            paint.setShader(engine.bind(canvas, bounds, density, r, amount, frost, tintColor, tintA, role, highContrast, !darkInk));
+            paint.setShader(engine.bind(canvas, bounds, density, r, amount, frost, tintColor, tintA, role, highContrast, !darkInk, dew));
         } else {
             final boolean nested = role == Role.SELECTION || role == Role.KNOB;
             paint.setShader(nested || (amount == 0 && frost == 0) ? sharp : (frost > 0.25f ? frosted : mist));
@@ -103,7 +110,9 @@ public final class GlassOptics {
                 return;
             }
             if (nested) return;
-            paint.setColor(Color.argb(Math.round(255f * amount), 251, 251, 254));
+            paint.setColor(darkInk
+                ? Color.argb(Math.round(255f * amount), 251, 251, 254)
+                : Color.argb(Math.round(255f * amount), 20, 38, 63));
         }
         canvas.drawRoundRect(bounds, r, r, paint);
         paint.setShader(null);
@@ -115,12 +124,19 @@ public final class GlassOptics {
      */
     public void drawPrismSlider(Canvas canvas, RectF bounds, float value01, int accentColor,
                                 boolean darkMode, boolean highContrast, boolean reduceTransparency) {
+        drawPrismSlider(canvas, bounds, -1f, value01, accentColor, darkMode, highContrast, reduceTransparency);
+    }
+
+    /** A negative start anchors the rail at zero without drawing a second thumb. */
+    void drawPrismSlider(Canvas canvas, RectF bounds, float start01, float value01, int accentColor,
+                         boolean darkMode, boolean highContrast, boolean reduceTransparency) {
         if (bounds.isEmpty()) return;
         final float v = Math.max(0f, Math.min(1f, value01));
+        final float start = Math.min(start01, v);
         paint.setAlpha(255);
         paint.setShader(null);
         if (!reduceTransparency && ready && engine != null && canvas.isHardwareAccelerated()) {
-            paint.setShader(engine.bindSlider(bounds, density, v, accentColor, darkMode, highContrast));
+            paint.setShader(engine.bindSlider(bounds, density, start, v, accentColor, darkMode, highContrast));
             canvas.drawRect(bounds, paint);
             paint.setShader(null);
             return;
@@ -128,16 +144,21 @@ public final class GlassOptics {
         // Clean accessible fallback for API <33, software canvas, or reduced transparency
         final float cy = bounds.centerY();
         final float halfThumb = 24f * density;
-        final float left = bounds.left + halfThumb;
-        final float right = Math.max(left + 1f, bounds.right - halfThumb);
+        final float inset = Math.min(32f * density, bounds.width() * 0.5f);
+        final float left = bounds.left + inset;
+        final float right = bounds.right - inset;
+        final float from = left + (right - left) * Math.max(0f, start);
         final float at = left + (right - left) * v;
         final float railR = 3.1f * density;
         paint.setColor(darkMode ? 0x4AEEF5FF : 0x380D2B4A);
         canvas.drawRoundRect(left - railR, cy - railR, right + railR, cy + railR, railR, railR, paint);
         paint.setColor(0xFF000000 | (accentColor & 0x00FFFFFF));
-        canvas.drawRoundRect(left - railR, cy - railR, Math.max(left + railR, at), cy + railR, railR, railR, paint);
+        canvas.drawRoundRect(from - railR, cy - railR, at + railR, cy + railR, railR, railR, paint);
         paint.setColor(darkMode ? 0xFFE6F2FF : Color.WHITE);
         final float thH = 15.8f * density;
+        if (start >= 0f) {
+            canvas.drawRoundRect(from - halfThumb, cy - thH, from + halfThumb, cy + thH, thH, thH, paint);
+        }
         canvas.drawRoundRect(at - halfThumb, cy - thH, at + halfThumb, cy + thH, thH, thH, paint);
     }
 
@@ -189,6 +210,7 @@ public final class GlassOptics {
             uniform float density;
             uniform float corner;
             uniform float veil;
+            uniform float dew;
             uniform float frostLevel;
             uniform float4 tintRgba;
             uniform float role;
@@ -320,6 +342,41 @@ public final class GlassOptics {
                 float sd = len + min(max(abs(a.x) - halfSize.x + r, abs(a.y) - halfSize.y + r), 0.0) - r;
                 float d = max(0.0, -sd);
 
+                // GlassomUI 4.0 dewFrag / glassTone, sampled from the Android scene layers.
+                if (dew > 0.5) {
+                    float side = min(size.x, size.y);
+                    float big = smoothstep(60.0, 106.0, side);
+                    float topLayer = step(0.9, frostLevel);
+                    float haze = max(max(topLayer, contrast), min(1.0, 2.0 * veil));
+                    float solid = max(max(0.3 * topLayer, 0.72 * contrast), 2.0 * veil - 1.0);
+                    float k = side * mix(1.0, 0.75, haze);
+                    float t = max(0.0, 1.0 - d / max(0.001, min(20.0, 0.36 * k)));
+                    float shift = min(60.0, 0.65 * k) * (1.0 - sqrt(max(0.0, 1.0 - t*t)));
+                    float2 samplePos = p - n * shift;
+                    float3 base = mix(readSharp(samplePos), readSoft(samplePos), max(big * haze, frostLevel));
+                    float3 c = mix(base, readFrost(samplePos), mix(0.72, 0.775, big) * haze);
+                    float3 weights = float3(0.2126, 0.7152, 0.0722);
+                    float l = dot(c, weights);
+                    float3 hue = c - l;
+                    float3 clearTone = 0.1255 + 0.957 * (l + 1.11 * hue);
+                    float dark = 0.1255 + l * (mix(1.0, 0.984, big) - mix(0.40, 0.635, big) * l);
+                    float lit = mix(0.5216 + 0.47*l, 0.5294 + l*(0.53 - 0.063*l), big);
+                    float3 regular = darkMode > 0.5 ? dark + mix(1.12, 0.98, big)*hue : lit + 0.95*hue;
+                    float3 wall = darkMode > 0.5 ? float3(27,28,32)/255.0 : float3(244,245,249)/255.0;
+                    c = mix(clamp(mix(clearTone, regular, haze), 0.0, 1.0), wall, solid);
+                    // Shade the tinted body first so its highlight remains neutral. Android
+                    // clips to the round rect, so place the side shadow just inside the edge.
+                    c = mix(c, tintRgba.rgb, tintRgba.a);
+                    float up = n.y*n.y;
+                    float cap = up*up*up*up;
+                    float sideShadow = (1.0-up) * max(0.0, 1.0-d/1.15);
+                    float contact = exp(-abs(d-1.8)/1.4);
+                    c *= 1.0 - 0.17*sideShadow - (0.035 + 0.035*max(n.y, 0.0))*contact;
+                    float shine = 0.32*max(0.0, 1.0-d/1.5)*(0.65*up+0.35*cap*cap) + 0.12*exp(-d/2.2)*cap;
+                    c += shine * mix(1.0 + 1.2*dot(c, weights), darkMode > 0.5 ? 0.55 : 0.4, haze) * (1.0-0.7*solid);
+                    return half4(c, 1.0);
+                }
+
                 bool selection = role >= 0.5 && role < 1.5;
                 bool knob = role >= 1.5 && role < 2.5;
                 bool nested = selection || knob;
@@ -428,8 +485,11 @@ public final class GlassOptics {
                         }
                     }
 
+                    // Keep dark-mode panes legible even at high opacity (50..100%) by shifting
+                    // from airy crystal glaze at low veil toward deep smoked glass at high veil.
+                    float darkSmoke = max(frostLevel * 0.72, smoothstep(0.25, 0.80, veil) * 0.88);
                     float3 veilCol = darkMode > 0.5
-                        ? mix(float3(0.984, 0.984, 0.996), float3(0.11, 0.17, 0.29), frostLevel * 0.72)
+                        ? mix(float3(0.984, 0.984, 0.996), float3(0.09, 0.15, 0.26), darkSmoke)
                         : float3(0.980, 0.988, 1.000);
                     rgb = mix(scene, veilCol, veil) + light;
 
@@ -502,6 +562,7 @@ public final class GlassOptics {
             uniform shader backdrop;
             uniform float4 bounds;
             uniform float density;
+            uniform float startValue;
             uniform float value;
             uniform float4 accentCol;
             uniform float darkMode;
@@ -525,10 +586,13 @@ public final class GlassOptics {
                 float2 sz = bounds.zw / density;
                 float cy = sz.y * 0.5;
                 float2 h = float2(24.0, 15.8);
-                float left = h.x;
-                float right = max(left + 1.0, sz.x - h.x);
+                float left = min(h.x + 8.0, sz.x * 0.5);
+                float right = sz.x - left;
+                float fromX = mix(left, right, max(0.0, startValue));
                 float at = mix(left, right, value);
-                float2 thumb = float2(at, cy);
+                // Render the nearer lens, sampling the same analytic range at both ends.
+                bool first = startValue >= 0.0 && p.x < (fromX + at) * 0.5;
+                float2 thumb = float2(first ? fromX : at, cy);
                 float2 a = p - thumb;
                 float r = h.y;
                 float2 edge = a - clamp(a, -h + r, h - r);
@@ -538,7 +602,7 @@ public final class GlassOptics {
                 float d = max(0.0, -sd);
 
                 float fieldOut = railAt(p, left, right, cy, 3.1);
-                float fillOut = railAt(p, left, at, cy, 3.1) * smoothstep(0.0, 1.0, at - left);
+                float fillOut = railAt(p, fromX, at, cy, 3.1) * smoothstep(0.0, 1.0, at - fromX);
                 float3 muted = mix(float3(0.05, 0.17, 0.29), float3(0.94, 0.966, 1.0), darkMode);
                 float castDist = boxDist(a - float2(0.0, 2.0), h, r);
                 float shadow = 0.22 * peak(max(0.0, castDist) / 6.5) * (1.0 - 0.72 * fieldOut);
@@ -560,7 +624,7 @@ public final class GlassOptics {
                 float3 plate = mix(rawPlate, cardVeil, darkMode > 0.5 ? 0.14 : 0.20);
 
                 float field = railAt(q, left, right, cy, 3.1);
-                float fillAt = railAt(q, left, at, cy, 3.1) * smoothstep(0.0, 1.0, at - left);
+                float fillAt = railAt(q, fromX, at, cy, 3.1) * smoothstep(0.0, 1.0, at - fromX);
                 float3 outer = mix(plate, muted, (0.20 + 0.09 * darkMode) * field);
                 outer = mix(outer, accentCol.rgb, fillAt);
 
@@ -569,8 +633,8 @@ public final class GlassOptics {
                 float ring = smoothLine(d - 0.52, 0.46);
                 float flare = pow(sat(abs(dot(n, float2(0.56, 0.83)))), 4.0);
                 if (contrast < 0.5) {
-                    float fR = railAt(q + a * 0.045, left, at, cy, 3.1);
-                    float fB = railAt(q - a * 0.045, left, at, cy, 3.1);
+                    float fR = railAt(q + a * 0.045, fromX, at, cy, 3.1);
+                    float fB = railAt(q - a * 0.045, fromX, at, cy, 3.1);
                     glass.rb = mix(glass.rb, mix(plate.rb, accentCol.rb, float2(fR, fB)), 0.42 * f);
                 }
 
@@ -714,7 +778,8 @@ public final class GlassOptics {
         }
 
         Shader bind(Canvas canvas, RectF b, float density, float r, float amount, float frostLevel,
-                    int tintColor, float tintAlpha, Role role, boolean contrast, boolean darkMode) {
+                    int tintColor, float tintAlpha, Role role, boolean contrast, boolean darkMode, boolean dew) {
+            shader.setFloatUniform("dew", dew ? 1f : 0f);
             shader.setFloatUniform("paneRect", b.left, b.top, b.width(), b.height());
             shader.setFloatUniform("sceneSize", canvas.getWidth(), canvas.getHeight());
             shader.setFloatUniform("density", density);
@@ -729,9 +794,10 @@ public final class GlassOptics {
             return shader;
         }
 
-        Shader bindSlider(RectF b, float density, float value01, int accentColor, boolean darkMode, boolean contrast) {
+        Shader bindSlider(RectF b, float density, float start, float value01, int accentColor, boolean darkMode, boolean contrast) {
             sliderShader.setFloatUniform("bounds", b.left, b.top, b.width(), b.height());
             sliderShader.setFloatUniform("density", density);
+            sliderShader.setFloatUniform("startValue", start);
             sliderShader.setFloatUniform("value", value01);
             sliderShader.setFloatUniform("accentCol",
                 Color.red(accentColor) / 255f, Color.green(accentColor) / 255f, Color.blue(accentColor) / 255f, 1f);

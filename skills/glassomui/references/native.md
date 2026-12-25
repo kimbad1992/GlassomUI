@@ -11,7 +11,7 @@ python3 scripts/export.py glsl ../glass-shader
 
 ## 장면과 좌표계
 
-빛이 모이는 방향은 판의 중심이 전체 장면 어디에 놓이는지에 따라 달라진다. Android에서는 그리는 Canvas 크기와 같은 좌표로 세 셰이더를 준비한다. SwiftUI에서는 배경 레이어 전체의 경계와 그 안의 판 영역을 전달한다. GLSL의 `uvRect`는 원점과 부호 있는 크기다. 텍스처의 위아래가 뒤집혔으면 세로 크기에도 그 부호를 적용한다. 판 너머를 읽는 원형에 잘린 사진 한 조각을 넘기면 외부 풍경이 휘어 들어오지 않는다.
+빛이 모이는 방향은 판의 중심이 전체 장면 어디에 놓이는지에 따라 달라진다. Android에서는 그리는 Canvas 크기와 같은 좌표로 네 셰이더를 준비한다. SwiftUI에서는 배경 레이어 전체의 경계와 그 안의 판 영역을 전달한다. GLSL의 `uvRect`는 원점과 부호 있는 크기다. 텍스처의 위아래가 뒤집혔으면 세로 크기에도 그 부호를 적용한다. 판 너머를 읽는 원형에 잘린 사진 한 조각을 넘기면 외부 풍경이 휘어 들어오지 않는다.
 
 [4도형 차별화 풀바디 곡면(`prismRay`)과 윤곽선 추적 TIR 광도파관](optics.md)은 `PANE`과 `DOCK`에 적용된다. 모서리 반경과 종횡비에 따라 사각형 카드(`slab`) · 둥근 정사각(`squircle`) · 캡슐(`capsule`) · 원형(`disk`)의 가중치가 연속 연결된다. 선택 렌즈와 손잡이는 이미 완성된 바탕을 사용하므로 별도 유백색을 더하지 않는다. 모든 예시에서 곡면은 배경에만 적용한다.
 
@@ -29,10 +29,30 @@ python3 scripts/export.py glsl ../glass-shader
 ## Android (Jetpack Compose 공식 키트 & Views)
 
 `python3 scripts/export.py android <dest>`는 패키지 `dev.glassomui` 아래에 4개 공식 파일을 복사한다:
-- [GlassomTokens.java](../assets/native/android/GlassomTokens.java): `tokens.json`과 1:1 자동 동기화된 컬러·반경(`CARD = 28f`, `CARD_COMPACT = 24f`, `SHEET = 32f`, `PILL = 999f`)·여백(`TOUCH_MIN = 44f`)·광학 2단 레이어링(`FROSTED_BLUR_DP = 9.5f`, `LAYER2_OPACITY_BOOST = 22`, `LAYER2_NESTED_BOOST = 14`, `SLIDER_TRACK_DP = 6.2f`)·엘리베이션·스크림 상수.
+- [GlassomTokens.java](../assets/native/android/GlassomTokens.java): `tokens.json`과 1:1 자동 동기화된 컬러·반경(`CARD = 28f`, `CARD_COMPACT = 24f`, `SHEET = 32f`, `PILL = 999f`)·여백(`TOUCH_MIN = 44f`)·광학 2단 레이어링(`FROSTED_BLUR_DP = 9.5f`, `LAYER2_OPACITY_BOOST = 22`, `LAYER2_NESTED_BOOST = 10`, `SLIDER_TRACK_DP = 6.2f`)·엘리베이션·스크림 상수.
 - [GlassOptics.java](../assets/native/android/GlassOptics.java): API 33+ 하드웨어 가속 AGSL `RuntimeShader` 광학 엔진(`draw` 4도형 + Layer 2 프로스티드 + 틴트 CTA + Prism `Role.SELECTION` 렌즈, `drawPrismSlider` 0-할당 해석적 벡터 슬라이더, `drawPrismSwitch` Prism Eclipse 탄성 크리스털 스위치, `getLastError()` 진단 포함).
 - [GlassomScene.java](../assets/native/android/GlassomScene.java): 배경 사진(`buildFromBitmap`) 또는 내장 광학 프리셋(`Preset.AZURE` · `GRAPHITE` · `CRYSTAL` · `PASTEL`)에서 `sharp` · `mist(2.35dp)` · `frosted(9.5dp)` · `illumination(5.2dp)` 4장 `BitmapShader`(`FILTER_MODE_LINEAR`)를 25ms 내에 자동 생성·바인딩하는 씬 빌더.
-- [GlassomComposeKit.kt](../assets/native/android/GlassomComposeKit.kt): Jetpack Compose 공식 컴포넌트 키트(`GlassomBackdrop`, `LocalGlassomLayerDepth` 자동 2단 프로스티드 승격, `Modifier.glassomPane`, `GlassomTopBar`, `GlassomCard`, `GlassomHeroBanner`, `GlassomPillNav`[Prism `Role.SELECTION` 렌즈], `GlassomButton`[Primary 틴트 리퀴드 글래스 / 카드 내 중첩 버튼 Layer 2 프로스티드], `GlassomIconButton`, `GlassomSegment`, `GlassomChoicePill`, `GlassomQuickTile`, `GlassomSlider`[Prism 해석적 벡터 슬라이더], `GlassomSwitch`[Prism Eclipse 탄성 크리스털 토글], `GlassomInputPill`, `GlassomSheet`[Layer 2 최상단 `+22%` 프로스티드 시트], `GlassomRow`, `GlassomMeter`, `GlassomBadge`).
+- [GlassomComposeKit.kt](../assets/native/android/GlassomComposeKit.kt): Jetpack Compose 공식 컴포넌트 키트(`GlassomBackdrop`, `LocalGlassomLayerDepth` 자동 2단 프로스티드 승격, `Modifier.glassomPane`, `GlassomTopBar`, `GlassomCard`, `GlassomHeroBanner`, `GlassomPillNav`[Prism `Role.SELECTION` 렌즈], `GlassomButton`[Primary 틴트 리퀴드 글래스 / 카드 내 중첩 버튼 Layer 2 프로스티드], `GlassomIconButton`, `GlassomSegment`, `GlassomChoicePill`, `GlassomQuickTile`, `GlassomSlider`와 `GlassomRangeSlider`[한 손잡이와 두 손잡이], `GlassomSwitch`[Prism Eclipse 탄성 크리스털 토글], `GlassomInputPill`, `GlassomSheet`[Layer 2 최상단 `+22%` 프로스티드 시트], `GlassomRow`, `GlassomMeter`, `GlassomBadge`).
+
+### Prism과 Dew 전환
+
+기존 `GlassomBackdrop { … }` 호출은 Prism으로 시작한다. 스타일을 바꿀 때는 루트에서 `glassStyle`을 지정한다. `opacityPercent`를 생략하면 Prism은 22%, Dew는 50%다. 사용자가 조정한 값은 각 스타일의 이름을 키로 저장한다.
+
+```kotlin
+var style by rememberSaveable { mutableStateOf(GlassStyle.Prism) }
+GlassomBackdrop(glassStyle = style) {
+    GlassomCard {
+        GlassomSegment(
+            options = GlassStyle.entries.map { it.name },
+            selectedIndex = style.ordinal,
+            onSelect = { style = GlassStyle.entries[it] },
+            onGlassSurface = true,
+        )
+    }
+}
+```
+
+카드와 시트의 자식도 각자의 위치에서 장면을 읽는다. 직접 만든 섹션에는 `Modifier.glassomPane(radiusDp = GlassomTokens.RadiusDp.CONTROL.dp)`를, 선택형 버튼에는 `Modifier.glassomChoiceSurface(selected)`를 적용한다. Dew의 기본 선택 표시는 이미 렌더링된 바탕 위에 얹는다. 굴절을 지원하지 않는 기기에서는 비트맵과 색조를 사용한다.
 
 ### Jetpack Compose 권장 사용법 (가짜 글래스 금지)
 
@@ -59,7 +79,7 @@ GlassomBackdrop(
         GlassomPillNav(items = tabs, selectedIndex = tab, onSelect = { tab = it })
     }
     GlassomSheet(visible = showSheet, title = "새 알람 추가", onDismiss = { showSheet = false }) {
-        GlassomInputPill(value = name, onValueChange = { name = it }, placeholder = "알람 이름", onGlassSurface = false)
+        GlassomInputPill(value = name, onValueChange = { name = it }, placeholder = "알람 이름", onGlassSurface = true)
         GlassomButton(text = "알람 저장", variant = GlassomButtonVariant.Primary, fullWidth = true) { }
     }
 }
@@ -75,16 +95,18 @@ float density = getResources().getDisplayMetrics().density;
 GlassOptics glass = new GlassOptics(density);
 GlassomScene scene = new GlassomScene(density);
 
-// onSizeChanged 등에서 사진 또는 프리셋 배경으로 3장 BitmapShader를 한 번에 준비한다.
+// onSizeChanged 등에서 사진 또는 프리셋 배경으로 4장 BitmapShader를 한 번에 준비한다.
 scene.buildFromBitmap(w, h, wallpaperBitmap, lightMode); // 또는 scene.buildPreset(w, h, GlassomScene.Preset.AZURE, lightMode);
 scene.bindTo(glass);
 
 // onDraw에서 배경을 먼저 그린 뒤 호출한다. bounds와 radius는 실제 px이다.
 scene.drawBackdrop(canvas);
 RectF bounds = new RectF(16*density, 32*density, getWidth()-16*density, 124*density);
-glass.draw(canvas, bounds, 0, 22, GlassOptics.Role.PANE,
-           highContrast, reduceTransparency, lightMode);
-scene.drawReadabilityTint(canvas, bounds, 0, 22, highContrast);
+boolean dew = true;
+int opacity = dew ? GlassomTokens.Optics.DEFAULT_OPACITY : GlassomTokens.Optics.APP_OPACITY;
+glass.draw(canvas, bounds, 0, opacity, 0f, 0, 0f, GlassOptics.Role.PANE,
+           highContrast, reduceTransparency, lightMode, dew);
+if (!dew) scene.drawReadabilityTint(canvas, bounds, 0, opacity, highContrast);
 // 이후 라벨과 포커스 표시를 그린다.
 ```
 
