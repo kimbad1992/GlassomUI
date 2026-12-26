@@ -10,6 +10,7 @@ import {decode} from '../../skills/glassomui/scripts/verify/pixels.mjs';
 import {stats} from '../../skills/glassomui/scripts/verify/evidence.mjs';
 
 const [input, out] = process.argv.slice(2);
+const fractional=process.argv.includes('--fractional');
 mkdirSync(out);
 const {chromium} = createRequire(resolve('package.json'))(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
@@ -67,13 +68,16 @@ function estimate(sample,templates) {
 async function run(name, html) {
   const filename=join(out,name+'.html');
   writeFileSync(filename,html);
-  const page=await browser.newPage({viewport:{width:1280,height:800},locale:'ko-KR'});
+  const page=await browser.newPage({viewport:{width:1280,height:fractional?802:800},
+    deviceScaleFactor:fractional?1.25:1,locale:'ko-KR'});
+  page.setDefaultTimeout(7000);
   await page.addInitScript(probe);
   await page.goto(pathToFileURL(filename).href+'#home');
   await page.waitForSelector('#prism-glassom[data-ready][data-surface]');
   await page.evaluate(()=>document.fonts.ready);
   await tick(page);
   const actual=await page.evaluate(()=>document.querySelector('.pg-art').getContext('webgl2').getContextAttributes().desynchronized);
+  const layers=await page.locator('.pg-art').count();
   const cdp=await page.context().newCDPSession(page);
   const start=await page.locator('.pg-grip').boundingBox();
   const move=offset=>page.mouse.move(start.x+start.width/2+offset,start.y+start.height/2);
@@ -144,7 +148,7 @@ async function run(name, html) {
     assert.deepEqual(mirror[1],[mirror[0][0],true]);
     await page.waitForSelector('.pg-double',{state:'detached'});
     await page.waitForTimeout(650);
-    const surface=page.locator('.pg-art');
+    const surface=page.locator('.pg-art').first();
     await surface.evaluate(el=>{
       window.restore=el.getContext('webgl2').getExtension('WEBGL_lose_context');
       restore.loseContext();
@@ -155,6 +159,8 @@ async function run(name, html) {
     await page.waitForSelector('#prism-glassom[data-surface]:not([data-cpu])');
     await tick(page);
     assert.ok(Math.abs(await position()-initial-24)<.01);
+    assert.equal(await page.locator('.pg-art:visible').count(),1);
+    assert.equal(await page.locator('.pg-art').count(),layers);
   }
   await page.close();
   const frames=[];
@@ -167,7 +173,7 @@ async function run(name, html) {
       writeFileSync(join(out,name+'-'+frames.length+'.png'),bytes);
     frames.push({at:metadata.timestamp,edge,text,icon,lost,different});
   }
-  const summary={name,desynchronized:actual,observed:frames.length,lost:frames.filter(f=>f.lost).length,
+  const summary={name,desynchronized:actual,layers,observed:frames.length,lost:frames.filter(f=>f.lost).length,
     poses:new Set(frames.map(f=>f.edge).filter(Number.isFinite)).size,
     mismatch:frames.filter(f=>f.different).length,
     lateMismatch:late.sample.filter(f=>Math.abs(f.deck-f.submitted[0])>.01).length,
@@ -194,7 +200,7 @@ try {
     await run('batched',defer);
     await run('both',sync(defer));
   }else{
-    assert.equal(report[0].desynchronized,false);
+    assert.equal(report[0].layers,report[0].desynchronized?2:1);
     assert.ok(report[0].poses>=3,'Too few poses captured');
     assert.equal(report[0].mismatch,0);
     assert.equal(report[0].lateMismatch,0);

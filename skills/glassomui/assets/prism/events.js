@@ -20,12 +20,18 @@ function scaleWatch(){
   dpr.addEventListener('change',()=>{resize();scaleWatch()},{once:true});
 }
 scaleWatch();
-canvas.addEventListener('webglcontextlost',e=>{
-  e.preventDefault();lost=true;renderer=null;snap();runNow();
-});
-canvas.addEventListener('webglcontextrestored',()=>{
-  lost=false;context=null;renderer=null;changed=true;runNow();queue();
-});
+function watchContext(el){
+  const active=()=>el===canvas||el===alternate;
+  el.addEventListener('webglcontextlost',e=>{
+    if(!active())return;
+    e.preventDefault();lost=true;renderer=null;snap();runNow();
+  });
+  el.addEventListener('webglcontextrestored',()=>{
+    if(!active())return;
+    replacePainter();
+    lost=false;changed=true;runNow();queue();
+  });
+}
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){
     if(frameId)cancelAnimationFrame(frameId);frameId=0;snap();

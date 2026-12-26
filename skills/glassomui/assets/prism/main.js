@@ -2,7 +2,8 @@
 'use strict';
 const root=document.getElementById('prism-glassom');
 const $=s=>root.querySelector(s),all=s=>[...root.querySelectorAll(s)];
-const canvas=$('.pg-art'), view=$('.pg-view'), deck=$('.pg-deck'), dock=$('.pg-nav');
+const view=$('.pg-view'), deck=$('.pg-deck'), dock=$('.pg-nav');
+let canvas=$('.pg-art'), alternate=null;
 const grip=$('.pg-grip'), solar=$('.pg-sun'), slots=all('.pg-nav button'), pages=all('.pg-pane');
 const scenes=all('.pg-scenes button'),devices=all('.pg-switches button'),file=$('.pg-upload');
 const range=$('.pg-fader input'),fader=$('.pg-fader'), readout=$('.pg-readout output');
@@ -238,13 +239,55 @@ function popupRect(){
 }
 @@GLASS_GPU@@
 @@GLASS_CPU@@
+// At fractional device sizes Chromium samples a regular canvas and a
+// low-latency surface differently. Keep the original sampling on that path,
+// but draw into a hidden surface. Its visibility and the text position are
+// committed together. Never draw the scene twice in a frame.
+function pairedPainter(first,second){
+  let front=alternate,back=canvas;
+  return {draw(g,s){
+    (back===canvas?first:second).draw(g,s);
+    front.style.visibility='hidden';
+    back.style.visibility='visible';
+    const was=front;front=back;back=was;
+  }};
+}
+function replacePainter(){
+  const old=[canvas,alternate],next=canvas.cloneNode(false);
+  next.style.removeProperty('visibility');
+  canvas.replaceWith(next);alternate?.remove();
+  canvas=next;alternate=null;context=renderer=null;
+  for(const el of old)el?.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+}
 function setupPainter(){
-  if(renderer||flat.matches||lost)return;
+  if(flat.matches||lost||renderer?.cpu)return;
+  const fractional=!Number.isInteger(g.w*g.dpr)||!Number.isInteger(g.h*g.dpr);
+  // Avoid recreating the contexts while a window is being resized.
+  if(renderer){
+    if((fractional&&!renderer.fractional)||(!fractional&&alternate&&Number.isInteger(g.dpr)))replacePainter();
+    else return;
+  }
   try{
-    // The glass and the DOM text above it must share a compositor update.
-    context=canvas.getContext('webgl2',{alpha:false,depth:false,stencil:false,antialias:false,powerPreference:'default'});
-    if(context)renderer=glassGPU(canvas,context);
-    else renderer=glassCPU(canvas);
+    const options={alpha:false,depth:false,stencil:false,antialias:false,powerPreference:'default'};
+    context=canvas.getContext('webgl2',{...options,desynchronized:fractional});
+    if(!context){renderer=glassCPU(canvas);return}
+    if(fractional&&context.getContextAttributes()?.desynchronized){
+      const next=canvas.cloneNode(false);
+      const other=next.getContext('webgl2',{...options,desynchronized:true});
+      if(other){
+        alternate=next;
+        alternate.style.visibility='hidden';canvas.after(alternate);
+        watchContext(alternate);
+        renderer=pairedPainter(glassGPU(canvas,context),glassGPU(alternate,other));
+      }else{
+        replacePainter();
+        context=canvas.getContext('webgl2',options);
+      }
+    }
+    if(!context){renderer=glassCPU(canvas);return}
+    watchContext(canvas);
+    renderer??=glassGPU(canvas,context);
+    renderer.fractional=fractional;
   }catch(e){console.warn(e);lost=true;}
 }
 function paint(){
