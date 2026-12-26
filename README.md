@@ -8,18 +8,34 @@
 
 데모 파일을 저장해 브라우저에서 열고 오른쪽 위 톱니바퀴를 누르세요. **화면 설정 → 유리 스타일 → Dew**를 선택하면 누른 지점부터 새 스타일이 퍼집니다. 다시 **Prism**을 누르면 처음 쓰던 불투명도로 돌아옵니다.
 
-## 같은 화면에 두 가지 유리
+## Tactile 미리보기
 
-| 살펴볼 곳 | Prism · 기본값 | Dew · 웹 및 Android |
-| --- | --- | --- |
-| 카드 너머의 풍경 | 가운데까지 볼록하게 굴절되고 밝은 부분이 테두리를 따라 번집니다. | 중심은 평평하고 가장자리에서 장면이 접힙니다. 색 분산이 없습니다. |
-| 슬라이더와 스위치 | 투명한 손잡이 안에서 레일이 확대됩니다. | 흰 손잡이를 사용합니다. 웹에서는 누르거나 움직일 때 유리로 바뀝니다. |
-| 하단 메뉴 | 배경 사진을 비춥니다. | 배경 사진을 비춥니다. Chromium에서는 메뉴 아래로 스크롤되는 내용도 비칩니다. |
-| 어울리는 화면 | 사진, 대시보드, 조작부의 움직임이 중요한 화면 | 긴 목록, 읽을 내용이 많은 카드와 설정 화면 |
+**빛의 물결** 위에서 마우스를 움직이면 지나간 자리에 짧은 물결이 남습니다. 클릭하거나 터치하면 누른 지점에서 더 넓은 파동이 퍼집니다. 갤러리에서 사진을 골라 보면 굴절되는 배경과 고정된 전경을 쉽게 구분할 수 있습니다.
+
+![Tactile 유리판을 누른 장면과 스펙트럼 마감 조절부](skills/glassomui/references/images/tactile.webp)
+
+저장소 루트에서 다음 명령을 실행하면 각각 하나의 오프라인 HTML이 만들어집니다. 새 파일 경로를 지정하세요. 위 v4.0.0 릴리스의 파일에는 Tactile이 포함되지 않습니다.
+
+```sh
+python3 skills/glassomui/scripts/export.py tactile GlassomUI-Tactile.html
+python3 skills/glassomui/scripts/export.py catalog Tactile-Catalog.html --style tactile
+python3 skills/glassomui/scripts/export.py demo Tactile-Demo.html --style tactile
+```
+
+[마감과 입력 반응 설정](skills/glassomui/references/tactile.md) · [사진 갤러리 미리보기](skills/glassomui/references/images/tactile-gallery.webp)
+
+## 같은 화면에 세 가지 유리
+
+| 살펴볼 곳 | Prism · 기본값 | Dew | Tactile |
+| --- | --- | --- | --- |
+| 카드 너머의 풍경 | 가운데까지 볼록하게 굴절되고 밝은 부분이 테두리를 따라 번집니다. | 중심은 평평하고 가장자리에서 장면이 접힙니다. 색 분산이 없습니다. | 포인터 아래의 배경이 물결치고 모서리 반사광이 이동합니다. |
+| 슬라이더와 스위치 | 투명한 손잡이 안에서 레일이 확대됩니다. | 흰 손잡이를 사용합니다. 웹에서는 누르거나 움직일 때 유리로 바뀝니다. | 볼록한 조작부와 세 줄 홈이 있는 슬라이더를 사용합니다. |
+| 하단 메뉴 | 배경 사진을 비춥니다. | 배경 사진을 비춥니다. Chromium에서는 메뉴 아래로 스크롤되는 내용도 비칩니다. | 선택 영역이 들어 올려지며 유리판에 빛이 번집니다. |
+| 어울리는 화면 | 사진, 대시보드, 조작부의 움직임이 중요한 화면 | 긴 목록, 읽을 내용이 많은 카드와 설정 화면 | 사진 탐색, 조절 패널, 직접 만지는 시각화 |
 
 ![왼쪽 두 장은 도시의 다크 테마, 오른쪽 두 장은 숲의 라이트 테마. 각각 Prism과 Dew를 50%로 맞춘 비교](skills/glassomui/references/images/styles.webp)
 
-위 네 화면과 [화면 설정 비교](media/sheet-before-after.webp)는 모두 불투명도 **50%**입니다. 데모는 사진의 윤곽을 쉽게 볼 수 있도록 Prism **22%**로 시작합니다. 처음 고른 Dew는 **50%**입니다. 이후에는 창을 열어 둔 동안 각 스타일의 마지막 값을 기억합니다.
+위 네 화면과 [화면 설정 비교](media/sheet-before-after.webp)는 모두 불투명도 **50%**입니다. 데모는 사진의 윤곽을 쉽게 볼 수 있도록 Prism **22%**로 시작합니다. 처음 고른 Dew와 Tactile은 **50%**입니다. 이후에는 창을 열어 둔 동안 각 스타일의 마지막 값을 기억합니다.
 
 ## 빛과 사진
 
@@ -155,9 +171,9 @@ python3 skills/glassomui/scripts/export.py web my-app/glass
 
 ## Android 예제
 
-Android Studio에서 [examples/android](examples/android)를 열고 `:sample`을 실행하세요. 도시·호수·숲 사진 위에서 Prism과 Dew를 전환하고 각 스타일의 불투명도를 조절할 수 있습니다. **알림 설정 예시 열기**를 누르면 시트 안의 카드, 입력칸, 시간대 슬라이더에도 선택한 스타일이 적용됩니다.
+Android Studio에서 [examples/android](examples/android)를 열고 `:sample`을 실행하세요. 도시·호수·숲 사진 위에서 Prism, Dew, Tactile을 전환하고 각 스타일의 불투명도를 조절할 수 있습니다. **알림 설정 예시 열기**를 누르면 시트 안의 카드, 입력칸, 시간대 슬라이더에도 선택한 스타일이 적용됩니다.
 
-Android 예제와 Dew 지원 코드는 v4.0.0 배포 이후에 추가됐습니다. 이 저장소에서 예제와 공용 소스를 함께 받으세요.
+Android 예제와 Tactile은 이 저장소의 예제와 공용 소스를 함께 받아 사용하세요.
 
 [라이브러리 빌드와 연결 방법](examples/android/README.md) · [Compose 예제 소스](examples/android/sample/src/main/java/dev/glassomui/sample/MainActivity.kt)
 
@@ -165,9 +181,9 @@ Android 예제와 Dew 지원 코드는 v4.0.0 배포 이후에 추가됐습니�
 
 | 환경 | 구현과 범위 |
 | --- | --- |
-| 웹 · WebGL 2 | Prism과 Dew를 지원합니다. Dew의 하단 메뉴는 Chromium에서 뒤의 내용을 굴절시킵니다. SVG 배경 필터를 지원하지 않는 브라우저에서는 흐림과 색조를 적용합니다. |
-| 웹 · 대체 렌더링 | WebGL 2가 없으면 Canvas 2D로 Prism을 그립니다. 캔버스도 쓸 수 없으면 기본 화면을 유지합니다. 시스템의 동작 줄이기와 강제 색상 설정을 우선합니다. |
-| [Android](skills/glassomui/assets/native/android) | Compose에서 Prism과 Dew를 전환하고 Views에서 두 스타일의 유리판을 그립니다. API 33 이상에서 하드웨어 가속과 AGSL로 굴절을 구현합니다. |
+| 웹 · WebGL 2 | Prism, Dew, Tactile을 지원합니다. Dew의 하단 메뉴는 Chromium에서 뒤의 내용을 굴절시킵니다. SVG 배경 필터를 지원하지 않는 브라우저에서는 흐림과 색조를 적용합니다. |
+| 웹 · 대체 렌더링 | WebGL 2가 없으면 Canvas 2D에서도 Tactile의 고정 굴절과 반사를 그립니다. Dew는 Prism으로 전환됩니다. 캔버스도 쓸 수 없으면 기본 화면을 유지합니다. 시스템의 동작 줄이기와 강제 색상 설정을 우선합니다. |
+| [Android](skills/glassomui/assets/native/android) | Compose와 Views에서 Prism, Dew, Tactile을 지원합니다. API 33 이상에서 하드웨어 가속과 AGSL로 굴절을 구현합니다. |
 | [Apple](skills/glassomui/assets/native/apple) | iOS 17 또는 macOS 14 이상에서 SwiftUI와 Metal로 Prism을 그립니다. |
 | [GLSL](skills/glassomui/assets/native/glsl/glass.frag) | 직접 만든 렌더러에 장면 텍스처와 유리 영역을 전달해 Prism을 그립니다. |
 
@@ -175,7 +191,7 @@ Android 예제와 Dew 지원 코드는 v4.0.0 배포 이후에 추가됐습니�
 
 ## 호환성과 이전
 
-3.x의 `GlassomUI.mount`와 `data-xg-*` 마크업을 그대로 사용할 수 있습니다. 스타일을 지정하지 않으면 Prism으로 시작합니다. 웹 프로젝트에서는 CSS와 JS를 **같은 버전**으로 교체하세요. `glassomui-all.css`에는 Dew까지 들어 있습니다. CSS를 나눠 쓰는 프로젝트는 [glassomui-dew.css](skills/glassomui/assets/web/glassomui-dew.css)도 함께 불러옵니다.
+3.x의 `GlassomUI.mount`와 `data-xg-*` 마크업을 그대로 사용할 수 있습니다. 스타일을 지정하지 않으면 Prism으로 시작합니다. 웹 프로젝트에서는 CSS와 JS를 **같은 버전**으로 교체하세요. `glassomui-all.css`에는 세 스타일이 들어 있습니다. 분리해서 쓴다면 [Dew](skills/glassomui/assets/web/glassomui-dew.css)와 [Tactile](skills/glassomui/assets/web/glassomui-tactile.css) 중 사용하는 스타일의 CSS도 불러옵니다.
 
 라이트 테마의 사진 위에 직접 배치한 글자는 밝은 영역과 어두운 영역 양쪽에서 확인하세요. 기본 키트가 제공하는 제목과 빠른 제어에는 그림자가 적용됩니다. 앱에서 별도로 만든 긴 텍스트는 유리판 안에 두는 편이 읽기 쉽습니다.
 

@@ -1,6 +1,6 @@
 # GlassomUI Android
 
-Android Studio에서 이 디렉터리를 열고 `:sample`을 실행하세요. 첫 화면에서 도시·호수·숲 사진, 라이트·다크 모드, Prism과 Dew를 바꿔 볼 수 있습니다. **알림 설정 예시 열기**를 누르면 시트 안의 입력칸, 카드, 시간대 슬라이더와 스위치를 시험할 수 있습니다. 알림 예약과 권한 요청은 필요하지 않습니다.
+Android Studio에서 이 디렉터리를 열고 `:sample`을 실행하세요. 첫 화면에서 도시·호수·숲 사진, 라이트·다크 모드, Prism, Dew, Tactile을 바꿔 볼 수 있습니다. **알림 설정 예시 열기**를 누르면 시트 안의 입력칸, 카드, 시간대 슬라이더와 스위치를 시험할 수 있습니다. 알림 예약과 권한 요청은 필요하지 않습니다.
 
 ## 실행
 
@@ -27,7 +27,9 @@ Windows에서는 `./gradlew` 대신 `.\gradlew.bat`을 사용하세요. Android 
 
 ## 스타일 전환과 중첩 유리
 
-앱 전체에 하나의 `GlassomBackdrop`을 두고 `glassStyle`과 `opacityPercent`를 전달합니다. 예제는 Prism을 22%, Dew를 50%로 시작하고, 마지막 스타일과 스타일별 불투명도를 앱의 `SharedPreferences`에 저장합니다.
+앱 전체에 하나의 `GlassomBackdrop`을 두고 `glassStyle`과 `opacityPercent`를 전달합니다. 예제는 Prism을 22%, Dew와 Tactile을 50%로 시작하고, 마지막 스타일과 스타일별 불투명도를 앱의 `SharedPreferences`에 저장합니다.
+
+Tactile을 선택하고 카드의 빈 곳을 눌러 보세요. 배경만 물결치고 스위치와 글자는 제자리를 지킵니다. 마우스를 연결하면 클릭 없이도 움직임에 반응합니다. Android 13 이상에서 `adb logcat -s GlassomUI`로 `surface=AGSL style=Tactile`을 확인할 수 있습니다.
 
 - **바탕과 카드** — 카드의 외곽은 현재 레이어에서 그립니다. `GlassomCard`는 내부 콘텐츠에만 다음 레이어 깊이를 전달합니다.
 - **시트와 조작부** — 같은 배경 안에 `GlassomSheet`를 넣습니다. 시트 안의 카드와 버튼도 화면 좌표에 맞춰 배경을 읽습니다. 직접 만든 선택 버튼에는 `Modifier.glassomChoiceSurface(selected)`를 사용하세요.
