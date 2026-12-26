@@ -50,8 +50,9 @@ export function groupStats(rows) {
   const timers=rows.map(r=>r.raw.timer).filter(Boolean);
   const browser=cadence(rows,'browserDisplay',shown);
   const raf=cadence(rows,'raf',raw=>raw.stamps);
-  const {device,phase,style,count,sheet,stack,build}=rows[0];
-  const group={device,phase,style,count,sheet,stack,build,runs:rows.length,
+  const {device,phase,style,count,sheet,stack,manual,build}=rows[0];
+  assert.ok(rows.every(r=>r.manual===manual),'Mixed manual and automatic rendering');
+  const group={device,phase,style,count,sheet,stack,manual,build,runs:rows.length,
     raf,browser,overlap:totalOf(rows,r=>r.overlap||0)};
   if(phase){
     group.readyMs=stats(collect(rows,r=>r.readyMs));

@@ -2,7 +2,9 @@
 // node tools/benchmark-layers.mjs <skill-dir> <new-output> [original-skill-dir]
 // Pass a reference for interleaved runs, saved in before/ and after/.
 // PROFILE=1 counts calls, PROFILE=gpu also inserts asynchronous GPU timers.
-// With no PROFILE the renderer is untouched. No pixel capture during timing.
+// The unprofiled timed section has no hooks. No pixel capture during timing.
+// Use the same explicit Canvas 2D submit in paired tests. The original
+// software path does not follow a CSS translate on its own.
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {join, resolve} from 'node:path';
@@ -47,7 +49,8 @@ async function measure(device,style,count,sheet,repeat,{kit,tag,source,save,resu
   assert.equal(info.mode,cpu?'prism':style);
   assert.equal(info.render,'lens');
   const stop=profile?null:await traceDisplay(page);
-  const data=await page.evaluate(async({duration,profile,stack})=>{
+  const manual=cpu&&!!original;
+  const data=await page.evaluate(async({duration,profile,stack,cpu,manual})=>{
     const stamps=[];
     const cards=[front,...(stack?[firstCard,middle].filter(Boolean):[])];
     const position=()=>cards.map(card=>{
@@ -63,15 +66,29 @@ async function measure(device,style,count,sheet,repeat,{kit,tag,source,save,resu
           if(firstCard)firstCard.style.translate=innerWidth*.11*Math.sin(u*3.7)+'px '+innerHeight*.12*Math.cos(u*2.5)+'px';
           if(middle)middle.style.translate=innerWidth*.08*Math.cos(u*4.5)+'px '+innerHeight*.13*Math.sin(u*3.2)+'px';
         }
+        if(manual)ui.render();
         stamps.push(t);
         if(t-start<ms)requestAnimationFrame(move);else done();
       }
       requestAnimationFrame(move);
     });
-    // Check actual movement before the timed section. Older engines can
-    // silently ignore translate while rAF continues at full speed.
+    // Verify both the DOM and the renderer. A moving caption over stale
+    // glass can otherwise be mistaken for a full-rate renderer.
     const initial=position();
-    await turn(400);
+    const proto=(cpu?CanvasRenderingContext2D:WebGL2RenderingContext).prototype;
+    const method=cpu?'putImageData':'drawArraysInstanced',draw=proto[method];
+    const submitted=new Set();
+    proto[method]=function(...args){
+      submitted.add(document.timeline.currentTime);
+      return draw.apply(this,args);
+    };
+    try{
+      await turn(400);
+      await new Promise(requestAnimationFrame);
+    }finally{proto[method]=draw}
+    const warmup={callbacks:stamps.length,submissions:submitted.size};
+    if(submitted.size<Math.max(2,stamps.length-1))
+      throw Error('Missing renderer submissions during warm-up '+JSON.stringify(warmup));
     const moved=position();
     if(moved.some(([x,y,w,h],i)=>!w||!h||Math.hypot(x-initial[i][0],y-initial[i][1])<1))
       throw Error('An expected layer did not move during warm-up');
@@ -82,8 +99,8 @@ async function measure(device,style,count,sheet,repeat,{kit,tag,source,save,resu
     performance.mark('xg-measure-stop');
     const costs=window.costs,calls=window.calls;
     window.costs=null;window.calls=null;
-    return {stamps,costs,calls,initial,moved};
-  },{duration,profile,stack});
+    return {stamps,costs,calls,initial,moved,warmup};
+  },{duration,profile,stack,cpu,manual});
   const trace=stop?await stop():{shown:[]};
   if(stop)assert.equal(trace.marks.length,2);
   if(gpu&&!cpu){
@@ -100,14 +117,19 @@ async function measure(device,style,count,sheet,repeat,{kit,tag,source,save,resu
   await page.close();
   assert.deepEqual(errors,[]);
   const costs=summarize(data.costs);
-  const result={device,style,count,sheet,stack,repeat,info,raf:cadence(data.stamps),
+  const result={device,style,count,sheet,stack,manual,repeat,info,raf:cadence(data.stamps),
     browserDisplay:cadence(trace.shown),overlap:trace.overlap,calls:data.calls,idle,costs};
   const id=[device,style,count,sheet?'sheet':'panes',repeat].join('-');
   save(id,{...result,raw:{...data,trace}});
   results.push(result);
   console.log(tag,id, result.raf.fps?.toFixed(1),result.browserDisplay.fps?.toFixed(1),
     costs.frame?.p95?.toFixed(2),costs.gpuMs?.p95?.toFixed(2),idle);
-  if(profile)assert.deepEqual(idle,{},'Repeated work while idle');
+  if(profile){
+    assert.deepEqual(idle,{},'Repeated work while idle');
+    assert.ok(data.costs.frame?.length>=data.stamps.length-1,'Renderer missed callbacks');
+    const draws=cpu?data.calls.putImageData:data.calls.drawArraysInstanced;
+    assert.ok(draws>=data.stamps.length-1,'No draw for a moving layer');
+  }
 }
 try{
   const tests=stack?[[2,false],[3,false],[3,true]]:[[1,false],[2,false],[3,false],[3,true]];
