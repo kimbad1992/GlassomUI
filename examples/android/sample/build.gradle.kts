@@ -13,6 +13,19 @@ android {
         targetSdk = 36
     }
 
+    // Opt-in local measurements run in a separate app sandbox. The regular
+    // debug and release variants keep their original IDs and runners.
+    if (providers.gradleProperty("glassomProbe").isPresent) {
+        buildTypes.create("probe") {
+            initWith(buildTypes.getByName("release"))
+            matchingFallbacks.add("release")
+            applicationIdSuffix = ".verification"
+            signingConfig = signingConfigs.getByName("debug")
+        }
+        testBuildType = "probe"
+        defaultConfig.testInstrumentationRunner = "dev.glassomui.sample.SceneProbe"
+    }
+
     sourceSets["main"].assets.srcDir("../../../skills/glassomui/assets/demo/wallpapers")
     buildFeatures { compose = true }
     compileOptions {
