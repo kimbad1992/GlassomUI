@@ -2753,6 +2753,9 @@ function damage(before,after,w,h,sx,sy){
      return r;
    };
    const screen={top:0,left:0,right:innerWidth,bottom:innerHeight};
+   if(scrollMarkers.size)for(const marker of scrollMarkers.values()){
+     marker.x=marker.source.scrollLeft;marker.y=marker.source.scrollTop;
+   }
    const again=animating(),flow=scrolled;
    scrolled=false;
    const body=[],docks=[],tinted=[],filters=[],lenses=new Map([[null,[]]]);
@@ -3478,9 +3481,72 @@ function layout() {
     const host=items.get(entry.glass=top);
     entry.host=host?.wash?host:null;
   }
+  syncScrollMarkers();
   paintOrder=stacked?siblingOrder():null;
   syncOptions();
   if(hasCanvas)syncPanes();
+}
+// The compositor can scroll text before the next canvas submission. Opt in
+// per scroller. ScrollTimeline catches late scrollTop/Left writes, even from
+// a host rAF. Observe both axes once per layout and only redraw on movement.
+const scrollMarkers=new Map();
+let scrollUpdates,scrollDirty=true;
+function followScroll(){
+  if(dead||!follows()||scheduled<0)return;
+  for(const {source,x,y} of scrollMarkers.values()){
+    if(source.scrollLeft===x&&source.scrollTop===y)continue;
+    cancelWave?.();scrolled=true;frame();break;
+  }
+}
+function forgetScroll(marker){
+  scrollUpdates?.unobserve(marker.target);
+  for(const animation of marker.animations){animation.cancel();animation.effect=null}
+  marker.holder.remove();
+}
+function syncScrollMarkers(){
+  if(!scrollDirty||!hasCanvas||typeof ScrollTimeline!=='function')return;
+  scrollDirty=false;
+  const list=root.querySelectorAll('[data-xg-scroll]');
+  if(!list.length&&!root.hasAttribute('data-xg-scroll')&&!scrollMarkers.size)return;
+  const hosts=new Set(list);
+  if(root.hasAttribute('data-xg-scroll'))hosts.add(root);
+  for(const [node,marker] of scrollMarkers){
+    if(hosts.has(node)&&marker.holder.parentNode===node&&marker.mode===node.dataset.xgScroll)continue;
+    forgetScroll(marker);scrollMarkers.delete(node);
+  }
+  for(const node of hosts){
+    if(scrollMarkers.has(node))continue;
+    const mode=node.dataset.xgScroll;
+    if(mode==='viewport'?node!==root:mode!==''&&mode!=='self')continue;
+    const source=mode==='viewport'?document.scrollingElement:node;
+    if(!source||!(node instanceof HTMLElement)||node.closest('[data-xg-root]')!==root)continue;
+    // In Blink a rounded fixed background avoids the independent scroll
+    // layer even at high DPR. Zero area preserves the app's paint bounds.
+    // Keep the measurement animations out of document.getAnimations().
+    const holder=generated('span','xg-scroll-marker');
+    holder.style.cssText='all:initial;display:block;position:absolute;left:0;top:0;'+
+      'width:0;height:0;border-radius:50%;visibility:hidden;'+
+      'pointer-events:none;overflow:clip;contain:strict;forced-color-adjust:none;'+
+      'background:linear-gradient(transparent,transparent) fixed';
+    const target=document.createElement('span');
+    target.style.cssText='display:block;position:absolute;left:0;top:0;visibility:hidden;width:1px;height:1px';
+    const marker={mode,source,holder,target,animations:[]};
+    try{
+      holder.attachShadow({mode:'closed'}).append(target);
+      for(const axis of ['x','y']){
+        const timeline=new ScrollTimeline({source,axis});
+        // Leave both ends in the active interval for a reversal at an edge.
+        const anim=target.animate({[axis==='y'?'height':'width']:['1px','16385px']},
+          {timeline,fill:'both',rangeStart:'-5%',rangeEnd:'105%'});
+        marker.animations.push(anim);
+        if(anim.timeline!==timeline)throw Error('Scroll timeline not active');
+      }
+      if(node===root)surfaceCanvas.after(holder);else node.append(holder);
+      scrollUpdates??=new ResizeObserver(followScroll);
+      scrollUpdates.observe(target);
+      scrollMarkers.set(node,marker);
+    }catch{forgetScroll(marker)} // Keep the existing native scroll handler.
+  }
 }
 function frame(force,geom){
   if(dead)return;
@@ -3553,6 +3619,9 @@ function update(patch={}) {
 }
 const sizeObserver=new ResizeObserver(refresh);
 const changes=new MutationObserver(list=>{
+  if(list.some(m=>m.type==='childList'||m.attributeName==='data-xg-scroll'))scrollDirty=true;
+  if(scrollMarkers.size&&list.some(m=>m.type==='childList'&&[...m.removedNodes].some(
+      n=>n===scrollMarkers.get(m.target)?.holder)))layoutNeeded=true;
   if(list.some(m=>m.type==='attributes' ? !m.target.hasAttribute('data-xg-own') :
     [...m.addedNodes,...m.removedNodes].some(
       n=>n.nodeType===1&&!n.matches('[data-xg-own],.xg-field,svg[aria-hidden]'))))refresh();
@@ -3627,6 +3696,9 @@ const looks=new MutationObserver(noticed);
 function destroy() {
   if(dead)return;
   dead=true;controller.abort();cancelWave?.();
+  scrollUpdates?.disconnect();
+  for(const marker of scrollMarkers.values())forgetScroll(marker);
+  scrollMarkers.clear();
   paintOrder=null;
   changes.disconnect();looks.disconnect();sizeObserver.disconnect();watcher.disconnect();beforePaint.disconnect();
   for(const el of mounted) panes.get(el)?.destroy();
@@ -3733,10 +3805,21 @@ try {
   sizeObserver.observe(root);sizeObserver.observe(surfaceCanvas);
   changes.observe(root,{subtree:true,childList:true,characterData:true,attributes:true,
     attributeFilter:['aria-checked','aria-current','aria-pressed','aria-selected','hidden','open',
-      'data-xg-pane','data-xg-float','data-xg-tabs','data-xg-opacity','data-xg-switch','data-xg-stack']});
+      'data-xg-pane','data-xg-float','data-xg-tabs','data-xg-opacity','data-xg-switch','data-xg-stack','data-xg-scroll']});
   for(const media of [scheme,opaque,reduce])listen(media,'change',refresh);
   listen(global,'resize',()=>{cancelWave?.();refresh()});
-  listen(global,'scroll',()=>{cancelWave?.();scrolled=true;request()},{capture:true,passive:true});
+  listen(global,'scroll',event=>{
+    if(scrollMarkers.size){
+      const source=event.target===document?document.scrollingElement:event.target;
+      for(const marker of scrollMarkers.values())if(marker.source===source){
+        if(marker.x!==source.scrollLeft||marker.y!==source.scrollTop){
+          cancelWave?.();scrolled=true;followPosition();
+        }
+        return;
+      }
+    }
+    cancelWave?.();scrolled=true;request();
+  },{capture:true,passive:true});
   if(hasCanvas){
     for(const name of ['pointerover','pointerout','pointerdown','pointerup','pointercancel','focusin','focusout','click','input','change',
       'transitionrun','transitionend','transitioncancel','animationstart','animationend','animationcancel'])listen(root,name,wake,{passive:true});
