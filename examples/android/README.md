@@ -12,6 +12,27 @@ JDK 17 또는 21, Android SDK 36, Android 12(API 31) 이상 기기가 필요합�
 adb shell am start -n dev.glassomui.sample/.MainActivity
 ```
 
+## Android WebView에서 중첩 카드 검사
+
+`-PglassomProbe`를 지정해 빌드한 검사 APK에는 [시험 화면](sample/src/androidTest/assets/stack.html)과 스킬의 통합 CSS 및 JS가 들어갑니다. 파일, 콘텐츠 URI와 네트워크에 대한 WebView 접근을 끄고 로컬 HTML을 로드합니다. 위와 같이 검사용 앱과 검사 APK를 모두 설치한 뒤 다음을 실행하세요.
+
+```sh
+adb -s SERIAL shell am instrument -w -e run stack -e web true dev.glassomui.sample.verification.test/dev.glassomui.sample.SceneProbe
+adb -s SERIAL pull /sdcard/Android/data/dev.glassomui.sample.verification/files/stack stack
+node ../../tools/tests/webview.mjs stack stack-check
+```
+
+CSS 계층을 지원하지 않는 WebView는 [보조 CSS 생성 방법](../../skills/glassomui/references/web.md)을 참고하세요. 다른 버전을 비교할 때는 `-PglassomWebAssets=/absolute/path/to/glass`를 위 빌드 명령에 추가합니다. 이 디렉터리에는 내보낸 웹 번들과 필요한 경우 `glassomui-webview.css`만 두세요. 검사 APK를 새로 설치하고 서로 다른 실행 이름으로 캡처합니다.
+
+```sh
+node ../../tools/tests/webview.mjs candidate-stack comparison-stack original-stack
+node ../../tools/tests/webview.mjs repeated-stack repeat-check candidate-stack --same
+```
+
+각 스타일에서 판 1·2·3개, 스위치 끄기·켜기, 소수 좌표 이동, 쌓임 순서 변경, 같은 상태로 재생성, 세 판 동시 이동과 복원을 검사합니다. 원본의 순서 변경 직후에는 이전 장면이 남을 수 있어 재생성한 원본을 기준으로 사용합니다. 두 빌드의 장치, WebView 버전과 CSS 호환 설정을 일치시키세요. 같은 빌드를 한 번 더 실행하고 비교할 때는 `--same`으로 순서 변경 직후와 Dew 곡선까지 모두 비교합니다.
+
+`report.json`에서 `actions`는 조작 결과, `design`은 원본과의 픽셀 비교, `timing`은 동시 이동 중의 애니메이션 콜백과 앱 창 프레임입니다. `pixels`는 모든 차이를 세고, `outside`는 Dew 곡선 바깥의 차이를 셉니다. 조작의 기대 결과는 `ok`에서 확인하세요. 종료 코드는 화면과 조작 검사용입니다. 프레임 시간과 5ms 초과 수는 별도의 진단 자료입니다. WebGL 2를 사용할 수 없으면 Prism만 검사하고 Dew를 미검증으로 둡니다. `REQUIRE_WEBGL=1`이면 이 경우 실패합니다.
+
 Windows에서는 `./gradlew` 대신 `.\gradlew.bat`을 사용하세요. Android Studio 밖에서 빌드하려면 `ANDROID_HOME` 또는 `local.properties`의 `sdk.dir`에 SDK 경로를 지정하세요.
 
 ## 모듈

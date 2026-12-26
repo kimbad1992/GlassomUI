@@ -77,25 +77,11 @@ public final class SceneProbe extends Instrumentation {
                 activity = startActivitySync(new Intent(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                 runOnMainSync(() -> activity.getWindow().addOnFrameMetricsAvailableListener(listener, handler));
                 try {
-                    capture("start", 2600);
-                    change("dew", "Dew", 1100);
-                    change("sheet", "알림 설정 예시 열기", 900);
-                    change("close", "완료", 950);
-                    change("dark", "다크 모드", 1800);
-                    change("lake", "호수", 1800);
-                    change("prism", "Prism", 1100);
-                    change("city", "도시", 1800);
-                    change("day", "다크 모드", 1800);
-                    // Rapid changes must not let an older photo win the race.
-                    phase = "rapid";
-                    tap("호수"); tap("숲"); tap("도시");
-                    capture("latest", 2000);
-                    phase = "resize";
-                    resize(0.83f);
-                    capture("compact", 1150);
-                    phase = "restore";
-                    resize(0.88f); resize(0.95f); resize(1f);
-                    capture("restored", 1500);
+                    if ("true".equals(parameters.getString("web"))) {
+                        phase = "web-load";
+                        WebProbe.run(this, activity, output, name -> phase = name,
+                            name -> capture(name, 120));
+                    } else nativeScenes();
                 } finally {
                     runOnMainSync(() -> activity.getWindow().removeOnFrameMetricsAvailableListener(listener));
                     CountDownLatch drained = new CountDownLatch(1);
@@ -113,6 +99,28 @@ public final class SceneProbe extends Instrumentation {
             collector.quitSafely();
             finish(status, result);
         }
+    }
+
+    private void nativeScenes() throws Exception {
+        capture("start", 2600);
+        change("dew", "Dew", 1100);
+        change("sheet", "알림 설정 예시 열기", 900);
+        change("close", "완료", 950);
+        change("dark", "다크 모드", 1800);
+        change("lake", "호수", 1800);
+        change("prism", "Prism", 1100);
+        change("city", "도시", 1800);
+        change("day", "다크 모드", 1800);
+        // Rapid changes must not let an older photo win the race.
+        phase = "rapid";
+        tap("호수"); tap("숲"); tap("도시");
+        capture("latest", 2000);
+        phase = "resize";
+        resize(0.83f);
+        capture("compact", 1150);
+        phase = "restore";
+        resize(0.88f); resize(0.95f); resize(1f);
+        capture("restored", 1500);
     }
 
     private static Rect find(AccessibilityNodeInfo node, String label) {
