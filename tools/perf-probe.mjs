@@ -57,7 +57,7 @@ export function instrument(source, home=false) {
 export function profileCalls(gpu) {
   for(const [type,names] of [[Element,['getBoundingClientRect','querySelectorAll']],
     [WebGL2RenderingContext,['drawArrays','blitFramebuffer','drawArraysInstanced','copyTexSubImage2D']],
-    [CanvasRenderingContext2D,['drawImage']],[window,['getComputedStyle']]]){
+    [CanvasRenderingContext2D,['drawImage','putImageData']],[window,['getComputedStyle']]]){
     const proto=type.prototype||type;
     for(const name of names){
       const original=proto[name];
@@ -101,6 +101,7 @@ export function profileCalls(gpu) {
           gl.deleteQuery(query);
         }
       }
+      if(disjoint){lost+=gpuMs.length;gpuMs.length=0}
       return {gpuMs,disjoint,lost,contexts:groups.size};
     }
   };

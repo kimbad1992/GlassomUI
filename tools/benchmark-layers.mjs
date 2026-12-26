@@ -13,6 +13,7 @@ const [kit,output]=process.argv.slice(2);
 const {chromium}=createRequire(resolve('package.json'))(process.env.PLAYWRIGHT_MODULE||'playwright');
 const rounds=Number(process.env.ROUNDS||5),duration=Number(process.env.PHASE_MS||10000);
 const gpu=process.env.PROFILE==='gpu',profile=process.env.PROFILE==='1'||gpu;
+const stack=process.env.STACK==='1';
 const source=profile?instrument(readFileSync(join(kit,'assets/web/glassomui.js'),'utf8')):null;
 const styles=(process.env.STYLES||'prism,dew,canvas2d').split(',');
 const devices=(process.env.DEVICES||'desktop,phone').split(',');
@@ -40,13 +41,17 @@ async function measure(device,style,count,sheet,repeat){
   assert.equal(info.mode,cpu?'prism':style);
   assert.equal(info.render,'lens');
   const stop=profile?null:await traceDisplay(page);
-  const data=await page.evaluate(async({duration,profile})=>{
+  const data=await page.evaluate(async({duration,profile,stack})=>{
     const stamps=[];
     const turn=async ms=>new Promise(done=>{
       const start=performance.now();
       function move(t){
         const u=(t-start)/620;
         front.style.translate=(-innerWidth*.14*(1-Math.abs(u%2-1)))+'px '+(innerHeight*.07*Math.sin(Math.PI*u))+'px';
+        if(stack){
+          if(firstCard)firstCard.style.translate=innerWidth*.11*Math.sin(u*3.7)+'px '+innerHeight*.12*Math.cos(u*2.5)+'px';
+          if(middle)middle.style.translate=innerWidth*.08*Math.cos(u*4.5)+'px '+innerHeight*.13*Math.sin(u*3.2)+'px';
+        }
         stamps.push(t);
         if(t-start<ms)requestAnimationFrame(move);else done();
       }
@@ -61,7 +66,7 @@ async function measure(device,style,count,sheet,repeat){
     const costs=window.costs,calls=window.calls;
     window.costs=null;window.calls=null;
     return {stamps,costs,calls};
-  },{duration,profile});
+  },{duration,profile,stack});
   const trace=stop?await stop():{shown:[]};
   if(stop)assert.equal(trace.marks.length,2);
   if(gpu&&!cpu){
@@ -78,7 +83,7 @@ async function measure(device,style,count,sheet,repeat){
   await page.close();
   assert.deepEqual(errors,[]);
   const costs=summarize(data.costs);
-  const result={device,style,count,sheet,repeat,info,raf:cadence(data.stamps),
+  const result={device,style,count,sheet,stack,repeat,info,raf:cadence(data.stamps),
     browserDisplay:cadence(trace.shown),overlap:trace.overlap,calls:data.calls,idle,costs};
   const id=[device,style,count,sheet?'sheet':'panes',repeat].join('-');
   save(id,{...result,raw:{...data,trace}});
@@ -88,10 +93,10 @@ async function measure(device,style,count,sheet,repeat){
   if(profile)assert.deepEqual(idle,{},'Repeated work while idle');
 }
 try{
-  const tests=[[1,false],[2,false],[3,false],[3,true]];
+  const tests=stack?[[2,false],[3,false],[3,true]]:[[1,false],[2,false],[3,false],[3,true]];
   for(let i=0;i<rounds;i++)for(const device of devices)for(const style of styles)
     for(const [count,sheet] of (i%2?[...tests].reverse():tests))await measure(device,style,count,sheet,i);
 }finally{
-  save('report',{browser:browser.version(),devices,styles,rounds,duration,profile,gpu,results});
+  save('report',{browser:browser.version(),devices,styles,rounds,duration,profile,gpu,stack,results});
   await browser.close();
 }

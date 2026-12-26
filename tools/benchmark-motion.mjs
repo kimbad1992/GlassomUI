@@ -74,6 +74,7 @@ async function sample(build, device, phase, repeat) {
     const distance=Math.min(630,document.scrollingElement.scrollHeight-innerHeight);
     if(phase==='scroll'&&distance<24)return {skip:'No scroll range'};
     const target=phase==='home'?$('.pg-grip'):phase==='manual'?$('#landscape'):$(phase==='sheet'?'#sheet-haze':'#glass');
+    const deck=$('.pg-deck'),drifter=$('#drifter'),mirror=$('#haze'),app=$('#app');
     const fire=fn=>{const t=performance.now();fn();dispatch.push(performance.now()-t)};
     if(phase==='auto')$('#float').click();
     if(profile){window.costs={};window.calls={}}
@@ -81,17 +82,19 @@ async function sample(build, device, phase, repeat) {
     const first=performance.now();
     if(phase==='open'||phase==='theme'){
       for(let i=0;i<transitions;i++){
-        const at=performance.now();
+        const before=app.dataset.xgTheme,at=performance.now();
         fire(()=>$(phase==='open'?'#settings':'#theme').click());
         if(phase==='open'){
           if(!$('#sheet').open)throw Error('Sheet did not open');
           await delay(460);
           fire(()=>$('#close').click());
           await delay(140);
+          if($('#sheet').open)throw Error('Sheet did not close');
         }else{
           await delay(700);
           while($('.xg-previous')&&performance.now()-at<3000)await delay(16);
           if($('.xg-previous'))throw Error('Theme transition did not finish');
+          if(before===app.dataset.xgTheme)throw Error('Theme did not change');
         }
         actions.push(performance.now()-at);
       }
@@ -103,18 +106,21 @@ async function sample(build, device, phase, repeat) {
         if(point){
           const dx=(phase==='home'?innerWidth*.32:innerWidth*.12)*f;
           const dy=Math.sin(u*Math.PI)*Math.min(75,innerHeight*.09);
-          positions.add(dx+'/'+dy);
+          // Read the applied inline position, without forcing style or layout.
+          // This catches hosts ignoring synthetic events or clamping all moves.
+          positions.add(phase==='home'?deck.style.getPropertyValue('--card-x')+'/'+deck.style.getPropertyValue('--card-y'):
+            drifter.style.left+'/'+drifter.style.top);
           fire(()=>target.dispatchEvent(new PointerEvent('pointermove',{pointerId:1,buttons:1,bubbles:true,
             pointerType:'mouse',isPrimary:true,clientX:point.x+dx,clientY:point.y+dy})));
         }else if(phase==='scroll'){
           const y=Math.round(f*distance);
-          positions.add(y);fire(()=>scrollTo(0,y));
+          positions.add(scrollY);fire(()=>scrollTo(0,y));
         }else if(phase==='auto'){
-          positions.add($('#drifter').style.top);
+          positions.add(drifter.style.top);
         }else{
           const value=Math.round(5+90*f);
-          positions.add(value);
           fire(()=>{target.value=value;target.dispatchEvent(new Event('input',{bubbles:true}))});
+          positions.add(mirror.value);
         }
         if(elapsed<duration)requestAnimationFrame(tick);else done();
       }
