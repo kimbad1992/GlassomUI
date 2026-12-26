@@ -344,6 +344,8 @@ function paint(bitmap){
       const s={img:model.img,t,arc,revision,popup,alpha:model.opacity/100,
         split:contrast.matches||studyMode&&!model.separate?0:.5,
         study:studyMode,inspection,appearance:model.tab===2,more:+contrast.matches,
+        // Re-sampling restored plates can change low bits on paired surfaces.
+        stillControls:!alternate&&model.tab===0&&!timeLine&&!slotLine&&!sheetLine&&!transitionLine,
         depth:1,shine:.92,units,group:model.tab===1,enter:transitionLine?smooth(clamp((transitionLine.u-.7)/.30)):1};
       renderer.draw(g,s,bitmap);
     }catch(e){console.warn(e);lost=true;}
