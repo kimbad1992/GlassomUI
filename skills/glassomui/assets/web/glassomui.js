@@ -1350,7 +1350,7 @@ const RasterLens=(()=>{
    layer.dataset.at=key;
    assign(layer,'data-xg-painted','');
  }
- function tile(r,radius,ratio,veil,power,clip,dst){
+ function tile(r,radius,ratio,veil,power,clip,dst,guard){
    const x0=r.left*ratio,y0=r.top*ratio,wide=r.width*ratio,tall=r.height*ratio;
    const x1=dst?dst.left:Math.max(clip?.x??0,Math.floor(x0)-1);
    const x2=dst?x1+dst.image.width:Math.min(clip?.x2??W,Math.ceil(x0+wide)+1);
@@ -1452,6 +1452,16 @@ const RasterLens=(()=>{
          const tinted=Math.min(1,rimTint[c]*1.18+.14);
          const sc=255*(1+(tinted-1)*tintMix);
          const lit=Math.min(255,channel*(1-shine)+sc*shine+sc*pinAdd);
+         // For opaque coverage, p+(lit-p) can depend on the backing byte
+         // only when the subtraction rounds to a half-integer. Mark those
+         // rare pixels for an exact replay with the original backing.
+         // At lit >= 128, subtracting a byte is exact. Below that, adding
+         // 256 rounds to a 2^-44 grid, enclosing any half-byte boundary
+         // hit by subtraction. Exact halves are already independent of p.
+         if(guard&&lit<128&&lit+256===(lit|0)+256.5&&lit!==(lit|0)+.5){
+           guard.x=Math.min(guard.x,x);guard.y=Math.min(guard.y,y);
+           guard.x2=Math.max(guard.x2,x+1);guard.y2=Math.max(guard.y2,y+1);
+         }
          output[dest+c]+=coverage*(lit-output[dest+c]);
        }
      }
@@ -2873,19 +2883,20 @@ function damage(before,after,w,h,sx,sy){
    const sameOrder=previous?.key===key&&body.length===previous.body.length&&
      body.every(({el},i)=>el===previous.body[i].el);
    const last=body.length-1;
-   const paintRange=(from,to,clip)=>{
+   const paintRange=(from,to,clip,deep=true)=>{
+     let guard=null,repair=null;
      for(let i=from;i<to;i++){
        const {r,rad}=body[i];
        if(clip&&(r.left*res>=clip.x2+2||r.right*res<=clip.x-2||r.top*res>=clip.y2+2||r.bottom*res<=clip.y-2))continue;
        // At zero veil a flat center can leave the underlying pixels in place.
        // When building a cache, never subtract the moving foreground pane.
-       // Only the flat interior unconditionally replaces the RGB bytes.
-       // Even full coverage on a curved part can depend on the previous
-       // byte when the blend is exactly at a rounding boundary.
+       const draw=area=>RasterLens.tile(r,rad,res,veil,power,area,null,guard);
        const cover=veil>0&&i+1<to?body[i+1]:null;
        const next=cover?.r;
        if(next&&r.left<next.right&&r.right>next.left&&r.top<next.bottom&&r.bottom>next.top){
-         const k=flatInset(next.width,next.height,cover.rad)*res+2;
+         // Round inwards from the 45-degree corner, keeping two extra
+         // physical pixels outside the fully covered region.
+         const k=(deep?cover.rad*(1-Math.SQRT1_2):flatInset(next.width,next.height,cover.rad))*res+2;
          const x=Math.max(clip?.x??0,Math.floor(r.left*res)-2);
          const y=Math.max(clip?.y??0,Math.floor(r.top*res)-2);
          const x2=Math.min(clip?.x2??width,Math.ceil(r.right*res)+2);
@@ -2893,14 +2904,20 @@ function damage(before,after,w,h,sx,sy){
          const l=Math.max(x,Math.ceil(next.left*res+k)),t=Math.max(y,Math.ceil(next.top*res+k));
          const q=Math.min(x2,Math.floor(next.right*res-k)),b=Math.min(y2,Math.floor(next.bottom*res-k));
          if(q>l&&b>t&&(q-l)*(b-t)>4096){
-           if(t>y)RasterLens.tile(r,rad,res,veil,power,{x,y,x2,y2:t});
-           if(b<y2)RasterLens.tile(r,rad,res,veil,power,{x,y:b,x2,y2});
-           if(l>x)RasterLens.tile(r,rad,res,veil,power,{x,y:t,x2:l,y2:b});
-           if(q<x2)RasterLens.tile(r,rad,res,veil,power,{x:q,y:t,x2,y2:b});
+           if(t>y)draw({x,y,x2,y2:t});
+           if(b<y2)draw({x,y:b,x2,y2});
+           if(l>x)draw({x,y:t,x2:l,y2:b});
+           if(q<x2)draw({x:q,y:t,x2,y2:b});
+           if(deep){repair??={x:width,y:height,x2:0,y2:0};guard=repair}
            continue;
          }
        }
-       RasterLens.tile(r,rad,res,veil,power,clip);
+       draw(clip);
+       guard=null;
+     }
+     if(repair?.x2){
+       RasterLens.restore(repair);
+       paintRange(from,to,repair,false);
      }
    };
    // 맨 위 판만 움직이고 아래와 겹칠 때 한 겹만 보관한다. 처음에는 이전

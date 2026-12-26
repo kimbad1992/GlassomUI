@@ -8,9 +8,11 @@ import {mkdirSync,writeFileSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import assert from 'node:assert/strict';
 const [expected,kit,out]=process.argv.slice(2);
-const {chromium}=createRequire(resolve('package.json'))(process.env.PLAYWRIGHT_MODULE||'playwright');
-const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,
-  args:['--disable-gpu-compositing','--disable-gpu-rasterization','--disable-accelerated-2d-canvas']});
+const pw=createRequire(resolve('package.json'))(process.env.PLAYWRIGHT_MODULE||'playwright');
+const engine=process.env.PW_ENGINE||'chromium';
+assert.ok(['chromium','firefox','webkit'].includes(engine));
+const browser=await pw[engine].launch(engine==='chromium'?{executablePath:process.env.CHROMIUM_PATH,
+  args:['--disable-gpu-compositing','--disable-gpu-rasterization','--disable-accelerated-2d-canvas']}:{});
 mkdirSync(out);
 const report=[];
 // Optional seeded layouts. Alternate independent movements and just the top
@@ -96,6 +98,17 @@ const steps=[
   ()=>{ui.destroy();attach()}
 ];
 for(let i=0;i<trials;i++)steps.push(vary(i));
+// Every integer veil, including intersections on fractional pixel centers.
+// Use the same overlapping geometry at each opacity and vary the artwork.
+if(process.env.ALL_OPACITIES==='1'){
+  const panes=Array.from({length:3},(_,i)=>({
+    left:(2+9*i)+'%',top:(4+7*i)+'%',width:'78%',height:'70%',
+    borderRadius:(18+16*i)+'px',translate:(i*.25)+'px '+(i*.5)+'px'
+  }));
+  for(let opacity=0;opacity<=100;opacity++)steps.push({panes,options:{
+    opacity,contrast:opacity%3===0,theme:opacity%2?'light':'dark'
+  }});
+}
 async function app(skill,dpr) {
   const page=await browser.newPage({viewport:{width:480,height:338},deviceScaleFactor:dpr,reducedMotion:'reduce'});
   page.on('pageerror',e=>report.push({error:e.message}));
@@ -116,7 +129,8 @@ async function sample(page,action,remount){
   },remount),'base64');
 }
 try{
-  for(const dpr of [1,1.25,2.625]){
+  for(const dpr of (process.env.DPR||'1,1.25,2.625').split(',').map(Number)){
+    assert.ok(dpr>0&&Number.isFinite(dpr));
     const a=await app(expected,dpr),b=await app(kit,dpr);
     for(const [i,action] of steps.entries()){
       const reference=await sample(a,action,true),actual=await sample(b,action,false);
