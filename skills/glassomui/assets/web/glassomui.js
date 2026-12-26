@@ -3198,7 +3198,10 @@ function damage(before,after,w,h,sx,sy){
      let holds=false,shows=false,pane=false;
      for(const {node,lens,near,strength,isPane,paneNear} of items.values())if(el.contains(lens||node)){
        holds=true;
-       pane||=isPane??node.matches(paneSelector);
+       // A generated tab highlight can move inside a stationary pane.
+       // Pair the pane and its ancestors only. The highlight has its own
+       // interpolation and does not carry the page's foreground.
+       pane||=(isPane??node.matches(paneSelector))&&(!lens||el.contains(node));
        shows||=!!(lens&&near&&strength!==0||isPane&&paneNear);
      }
      const timed=animation.timeline===document.timeline;

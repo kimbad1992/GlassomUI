@@ -2,8 +2,8 @@
 // Use the actual portable page. Never capture the locally chosen fourth photo.
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
-import {mkdirSync} from 'node:fs';
-import {join,resolve} from 'node:path';
+import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
+import {join,resolve,relative} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 const {chromium}=createRequire(resolve('package.json'))(process.env.PLAYWRIGHT_MODULE||'playwright');
 const motion=process.argv[4]==='--motion';
@@ -18,6 +18,22 @@ const browser=await chromium.launch({
   args:[...JSON.parse(process.env.EXTRA_FLAGS||'[]'),'--disable-background-networking','--disable-dev-shm-usage','--host-resolver-rules=MAP * ~NOTFOUND']
 });
 const issues=[];
+const reduced=process.env.GALLERY_REDUCED==='1';
+const captures=[];
+const baseline=process.env.GALLERY_BASELINE;
+const settings={browser:browser.version(),motion,reduced,flags:JSON.parse(process.env.EXTRA_FLAGS||'[]')};
+const compare=baseline&&(await import('../skills/glassomui/scripts/verify/pixels.mjs')).compare;
+async function capture(page,path){
+  const png=await page.screenshot({path});
+  const file=relative(target,path);
+  if(!baseline){captures.push({file});return}
+  const {diff,...result}=compare(readFileSync(join(baseline,file)),png,true);
+  if(diff){
+    result.difference='diff-'+captures.length+'.png';
+    writeFileSync(join(target,result.difference),diff,{flag:'wx'});
+  }
+  captures.push({file,...result});
+}
 // Each frame is a screenshot after a real pointer move. Exercise the same
 // controls as an ordinary visit, without a separate rendering path.
 async function record(page, name, lens, settle) {
@@ -37,12 +53,18 @@ async function record(page, name, lens, settle) {
     await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
     const r=await lens.boundingBox();
     assert(Math.abs(r.x+r.width/2-x)<1.6 && Math.abs(r.y+r.height/2-y)<1.6,'The lens must track the pointer');
-    await page.screenshot({path:join(dir,String(i).padStart(4,'0')+'.png')});
+    await capture(page,join(dir,String(i).padStart(4,'0')+'.png'));
     if(i%50===0) console.log(name,i,'/ 150');
   }
   await page.mouse.up();
 }
 try{
+ if(baseline){
+   const expected=JSON.parse(readFileSync(join(baseline,'gallery.json'),'utf8'));
+   assert.deepEqual(expected.settings,settings,'Mismatched gallery environments');
+   assert.deepEqual(expected.issues,[]);
+   assert.equal(expected.captures.length,motion?450:4);
+ }
  for(const [width,height] of motion?[[1200,750]]:[[393,810],[1440,900],[320,640],[844,390],[768,1024]]){
   const mobile=width<900;
   const page=await browser.newPage({viewport:{width,height},isMobile:mobile,hasTouch:mobile,
@@ -50,6 +72,7 @@ try{
   page.setDefaultTimeout(16000);
   page.on('pageerror',e=>issues.push(e.message));
   await page.route(/^https?:/,r=>{issues.push('unexpected network access');return r.abort()});
+  if(reduced)await page.emulateMedia({reducedMotion:'reduce'});
   await page.goto(url);
   await page.waitForFunction(()=>document.querySelector('#album')?.dataset.xgRender==='lens');
   await page.evaluate(()=>document.fonts.ready);
@@ -61,6 +84,7 @@ try{
     await page.waitForFunction(()=>!document.querySelector('.xg-previous'));
   };
   async function settle(){
+    if(reduced)await page.waitForTimeout(350);
     await page.evaluate(()=>Promise.allSettled(document.getAnimations().map(a=>a.finished)));
     await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
     const bad=await page.evaluate(()=>{
@@ -79,7 +103,7 @@ try{
   async function shot(name){
     await settle();
     if(width===393||width===1440&&name==='city'){
-      await page.screenshot({path:join(target,name+'-'+width+'.png')});
+      await capture(page,join(target,name+'-'+width+'.png'));
     }
   }
   if(motion){
@@ -149,4 +173,10 @@ try{
   await page.close();
  }
  assert.deepEqual(issues,[]);
-}finally{await browser.close()}
+ assert.equal(captures.length,motion?450:4);
+ if(baseline)assert.equal(captures.filter(c=>c.status!=='pass').length,0,'Gallery pixel differences');
+}finally{
+ const report={settings,compared:!!baseline,issues,captures};
+ writeFileSync(join(target,'gallery.json'),JSON.stringify(report,null,2),{flag:'wx'});
+ await browser.close();
+}

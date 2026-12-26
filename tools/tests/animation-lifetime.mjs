@@ -41,6 +41,25 @@ async function audit(partial){
     const text=await start(front.querySelector('strong'));
     text.cancel();await tick();
     output.text=report();
+    // Selection highlights move within a pane. They do not carry the
+    // caption. Pairing the highlight itself changes its sampled motion.
+    const tabs=document.createElement('nav');
+    tabs.style.cssText='position:absolute;left:0;top:0;width:220px;height:50px';
+    tabs.dataset.xgPane='pill';tabs.dataset.xgTabs='';
+    tabs.innerHTML='<button aria-pressed="true">Left</button><button aria-pressed="false">Right</button>';
+    host.append(tabs);ui.refresh();await tick();await tick();
+    const highlight=tabs.querySelector('.xg-lens');
+    test(highlight,'No selected tab');
+    const select=run(highlight);
+    ui.refresh();await select.ready;await tick();
+    test(created.length===0,'Nested highlight acquired a helper');
+    select.cancel();await tick();
+    const slide=run(tabs);
+    ui.refresh();await slide.ready;await tick();
+    test(created.length===(partial?0:1),'A tab bar must still carry its labels');
+    slide.cancel();tabs.remove();await tick();await tick();
+    test(created.every(a=>a.playState==='idle'&&!a.effect),'Tab retained a helper');
+    created.length=0;
     // Changing properties on the same Animation must not reuse old names.
     const mix=front.animate([{outlineOffset:'0px'},{outlineOffset:'0px'}],{duration:650,iterations:Infinity});
     ui.refresh();await mix.ready;await tick();
