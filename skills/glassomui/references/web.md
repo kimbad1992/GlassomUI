@@ -2,7 +2,7 @@
 
 [디자인 시스템 카탈로그](../assets/catalog/index.html)에서 모든 공식 토큰과 `.xg-*` 컴포넌트를 실시간으로 확인할 수 있고, [독립 앱 예제](../assets/demo/index.html)는 홈·할 일·빛 실험·설정·풍경 화면을 포함한다. [웹 번들](../assets/web/)은 외부 패키지와 네트워크 없이 동작한다.
 
-## 실행 및 1-Link 연결
+## 실행 및 파일 선택
 
 `SKILL.md` 폴더에서 Python 3.9 이상으로 실행한다. 대상 파일이나 기존 프로젝트의 폴더를 덮어쓰지 않는다.
 
@@ -15,12 +15,13 @@ python3 scripts/export.py web ../glass-example/glass
 python3 scripts/export.py fonts ../glass-example/fonts
 ```
 
-`export.py web`은 다음 8개 파일을 복사한다:
+`export.py web`은 CSS 다섯 개와 아래 실행·연동 파일을 한 폴더에 복사한다.
 - **`glassomui-all.css`** (권장 1-Link 통합 번들: 토큰 + 광학 엔진 + 공식 컴포넌트 키트 + Dew 스타일)
 - 모듈 분리용 `glassomui-tokens.css`, `glassomui.css`, `glassomui-kit.css`, `glassomui-dew.css` (`@layer glassomui.tokens, glassomui.optics, glassomui.kit, glassomui.dew` 계층 격리). Dew를 쓰지 않으면 마지막 파일은 빼도 된다.
-- `glassomui.js` (WebGL 2 · Canvas 2D 렌더러), `glassomui-icons.svg` (24종 공식 SVG 스프라이트), `glassomui-tailwind.preset.js` (Tailwind 토큰 프리셋)
+- `glassomui.js`(WebGL 2 · Canvas 2D 렌더러), `glassomui.mjs`(ES 모듈 진입점), `glassomui.d.mts`(TypeScript 선언), `package.json`(모듈 형식과 번들러의 부수 효과 표기)
+- `glassomui-icons.svg` (24종 공식 SVG 스프라이트), `glassomui-tailwind.preset.js` (Tailwind 토큰 프리셋)
 
-별도 커스텀 CSS 없이 `glassomui-all.css`와 `glassomui.js`만 연결하면 모든 프로젝트가 동일한 GlassomUI UI를 즉시 공유한다. 아래를 `../glass-example/index.html`에 저장하거나 `templates/dashboard.html`을 그대로 출발점으로 삼는다.
+별도 커스텀 CSS 없이 `glassomui-all.css`와 `glassomui.js`만 연결하면 모든 프로젝트가 동일한 GlassomUI UI를 즉시 공유한다. 아래를 `../glass-example/index.html`에 저장하거나 `../glass-example/dashboard.html`을 그대로 출발점으로 삼는다.
 
 ```html
 <!doctype html>
@@ -76,7 +77,7 @@ python3 scripts/export.py fonts ../glass-example/fonts
 | 흐림 | 배경이 맑게 비친다 | 기본값에서는 배경의 색만 남을 만큼 크게 흐리다 |
 | 손잡이 | 크리스털 | 흰색. 누르거나 움직이는 동안에만 유리가 된다 |
 | 하단 메뉴 | 배경만 굴절시킨다 | 아래로 스크롤되는 내용까지 비춘다 |
-| 그리는 곳 | WebGL 2, Canvas 2D, Android, Apple, GLSL | WebGL 2 |
+| 그리는 곳 | WebGL 2, Canvas 2D, Android, Apple, GLSL | WebGL 2, Android |
 
 ```js
 const ui = GlassomUI.mount(root, {style: 'dew'});
@@ -90,6 +91,61 @@ ui.update({style: 'dew'});               // 곧바로 바꾼다
 - Dew의 하단 메뉴와 떠 있는 판은 브라우저의 배경 필터를 쓴다. Chromium에서는 굴절까지 하고, Safari를 비롯한 다른 브라우저에서는 흐림과 톤만 입힌다. 모달과 `.xg-sheet`는 Prism처럼 배경만 비춘다.
 - 스타일은 루트마다 하나다. 한 페이지의 루트끼리는 다를 수 있다.
 
+- 웹의 Dew는 노출된 곡선에서 한 픽셀이 덮는 그림자 양을 계산한다. 모서리를 매끄럽게 하려고 카드 전체를 흐리거나 배율·반경·테두리 두께를 조정하지 않는다. 배경 필터가 이미 덮는 모서리에는 중복 적용하지 않는다.
+
+### ES 모듈, React, Vue, TypeScript
+
+브라우저에서는 HTTP(S)로 열고 HTML의 `<link rel="stylesheet" href="./glass/glassomui-all.css">`는 유지한다. 기존 전역 스크립트와 ES 모듈 중 한 방식만 선택한다. `glassomui.mjs`가 같은 폴더의 `glassomui.js`를 불러온다. 번들러를 사용한다면 CSS를 앱의 진입점에서 한 번 가져와도 된다. `package.json`까지 복사해 최적화 빌드에서 렌더러 초기화가 제거되지 않도록 한다.
+
+```js
+import {mount} from './glass/glassomui.mjs';
+
+const panel = document.querySelector('#panel');
+const ui = mount(panel, {local: true, style: 'dew'});
+ui.update({opacity: 50});
+// 패널을 제거할 때 ui.destroy() 호출
+```
+
+서버에서 모듈을 가져올 수 있다. `mount()`는 클라이언트의 연결된 HTML 요소를 받는다. `local: true`에는 실제 크기가 있는 컨테이너를 사용한다. TypeScript는 `GlassomOptions`, `GlassomUpdate`, `GlassomInstance` 등을 `import type`으로 가져온다.
+
+**React**에서는 마운트와 설정 갱신을 분리한다. 아래 예제는 클라이언트 컴포넌트다.
+
+```jsx
+'use client';
+import {useEffect, useRef} from 'react';
+import {mount} from './glass/glassomui.mjs';
+
+export function GlassScreen({children, opacity = 50}) {
+  const node = useRef(null);
+  const glass = useRef(null);
+  useEffect(() => {
+    const ui = mount(node.current, {style: 'prism'});
+    glass.current = ui;
+    return () => { ui.destroy(); glass.current = null; };
+  }, []);
+  useEffect(() => { glass.current?.update({opacity}); }, [opacity]);
+  return <main ref={node} className="xg-shell">{children}</main>;
+}
+```
+
+**Vue 3**에서는 `onMounted`와 `onBeforeUnmount`를 짝지어 쓴다. 속성 변경은 기존 인스턴스에 전달한다.
+
+```vue
+<script setup>
+import {ref, onMounted, onBeforeUnmount, watch} from 'vue';
+import {mount} from './glass/glassomui.mjs';
+const props = defineProps({opacity: {type: Number, default: 50}});
+const node = ref(null);
+let ui;
+onMounted(() => { ui = mount(node.value, {opacity: props.opacity}); });
+watch(() => props.opacity, opacity => ui?.update({opacity}));
+onBeforeUnmount(() => ui?.destroy());
+</script>
+<template><main ref="node" class="xg-shell"><slot /></main></template>
+```
+
+목록의 키, 클릭, 라우팅과 상태는 앱에서 관리한다. 렌더러가 넣은 캔버스와 장식 노드를 프레임워크의 반복 렌더링으로 지우지 않는다. Strict Mode 재마운트 후에도 루트마다 활성 캔버스가 한 개이고, 해제 후 생성 노드와 관찰자가 남지 않는지 확인한다. [실제 적용 프로젝트 검사](verification.md)에서 번들 파일, 모든 루트, 입력과 화면을 함께 검증한다.
+
 ### 브랜드 슬롯 커스터마이징 (허용 범위)
 유리 질감·반경·패딩·타이포 스케일은 잠그고, 브랜드 포인트가 필요할 때만 `:root` 또는 마운트 루트에 아래 변수만 지정한다:
 ```css
@@ -102,15 +158,43 @@ ui.update({style: 'dew'});               // 곧바로 바꾼다
 ```
 브랜드 슬롯을 바꾸면 강조 버튼(`.xg-btn--primary`), 진행선(`.xg-meter`, `.xg-spark`, 슬라이더), 활성 스위치(`[data-xg-switch][aria-checked=true]`), 활성 빠른 제어 타일, 활성 탭 텍스트가 일괄 연동된다.
 
-### Tailwind CSS 연동 시 `@layer` 순서 규칙
-`glassomui-all.css`는 `@layer glassomui.tokens, glassomui.optics, glassomui.kit, glassomui.dew` 계층을 사용한다. Tailwind의 `@layer base`(Preflight)가 GlassomUI 키트를 덮어쓰지 않도록 진입 CSS 최상단에 계층 순서를 선언한다:
-```css
-@layer base, glassomui.tokens, glassomui.optics, glassomui.kit, glassomui.dew, components, utilities;
+### 구형 Android WebView
+
+WebView가 `@layer` 규칙 전체를 무시하면 `--xg-ds-version`이 비고 스위치가 사라지거나 캔버스가 화면보다 크게 확장될 수 있다. 브라우저 버전과 실제 계산 스타일을 함께 확인한다. 업데이트가 어려운 내장 WebView에서만 아래 보조 파일을 선택한다.
+
+```sh
+node scripts/webview-css.mjs ../glass-example/glass
 ```
+
+이 명령은 현재 스킬에서 내보낸 통합 CSS와 JS를 대조한 뒤 `glassomui-webview.css`를 새로 만든다. 통합 CSS 바로 뒤, 앱 CSS 앞에 아래 링크를 한 줄 추가한다.
+
+```html
+<link rel="stylesheet" href="./glass/glassomui-webview.css">
+```
+
+`revert-layer`를 지원하지 않는 환경에서 토큰, 광학, 키트, Dew 순으로 계층을 풀어 적용한다. 개별 이동 속성이 없으면 스위치의 이동과 확대를 분리한다. WebView 91에서 카드 세 개와 스위치를 시험했다. 구형 브라우저에서는 계층 우선순위, `color-mix()`, 브랜드 색, 시트와 사용자 CSS에 따라 차이가 생길 수 있다. 실제 호스트에서 글자와 조작부, 양쪽 테마를 캡처해 확인한다. 이 파일은 WebGL 2나 누락된 자바스크립트 API를 제공하지 않는다. 최신 브라우저와 일반 번들에는 추가할 필요가 없다.
+
+### Tailwind CSS 연동 시 `@layer` 순서 규칙
+`glassomui-all.css`를 한 번만 로드한다. Tailwind의 Preflight가 키트를 덮어쓰지 않도록 두 스타일보다 앞에서 계층 순서를 선언한다.
+
+```css
+@layer theme, base, glassomui.tokens, glassomui.optics, glassomui.kit, glassomui.dew, components, utilities;
+```
+
 Tailwind v3는 기본적으로 레이어가 없는 Preflight를 출력하므로, `tailwind.config.js`에 `presets: [require('./glass/glassomui-tailwind.preset.js')]`와 `corePlugins: { preflight: false }`를 두거나 `@tailwind base`를 `@layer base { ... }`로 감싼다.
 
+Tailwind 4에서 새 진입 CSS를 만들 때는 위 선언 다음에 필요한 모듈과 프리셋을 가져온다. 아래 예시는 Preflight를 추가하지 않는다. 이미 앱에서 테마와 유틸리티를 가져온다면 `@config` 또는 기존 설정의 `presets`에 키트를 한 번만 연결한다.
+
+```css
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+@config "./glass/glassomui-tailwind.preset.js";
+```
+
+GlassomUI의 CSS 변수는 키트 스타일시트를 통해 제공된다. 프리셋은 그 변수를 읽는 유틸리티를 만든다. 빌드 후 `font-xg`, `text-xg-ink`, `rounded-xg-card`, `p-xg-pad`, `shadow-xg-float`, `max-w-xg-shell`처럼 실제 사용한 클래스의 생성 여부를 확인한다. 기존 판에 유틸리티를 일괄 추가하면 원래 스타일을 덮어쓸 수 있다.
+
 ### 모달 시트 & 초기 사진 배경 연결 패턴
-- `<dialog class="xg-sheet" data-xg-float>`는 마운트 루트(`#app`)의 직계 자식으로 두고 `sheet.showModal()` / `sheet.close()` 직후 `ui.refresh()`를 호출해 캔버스 좌표를 즉시 동기화한다. `3.5`부터 `.xg-sheet`와 `[data-xg-layer="frosted"]`는 WebGL 2의 기존 `SOFT` 밉맵(`lod 2.15`)을 재사용해 추가 GPU 패스 없이 자동으로 Layer 2 최상단 겹침 프로스티드(`+22%` 불투명도 · `9.5px` 서리)로 승격된다. 시트 내부의 닫기 버튼·불투명도 바에는 `data-xg-pane`을 중복 지정하지 않는다.
+- `<dialog class="xg-sheet" data-xg-float>`는 마운트 루트(`#app`)의 직계 자식으로 두고 `sheet.showModal()` / `sheet.close()` 직후 `ui.refresh()`로 다음 프레임에 좌표를 갱신한다. `3.5`부터 `.xg-sheet`와 `[data-xg-layer="frosted"]`는 WebGL 2의 기존 `SOFT` 밉맵(`lod 2.15`)을 재사용해 추가 GPU 패스 없이 자동으로 Layer 2 최상단 겹침 프로스티드(`+22%` 불투명도 · `9.5px` 서리)로 승격된다. 시트 내부의 닫기 버튼·불투명도 바에는 `data-xg-pane`을 중복 지정하지 않는다.
 - 초기 사진 배경은 먼저 `GlassomUI.mount(root, {theme: 'dark', opacity: 22, background: 'azure'})`로 즉시 마운트한 뒤 `photo.decode().then(() => ui.update({background: photo}))`로 교체한다(네트워크/로컬 로딩 지연을 차단하지 않음).
 - `node scripts/check-ui.mjs <page.html>`는 로컬 HTML 경로를 자동으로 임시 `http://127.0.0.1` 서버로 열어 검증하므로, 로컬 이미지 배경과 외부 `glassomui-icons.svg` 참조도 `file://` CORS 제약 없이 그대로 검사된다.
 
@@ -147,8 +231,9 @@ python3 scripts/export.py gallery ../STILL-photos.html --photos ../photos
 `GlassomUI.mount(root, options)`는 연결된 HTML 요소마다 한 번 호출한다. 기본값은 `{style:'prism', opacity:50, theme:'auto', background:'azure', motion:true, contrast:false, local:false}`다. `style`은 `prism`이나 `dew`, `theme`은 `auto`, `light`, `dark` 중 하나다. `local`은 마운트할 때만 정한다.
 
 - `ui.update({opacity:35})`는 다음 프레임을 예약한다. `ui.transition({theme:'light'}, button)`은 버튼이나 포인터 위치에서 새 배경을 펼친다. 밝기만 바꿀 때는 `theme`만 전달한다. `background`를 다시 넘기면 배경이 바뀐 것으로 처리해 준비된 장면을 폐기한다. 중간에 스크롤하거나 다시 전환하면 이전 화면을 정리한다.
-- `ui.refresh()`는 다음 프레임에 좌표를 갱신한다. `ui.render()`는 현재 프레임에 즉시 그린다. 위치만 변하는 CSS 애니메이션으로 판을 옮길 때는 진행 중 매 프레임 `render()`를 호출한다. WebGL 2에서는 시작한 뒤 `refresh()`를 한 번 부르면 끝날 때까지 따라간다. 조작부의 렌즈는 무엇이 옮기든 스스로 따라간다. 다만 스타일시트를 교체해 투명도만 바꾸는 것처럼 자리도 DOM도 그대로인 변경은 알 수 없으므로 `refresh()`를 부른다. 유리가 그려진 `.xg-surface`를 다른 캔버스로 복사할 때도 바로 앞에서 `render()`를 부른다. 화면에 표시된 뒤에는 비어 있을 수 있다. 일반적인 크기, 선택, 스크롤, 노드 변경은 자동 감지한다.
-- `ui.invalidate()`는 원본 사진, 캔버스 또는 그리기 콜백의 콘텐츠가 바뀌었을 때 쓴다. 정지 배경은 다시 그릴 필요가 없다. 표면만 이동하면 `refresh()`로 충분하다.
+- `ui.refresh()`는 다음 프레임에 DOM과 좌표를 다시 읽는다. 글자만 있는 판, 손잡이, 외부·내부 스크롤, DOM 스타일 변경, CSS 전환과 애니메이션은 자동으로 추적한다. `Element.animate()`를 직접 시작하거나 스타일시트를 교체했을 때는 `refresh()`를 한 번 호출한다. 별도 타이머로 글자를 뒤따라 옮기거나 매 프레임 전체를 다시 등록하지 않는다.
+- `ui.render()`는 즉시 그린다. 앱이 같은 콜백 안에서 좌표를 직접 바꾸고 캔버스를 복사해야 한다면 스타일 변경을 마친 직후에 한 번 호출한다. 표시 후의 WebGL 버퍼는 비어 있을 수 있다.
+- `ui.invalidate()`는 원본 사진, 캔버스 또는 그리기 콜백의 콘텐츠가 바뀌었을 때 쓴다. 정지 배경은 다시 그릴 필요가 없다. 위치만 바뀌면 배경을 다시 준비할 필요가 없다.
 - `ui.style`은 지금 그리는 스타일, `ui.opacity`는 현재 값, `ui.engine`은 `webgl2`, `canvas2d` 또는 `basic`, `ui.motion`은 시스템 설정을 반영한 동작 허용 여부다. 최종 표시 상태는 루트의 `data-xg-render`에서 `lens` 또는 `solid`로 구분한다.
 - `ui.destroy()`는 이벤트와 관찰자, 생성 레이어, 전환, 공유 필터 참조와 렌더링 자원을 정리한다. 마운트한 컴포넌트가 해제될 때 부른다. 기존 애플리케이션의 데이터와 이벤트는 호스트가 관리한다.
 
@@ -181,10 +266,21 @@ ui.invalidate();
 
 React와 Vue 등에서는 클라이언트의 DOM 배치가 끝난 뒤 마운트하고, 라이브러리가 추가한 캔버스와 장식 노드를 재조정하지 않는 안정적인 래퍼를 사용한다. 목록의 키는 앱에서 관리한다. Shadow DOM, 다른 문서, 임의 웹뷰 또는 외부 iframe의 픽셀은 자동으로 읽지 않는다. 배경을 소유할 수 없으면 표준 브라우저 재질로 동작을 유지한다.
 
+## 두 장 이상 겹치는 화면
+
+- 독립된 카드는 기본적으로 DOM에서 뒤에 올수록 나중에 그려진다. 겹친 카드의 앞뒤를 CSS로 교환하는 앱은 공통 부모에 `data-xg-stack="z-index"`를 지정할 수 있다. 이때 형제 `data-xg-pane`끼리는 계산된 `z-index`를 따른다. `auto`는 0으로 취급한다. 드래그로 카드를 맨 앞으로 가져와도 DOM과 키보드 탐색 순서는 그대로다.
+- 같은 높이의 flex·grid 항목은 브라우저가 `order`를 그리기 순서에 반영하는지 겹치는 지점에서 확인한다. 확인할 수 없으면 `order` 다음에 DOM 순서를 적용한다. 화면 밖에서 시작하거나 `pointer-events: none` 등으로 판을 찾을 수 없으면 각 판에 서로 다른 `z-index`를 주는 편이 안전하다.
+- CSS 순서 옵션은 같은 부모의 일반 카드 묶음에만 쓴다. 위치를 지정한 카드의 0 이상 `z-index`를 권장한다. 서로 다른 부모의 쌓임 맥락, 음수로 캔버스 뒤에 배치한 요소, 모달의 최상위 계층이나 별도 루트를 하나의 순서로 합치지 않는다. 떠 있는 시트에는 `data-xg-float`를 사용한다. 앱과 키트를 함께 갱신하고 새 옵션을 켠 경우에만 해당 화면을 다시 검증한다.
+- 안쪽 `data-xg-pane`은 강조용이다. 카드와 다른 레이어에서 움직이는 독립 시트는 같은 루트 안의 형제 `data-xg-float`로 선언한다. 시트 안에서 또 다른 시트를 열 때도 최상위에 각각 두고 포커스를 관리한다.
+- Canvas 2D에서는 고정된 아래 카드 위로 맨 위 카드만 움직일 때 아래 그림을 임시 보관한다. 장면, 순서, 크기나 앞쪽 이외의 위치가 바뀌면 이전 그림을 사용하지 않는다. 여러 장이 동시에 움직일 때와 한 장만 움직일 때를 나눠 측정한다.
+- 같은 카드를 이동·반전·정지한 순간, 목록 재정렬과 삽입·삭제, 안쪽 스크롤, 가려진 판의 재등장과 시트 전환을 확인한다. 새로 마운트한 화면과 같은 입력을 재생하고 모든 RGBA 값을 비교한다. 처음부터 꺼진 스위치와 색상 전환으로 꺼진 스위치 사이의 차이는 두 경로를 각각 보관해 확인한다.
+- WebKit은 한 번만 그린 뒤 이전 화면이 남는 문제를 피하려고 WebGL 색상 버퍼를 유지한다. 전용 홈랩은 소수 배율에서 물리 너비나 높이가 정수가 되지 않고 저지연 컨텍스트가 지원될 때 두 캔버스를 교대한다. 두 경로 모두 추가 그래픽 메모리를 사용할 수 있으므로 실제 기기에서 해제와 컨텍스트 복구를 검사한다.
+- 홈랩은 두 캔버스의 크기와 사진을 첫 이동 전에 준비한다. 함께 배포한 불투명한 사진 세 장에만 `ImageBitmap`을 공유한다. 직접 올린 사진은 기존 이미지 경로로 색상과 투명도를 유지한다. 사진을 바꾸거나 다시 선택했을 때 늦게 끝난 작업이 최근 선택을 덮어쓰지 않는지 확인한다.
+
 ## 스크롤과 테마 전환
 
 - WebGL 2는 화면 화소에서 직접 4도형(`slab`·`squircle`·`capsule`·`disk`) 광선의 출발점을 구하고, 카드의 평면 중앙은 2-tap `flat` 셰이더로 분리해 그린다. `SOFT`·`LIGHT` 텍스처에는 4레벨 하드웨어 밉맵을 1회 생성해 삼각함수 없는 `contourAt()` TIR 테두리 광도파관을 저비용으로 계산한다. 배경, 판의 평면, 곡면을 각각 한 번에 묶어 그리고 손잡이와 선택 렌즈의 굴절도 함께 그린다. 위치나 장면, 농도가 달라질 때만 장면 전체를 다시 그리고 정지한 화면에서는 멈춘다. Canvas 2D 대체 경로(`RasterLens`)도 동일한 4도형 `tracePane`과 `probeRim`으로 픽셀 정합을 맞춘다.
-- **프레임당 한 번의 스타일 계산과 범위를 좁힌 CSS 변수:** 한 프레임에 바꿀 스타일을 모두 쓴 뒤 좌표를 한 번에 읽는다. 등록 요소별 `borderRadius`·`visibility`·클라이언트 크기를 캐시해 스크롤·드래그 중 `getComputedStyle()`을 되풀이하지 않는다. 불투명도가 이어서 바뀌는 동안에는 `--xg-veil`, `--xg-frost`, `--xg-legibility`를 등록된 유리 요소에만 쓰고 루트에는 멈춘 뒤 한 번 쓴다. 손잡이를 누른 채 멈춰도 쓴다. `[data-xg-opacity]`에는 `contain: style`을 적용한다.
+- **프레임당 한 번의 스타일 계산과 범위를 좁힌 CSS 변수:** 한 프레임에 바꿀 스타일을 모두 쓴 뒤 좌표를 한 번에 읽는다. 등록 요소별 반경과 가시성은 스타일이나 크기 변경 시 다시 확인한다. 불투명도가 이어서 바뀌는 동안에는 `--xg-veil`, `--xg-frost`, `--xg-legibility`를 등록된 유리 요소에만 쓰고 루트에는 멈춘 뒤 한 번 쓴다. 손잡이를 누른 채 멈춰도 쓴다. `[data-xg-opacity]`에는 `contain: style`을 적용한다.
 - **명암 보정은 판의 CSS 배경으로 입힌다.** 손잡이를 누르고 있거나 불투명도가 이어서 바뀌는 동안에는 기본 판의 보정만 `::before` 레이어로 나누고 투명도를 바꿔 글자를 다시 칠하지 않게 한다. 그동안 판의 `--xg-legibility`는 그대로 두었다가 손을 떼고 멈추면 CSS 배경으로 되돌린다. 배경이나 `::before`를 직접 정한 판, 배경색에 전환을 건 판, 테두리나 안쪽 그림자가 있는 판, 기울였거나 안에서 스크롤되는 판은 계속 CSS 배경으로 칠한다. 판이 아닌 `.xg-card`·`.xg-hero`·`.xg-opacity-bar`·`.xg-input-pill`이나 `.xg-nav`의 `.xg-bed`를 담은 판도 그렇다. 이 키트 요소들이 같은 보정을 직접 칠하기 때문이다. `transition: all`도 배경색에 전환을 거는 것이므로 `transform`처럼 필요한 속성만 적는 편이 가볍다. 보정만 진하게 할 때는 배경을 바꾸지 말고 `--xg-shade`를 쓰는 편이 가볍다.
 - 판 안에서 스크롤되는 조작부(시트의 본문, 스크롤되는 상자)와 판 없이 배경에 바로 놓은 조작부는 빠르게 스크롤하는 동안 굴절이 옅어졌다가 멈추면 돌아온다. 캔버스가 스크롤보다 한 프레임 늦어 어긋나 보이는 것을 막기 위한 동작이다. 판과 함께 움직이거나 화면에 고정된 조작부는 옅어지지 않는다. `local:true`인 영역은 캔버스가 페이지와 함께 움직이므로 페이지를 스크롤해도 옅어지지 않는다.
 - **이중 테마 GPU 캐시 & 순수 WebGL 리플 전환:** `HTMLImageElement`는 디코딩한 뒤 전달한다. WebGL 2에서는 원본을 GPU에 한 번 올리고 `themeSlots[0..1]`에 라이트/다크 텍스처를 캐시(4.5MP 이하 화면은 유휴 시간에 반대 테마 1회 사전 준비)하며 `lightKey`를 분리해 테마 전환 시 `RAW → LIGHT` 재블러를 건너뛴다. `transition()`은 2D `ghost` 캔버스와 동기 `drawImage(webgl)` 리드백 대신 `gl.copyTexSubImage2D`와 GPU `rippleFrag` 셰이더로 0-readback 리플 전환을 수행한다. 전환 중에 조작부가 움직이면 새 장면을 다시 그려 렌즈가 따라가게 한다. 같은 이미지 요소나 캔버스 픽셀을 직접 바꾼 뒤에는 `ui.invalidate()`를 부른다. `ImageBitmap`은 배경으로 쓰는 동안 `close()`하지 않으며, 그래픽 컨텍스트가 복구되면 원본을 다시 읽는다.
@@ -193,6 +289,8 @@ React와 Vue 등에서는 클라이언트의 DOM 배치가 끝난 뒤 마운트�
 - 모달이 열릴 때 스크롤바가 사라지면 캔버스의 너비까지 바뀔 수 있다. 기존 세로 스크롤바가 차지하던 폭을 유지할 때만 `scrollbar-gutter: stable`을 적용한다. [예제 코드](../assets/demo/demo.js)의 `open` 함수와 [예제 CSS](../assets/demo/demo.css)를 참고한다.
 
 ## 검사
+
+[실제 앱 검증](verification.md)에서 진입점과 입력 시나리오, 적용한 JS·CSS, 여러 루트와 판의 위치, 접근성 모드, 기준 화면을 확인한다. 아래는 빠른 점검과 키트 자체의 회귀 검사다.
 
 ```sh
 # 1) 디자인 토큰 동기화 검사
