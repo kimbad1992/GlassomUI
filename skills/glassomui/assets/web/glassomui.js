@@ -1101,6 +1101,30 @@ function flatInset(width,height,r) {
   return band+Math.max(0,r-band)*(1-Math.SQRT1_2);
 }
 
+// Nearly coincident panes expose a narrow rim. Extend the inner rectangle
+// into the two axial strips guaranteed to be inside the rounded corners.
+// Keep a full pixel clear of the partial coverage band (0.86 px).
+function paintExposedRim(draw,next,res,radius,inset,x,y,x2,y2,t,b){
+  const row=(a,z,pad)=>{
+    if(z<=a)return;
+    const l=Math.max(x,Math.ceil(next.left*res+pad));
+    const r=Math.min(x2,Math.floor(next.right*res-pad));
+    if(r<=l){draw({x,x2,y:a,y2:z});return}
+    if(l>x)draw({x,y:a,x2:l,y2:z});
+    if(r<x2)draw({x:r,x2,y:a,y2:z});
+  };
+  const top=Math.max(y,Math.ceil(next.top*res+1));
+  const bottom=Math.min(y2,Math.floor(next.bottom*res-1));
+  if(top>y)draw({x,y,x2,y2:top});
+  if(bottom<y2)draw({x,y:bottom,x2,y2});
+  row(top,t,radius+1);row(b,bottom,radius+1);
+  const core=Math.max(t,Math.ceil(next.top*res+radius+1));
+  const end=Math.min(b,Math.floor(next.bottom*res-radius-1));
+  if(core<end){
+    row(t,core,inset);row(core,end,1);row(end,b,inset);
+  }else row(t,b,inset);
+}
+
 const ramp=(lo,hi,x)=>{
   const t=Math.max(0,Math.min(1,(x-lo)/(hi-lo)));
   return t*t*(3-2*t);
@@ -2915,10 +2939,15 @@ function damage(before,after,w,h,sx,sy){
          const l=Math.max(x,Math.ceil(next.left*res+k)),t=Math.max(y,Math.ceil(next.top*res+k));
          const q=Math.min(x2,Math.floor(next.right*res-k)),b=Math.min(y2,Math.floor(next.bottom*res-k));
          if(q>l&&b>t&&(q-l)*(b-t)>4096){
-           if(t>y)draw({x,y,x2,y2:t});
-           if(b<y2)draw({x,y:b,x2,y2});
-           if(l>x)draw({x,y:t,x2:l,y2:b});
-           if(q<x2)draw({x:q,y:t,x2,y2:b});
+           const fraction=(q-l)*(b-t)/((x2-x)*(y2-y));
+           if(deep&&fraction>=.75&&fraction<1&&cover.rad*res>2){
+             paintExposedRim(draw,next,res,cover.rad*res,k,x,y,x2,y2,t,b);
+           }else{
+             if(t>y)draw({x,y,x2,y2:t});
+             if(b<y2)draw({x,y:b,x2,y2});
+             if(l>x)draw({x,y:t,x2:l,y2:b});
+             if(q<x2)draw({x:q,y:t,x2,y2:b});
+           }
            if(deep){repair??={x:width,y:height,x2:0,y2:0};guard=repair}
            continue;
          }

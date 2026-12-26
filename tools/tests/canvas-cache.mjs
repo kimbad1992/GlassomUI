@@ -109,6 +109,19 @@ if(process.env.ALL_OPACITIES==='1'){
     opacity,contrast:opacity%3===0,theme:opacity%2?'light':'dark'
   }});
 }
+// Aligned rims, a subpixel split and a moving stack. Half-pixel corner
+// radii exercise the transition to the rectangular core at low DPR.
+for(const [index,borderRadius] of ['0.5px','0.875px','1px','1.125px','29px','25%','50%'].entries()){
+  const wide=index%2===0;
+  const pane={left:wide?'32.125px':'-23.625px',top:wide?'50.25px':'-33.875px',
+    width:wide?'316.5px':'223.75px',height:wide?'156.375px':'223.75px',
+    borderRadius,translate:'0px 0px'};
+  const options={opacity:[1,50,100,0,22,1,50][index],theme:wide?'light':'dark',contrast:index%3===0};
+  steps.push({panes:[pane,pane,pane],options});
+  steps.push({panes:[{...pane,translate:'.375px -.5px'}]});
+  steps.push({panes:[0,1,2].map(i=>({...pane,translate:(5.75+3*i)+'px '+(-3.25-2*i)+'px'}))});
+}
+
 async function app(skill,dpr) {
   const page=await browser.newPage({viewport:{width:480,height:338},deviceScaleFactor:dpr,reducedMotion:'reduce'});
   page.on('pageerror',e=>report.push({error:e.message}));
