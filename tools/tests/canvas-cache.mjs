@@ -36,6 +36,31 @@ const steps=[
   ()=>{host.style.width='88%';host.style.height='91vh'},
   ()=>middle.style.translate='13px -46px',()=>middle.style.translate='40px 12px',
   ()=>{middle.style.translate='61px 12px';ui.invalidate()},
+  ()=>{ // A small plate disappears completely behind the next plate.
+    Object.assign(firstCard.style,{left:'24%',top:'30%',width:'21%',height:'21%'});
+    Object.assign(front.style,{left:'1%',top:'1%',width:'97%',height:'94%',translate:'none',borderRadius:'18px'});
+    Object.assign(middle.style,{left:'27%',top:'2%',width:'55%',height:'65%',translate:'none',borderRadius:'24px'});
+    ui.refresh();
+  },
+  ()=>middle.style.translate='5.75px -2.5px',
+  ()=>middle.style.translate='-198px 119px',
+  ()=>front.style.translate='163px 72px',
+  ()=>middle.style.translate='12px 84px',
+  ()=>front.style.translate='-178px -98px',
+  ()=>{front.style.translate='8px 7px';middle.style.translate='-30% 8%'},
+  ()=>{front.style.translate='0px -72px';middle.style.translate='-28% 1%'},
+  ()=>{cfg.opacity=0;ui.update({opacity:cfg.opacity})},
+  ()=>{front.style.translate='15px 20px';middle.style.translate='-35% 8%'},
+  ()=>{cfg.opacity=1;ui.update({opacity:cfg.opacity})},
+  ()=>{front.style.translate='0 0';middle.style.translate='0 8px'},
+  ()=>{cfg.opacity=100;ui.update({opacity:cfg.opacity})},
+  ()=>{firstCard.style.translate='103.5px -28.75px';middle.style.translate='0 0'},
+  ()=>{front.style.translate='0 -21.25px';middle.style.translate='-39.5px -11.25px'},
+  ()=>{cfg.opacity=30;ui.update({opacity:cfg.opacity})},
+  ()=>{front.style.borderRadius='180px';front.style.translate='0 -55px'},
+  ()=>{front.hidden=true;middle.style.translate='10% 4%'},
+  ()=>{front.hidden=false;middle.style.translate='-22% 2%'},
+  ()=>{front.style.translate='0 0';host.append(firstCard);ui.refresh()},
   ()=>{ui.destroy();attach()}
 ];
 async function app(skill,dpr) {

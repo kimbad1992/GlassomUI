@@ -121,6 +121,16 @@ async function exercise(style, withSwitch, cpu) {
     await series('css',()=>{});
     card.classList.remove('drift');
     await tick();await tick();
+    // Starting a Web Animation need not change a DOM attribute.
+    const travel=card.animate([{transform:'translateY(0px)'},{transform:'translateY(55px)'}],
+      {duration:320,direction:'alternate',iterations:Infinity,easing:'linear'});
+    ui.refresh();
+    await travel.ready;
+    await tick();
+    await series('waapi',()=>{});
+    travel.cancel();
+    await tick();await tick();
+    record('stopped',0);
     await series('explicit',i=>{
       card.style.translate=(i<=9?i*4:(19-i)*4)+'px 0';
       ui.render();
@@ -136,8 +146,10 @@ async function exercise(style, withSwitch, cpu) {
     const {samples,idle,other}=motion;
     const off=s=>s.text.map((v,i)=>v-s.glass[i]);
     const origin=off(samples[0]);
-    for(const mode of ['script','css','explicit','end']){
+    for(const mode of ['script','css','waapi','stopped','explicit','end']){
       const part=samples.filter(s=>s.mode===mode);
+      if(part.length>1&&new Set(part.map(s=>s.text.join())).size<3)
+        failures.push({name:mode+' did not move'});
       const wrong=part.filter(s=>off(s).some((v,i)=>Math.abs(v-origin[i])>1/256));
       if(wrong.length)failures.push({name:mode+' motion',wrong:wrong.length});
     }
