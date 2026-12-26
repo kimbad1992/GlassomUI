@@ -1,7 +1,7 @@
 // Self-contained so Playwright can evaluate this in any installed project.
 export function auditRoots(expectedVersion) {
   return Array.from(document.querySelectorAll('[data-xg-root]'), (root,index) => {
-    const violations = [];
+    const violations = [], warnings = [];
     const rootStyle = getComputedStyle(root);
     const version = rootStyle.getPropertyValue('--xg-ds-version').trim().replace(/^["']|["']$/g, '');
     const render = root.dataset.xgRender || '';
@@ -38,6 +38,29 @@ export function auditRoots(expectedVersion) {
       return m ? (m[1] === undefined ? 1 : parseFloat(m[1])) : 0;
     };
 
+    // Bounding boxes give a review hint only. Rounded corners, masks and
+    // intentional transparency can leave the apparent intersection empty.
+    const siblings=new Map();
+    let pairs=0,inversions=0;
+    function overlap(el,cs){
+      const r=el.getBoundingClientRect(),parent=el.parentElement;
+      if(r.right<=0||r.bottom<=0||r.left>=innerWidth||r.top>=innerHeight)return;
+      if(!siblings.has(parent))siblings.set(parent,{prior:[],layout:/flex|grid/.test(getComputedStyle(parent).display)});
+      const {prior,layout}=siblings.get(parent);
+      const z=layout||cs.position!=='static'?Number(cs.zIndex)||0:0;
+      const order=layout&&cs.position!=='absolute'&&cs.position!=='fixed'?Number(cs.order)||0:0;
+      for(const a of prior){
+        if(r.right<=a.r.left||r.left>=a.r.right||r.bottom<=a.r.top||r.top>=a.r.bottom)continue;
+        pairs++;
+        if(a.z>z||a.z===z&&a.order>order){
+          inversions++;
+          if(parent.dataset.xgStack!=='z-index'&&warnings.length<8)
+            warnings.push('Overlapping '+labelOf(a.el)+' and '+labelOf(el)+
+              ' have different DOM and CSS paint order. Check data-xg-stack="z-index" on '+labelOf(parent)+'.');
+        }
+      }
+      prior.push({r,el,z,order});
+    }
     // 2. Forbidden opaque background or duplicate backdrop-filter on glass surfaces
     if (render === 'lens') {
       for (const el of root.querySelectorAll('[data-xg-pane], [data-xg-float]')) {
@@ -46,6 +69,7 @@ export function auditRoots(expectedVersion) {
         if (el.parentElement?.closest('[data-xg-pane], [data-xg-float]')) continue;
         if (el.closest('[aria-pressed="true"]') && el.classList.contains('xg-quick-tile')) continue;
         const cs = getComputedStyle(el);
+        if(el.hasAttribute('data-xg-pane')&&!el.hasAttribute('data-xg-float'))overlap(el,cs);
         const bf = cs.backdropFilter || cs.webkitBackdropFilter || 'none';
         if (bf && bf !== 'none') {
           violations.push(`Forbidden CSS backdrop-filter (${bf}) on glass surface ${labelOf(el)} — this adds a second blur to the pane.`);
@@ -99,6 +123,7 @@ export function auditRoots(expectedVersion) {
     }
 
     const {xgStyle:style, xgEngine:engine, xgMotion:motion} = root.dataset;
-    return {index, id:root.id, version, render, engine, style, motion, violations};
+    return {index, id:root.id, version, render, engine, style, motion, violations,
+      overlap:{pairs,inversions},warnings};
   });
 }

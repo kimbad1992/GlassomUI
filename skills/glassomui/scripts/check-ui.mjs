@@ -38,6 +38,7 @@ async function auditViewport(browser, label, width, height) {
   await page.close();
   if (!roots.length) errors.push('Missing [data-xg-root]. Check GlassomUI.mount().');
   for (const root of roots) {
+    for (const warning of root.warnings) console.warn(label,root.id||root.index,warning);
     if (process.env.REQUIRE_WEBGL === '1' && root.render === 'lens' && root.engine !== 'webgl2')
       errors.push('root ' + (root.id || root.index) + ' requires WebGL 2 but uses ' + root.engine);
     for (const error of root.violations) errors.push('root ' + (root.id || root.index) + ' ' + error);

@@ -2713,7 +2713,7 @@ function damage(before,after,w,h,sx,sy){
    const again=animating(),flow=scrolled;
    scrolled=false;
    const body=[],docks=[],tinted=[],filters=[],lenses=new Map([[null,[]]]);
-   for(const [el,entry] of items){
+   for(const [el,entry] of paintOrder?paintOrder():items){
      if(gl&&entry.lens){
        const spot=lensAt(entry,place,entry.host?screen:origin,flow);
        if(spot){
@@ -3091,7 +3091,8 @@ function damage(before,after,w,h,sx,sy){
      const is=what=>!effect.pseudoElement&&names.some(name=>kindOf(name)[what]);
      // 루트가 통째로 떠다니거나 깜박이면 캔버스도 함께 그렇게 된다. 언젠가 끝나는 움직임은 캔버스의 기준을 바꿀 수 있어 끝까지 따라간다.
      const endless=effect.getComputedTiming().endTime===Infinity,own=el===root&&endless;
-     const sizes=is('sizes'),moves=sizes||!own&&is('moves'),fades=!own&&is('fades');
+     const sizes=is('sizes'),moves=sizes||!own&&(is('moves')||
+       paintOrder&&names.some(n=>/^(z-index|zIndex|order)$/.test(n))),fades=!own&&is('fades');
      if(!track&&!moves&&!fades)continue;
      let holds=false,shows=false;
      for(const {node,lens,near,strength,isPane,paneNear} of items.values())if(el.contains(lens||node)){
@@ -3278,6 +3279,65 @@ function syncOptions() {
   looks.takeRecords();
 }
 const topLayer=el=>[':modal',':popover-open'].some(name=>{try{return el.matches(name)}catch{return false}});
+// Optional sibling ordering for apps that raise a card without moving its
+// DOM node. Keep focus, reading order and the registration map untouched.
+let paintOrder;
+// Some engines paint isolated grid items in DOM order. Probe an actual
+// overlap before sorting so that comparisons stay consistent for a group.
+function honorsOrder(cards){
+  for(let k=1;k<cards.length;k++){
+    const a=cards[k-1],b=cards[k];
+    if(a.z!==b.z||a.order<=b.order)continue;
+    const p=a.pane.getBoundingClientRect(),q=b.pane.getBoundingClientRect();
+    const l=Math.max(0,p.left,q.left),t=Math.max(0,p.top,q.top);
+    const r=Math.min(innerWidth,p.right,q.right),d=Math.min(innerHeight,p.bottom,q.bottom);
+    if(l<r&&t<d){
+      const at=a.pane.getRootNode().elementsFromPoint?.((l+r)/2,(t+d)/2);
+      const i=at?.indexOf(a.pane),j=at?.indexOf(b.pane);
+      if(i>=0&&j>=0)return i<j;
+    }
+  }
+}
+function siblingOrder(){
+  const rows=[...items],groups=new Map();
+  rows.forEach((pair,index)=>{
+    const [node,entry]=pair,pane=entry.glass||node,parent=pane.parentElement;
+    if(parent?.getAttribute('data-xg-stack')!=='z-index'||!pane.hasAttribute('data-xg-pane')||
+        pane.hasAttribute('data-xg-float'))return;
+    if(!groups.has(parent))groups.set(parent,{slots:[],cards:new Map()});
+    const {slots,cards}=groups.get(parent);
+    slots.push(index);
+    if(!cards.has(pane))cards.set(pane,{pane,pairs:[],index});
+    cards.get(pane).pairs.push(pair);
+  });
+  const sets=[];
+  for(const [parent,{slots,cards}] of groups)if(cards.size>1)
+    sets.push({parent,slots,cards:[...cards.values()]});
+  if(!sets.length)return null;
+  return ()=>{
+    for(const group of sets){
+      const {parent,slots,cards}=group;
+      const display=getComputedStyle(parent).display,layout=/flex|grid/.test(display);
+      let changed=display!==group.display;
+      if(changed){group.display=display;group.useOrder=undefined}
+      for(const card of cards){
+        const css=getComputedStyle(card.pane);
+        const z=layout||css.position!=='static'?Number(css.zIndex)||0:0;
+        const order=layout&&css.position!=='absolute'&&css.position!=='fixed'?Number(css.order)||0:0;
+        if(card.z!==z||card.order!==order){changed=true;card.z=z;card.order=order}
+      }
+      if(!changed)continue;
+      cards.sort((a,b)=>a.z-b.z||a.index-b.index);
+      if(layout){
+        group.useOrder??=honorsOrder(cards);
+        if(group.useOrder!==false)cards.sort((a,b)=>a.z-b.z||a.order-b.order||a.index-b.index);
+      }
+      let i=0;
+      for(const card of cards)for(const pair of card.pairs)rows[slots[i++]]=pair;
+    }
+    return rows;
+  };
+}
 function layout() {
   layoutNeeded=false;
   for(const [node,entry] of items){
@@ -3288,10 +3348,11 @@ function layout() {
     else {entry.styleDirty=true;entry.isPane=undefined;}
   }
   const nodes=root.querySelectorAll(query),order=items.keys();
-  let reordered=false;
+  let reordered=false,stacked=false;
   for(const node of nodes){
     const entry=items.get(node)||register(node);
     if(!reordered&&order.next().value!==node)reordered=true;
+    stacked||=node.parentElement?.getAttribute('data-xg-stack')==='z-index';
     entry.styleDirty=true;entry.isPane=undefined;
     if(entry.drop)move(entry);
   }
@@ -3308,6 +3369,7 @@ function layout() {
     const host=items.get(entry.glass=top);
     entry.host=host?.wash?host:null;
   }
+  paintOrder=stacked?siblingOrder():null;
   syncOptions();
   if(hasCanvas)syncPanes();
 }
@@ -3427,6 +3489,7 @@ const looks=new MutationObserver(noticed);
 function destroy() {
   if(dead)return;
   dead=true;controller.abort();cancelWave?.();
+  paintOrder=null;
   changes.disconnect();looks.disconnect();sizeObserver.disconnect();watcher.disconnect();beforePaint.disconnect();
   for(const el of mounted) panes.get(el)?.destroy();
   mounted.clear();
@@ -3531,7 +3594,7 @@ try {
   sizeObserver.observe(root);sizeObserver.observe(surfaceCanvas);
   changes.observe(root,{subtree:true,childList:true,characterData:true,attributes:true,
     attributeFilter:['aria-checked','aria-current','aria-pressed','aria-selected','hidden','open',
-      'data-xg-pane','data-xg-float','data-xg-tabs','data-xg-opacity','data-xg-switch']});
+      'data-xg-pane','data-xg-float','data-xg-tabs','data-xg-opacity','data-xg-switch','data-xg-stack']});
   for(const media of [scheme,opaque,reduce])listen(media,'change',refresh);
   listen(global,'resize',()=>{cancelWave?.();refresh()});
   listen(global,'scroll',()=>{cancelWave?.();scrolled=true;request()},{capture:true,passive:true});
