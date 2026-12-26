@@ -178,7 +178,7 @@ if(process.env.VERIFY_BUNDLES==='1'){
       width:480,height:326,timeout:18000,build:name,target:name+'.html',ready:'main[data-xg-root]',
       roots:[{selector:'main',style:'prism',engine:'webgl2'}],
       actions:[
-        {type:'drag',target:'article',delta:[72,0],steps:8,motion:{pane:'article',foreground:'article button'}},
+        {type:'drag',target:'article',delta:[72,0],steps:8,motion:{pane:'article',foreground:'article button',composite:true}},
         {type:'click',target:{role:'button',name:'상태'},expect:{target:'main',attribute:'data-xg-style',equals:'dew'}}
       ],
       baseline:'verify-classic/visual',output:'verify-'+name};
@@ -189,9 +189,12 @@ if(process.env.VERIFY_BUNDLES==='1'){
     const {checks}=JSON.parse(readFileSync(join(out,config.output,'report.json')));
     for(const check of ['project','motion','accessibility'])assert.equal(checks[check].status,'pass',name+' '+check);
     assert.equal(checks.motion.samples,17);
+    assert.equal(checks.composite.status,'pass',name+' '+checks.composite.reason);
+    assert.equal(checks.composite.drags[0].observed.length,17);
     assert.equal(checks.project.assets.expected.source,direct?'skill':'pinned');
     assert.equal(checks.pixels.status,name==='classic'?'unverified':'pass',name+' '+checks.pixels.reason);
     assert.equal(checks.pixels.images.length,6);
-    console.log(name,'project verified',checks.motion.samples,'submissions, pixels',checks.pixels.status);
+    console.log(name,'project verified',checks.motion.samples,'submissions,',
+      checks.composite.drags[0].frames.length,'composites, pixels',checks.pixels.status);
   }
 }

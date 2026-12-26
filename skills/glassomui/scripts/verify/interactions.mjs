@@ -42,7 +42,7 @@ async function condition(page,expect){
   throw Error('Specify a visible state, text, value, or attribute and equals');
 }
 
-async function drag(page,target,action,live,timeout) {
+async function drag(page,target,action,live,timeout,recorder) {
   const {delta,steps=12,motion,reverse=true}=action;
   check(point(delta)&&Math.hypot(...delta)>0&&Number.isInteger(steps)&&steps>=3&&steps<=240,'Invalid drag path');
   await target.scrollIntoViewIfNeeded();
@@ -61,9 +61,11 @@ async function drag(page,target,action,live,timeout) {
     const start=await pane.boundingBox();
     check(start,'Requested pane is not visible');
     if(live&&motion)await page.evaluate(pair=>window.__glassomVerification.start(pair),motion);
+    if(recorder)await recorder.begin(page);
     const move=async i=>{
       await page.mouse.move(x+delta[0]*i/steps,y+delta[1]*i/steps);
       if(live&&motion)await page.evaluate(ms=>window.__glassomVerification.sample(ms),timeout);
+      if(recorder)await recorder.step(page);
     };
     for(let i=1;i<=steps;i++)await move(i);
     const end=await pane.boundingBox();
@@ -87,10 +89,13 @@ async function drag(page,target,action,live,timeout) {
     const distance=Math.hypot(end.x-start.x,end.y-start.y);
     if(motion||!action.expect)check(distance>=1,'Drag did not move the requested pane');
     return {distance,submission:sample};
-  }finally{await page.mouse.up()}
+  }finally{
+    try{if(recorder)await recorder.end(page)}
+    finally{await page.mouse.up()}
+  }
 }
 
-export async function act(page,action,live,timeout){
+export async function act(page,action,live,timeout,recorder){
   const {type,expect}=action;
   const target=locator(page,action.target);
   await target.waitFor({state:'visible'});
@@ -100,7 +105,7 @@ export async function act(page,action,live,timeout){
     check(!await condition(page,expect),'Expected state was already true before '+type);
   }
   let details={};
-  if(type==='drag')details=await drag(page,target,action,live,timeout);
+  if(type==='drag')details=await drag(page,target,action,live,timeout,recorder);
   else if(type==='scroll'){
     const dy=action.dy;
     check(Number.isFinite(dy)&&dy!==0,'Supply a vertical scroll distance');

@@ -9,6 +9,8 @@ import {installProbe} from './probe.mjs';
 import {act,locator,settle} from './interactions.mjs';
 import {compare} from './pixels.mjs';
 import {overall} from './evidence.mjs';
+import {fitSurface} from './surface.mjs';
+import {compositeActions,verifyComposites} from './composite.mjs';
 
 const require=createRequire(resolve('package.json'));
 const check=(ok,message)=>{if(!ok)throw Error(message)};
@@ -60,7 +62,7 @@ async function inspect(page,config,mode,initial){
   return roots;
 }
 
-async function exercise(browser,mode,job,capture){
+async function exercise(browser,mode,job,capture,recorders){
   const {config,url,expected,settings,timeout}=job;
   const live=mode==='live',forced=mode==='forced',visual=mode==='visual';
   const page=await browser.newPage({...settings,serviceWorkers:'block',reducedMotion:live?'no-preference':'reduce',
@@ -78,6 +80,7 @@ async function exercise(browser,mode,job,capture){
     if(['script','stylesheet','font'].includes(r.resourceType()))errors.push('Failed '+r.resourceType()+' request');
   });
   try{
+    if(recorders)await fitSurface(page);
     if(visual)await page.clock.setFixedTime(new Date(config.clock||'2026-01-15T03:21:00Z'));
     await page.addInitScript(installProbe,live);
     const response=await page.goto(url,{waitUntil:'domcontentloaded'});
@@ -103,7 +106,7 @@ async function exercise(browser,mode,job,capture){
         const slider=locator(page,action.target);
         check(await slider.isVisible()&&await slider.isDisabled(),'Forced colors must disable glass opacity');
         result={type:'range',status:'pass',disabled:true,reason:'Solid surface in forced colors'};
-      }else result=await act(page,action,live,timeout);
+      }else result=await act(page,action,live,timeout,recorders?.get(actions.length));
       actions.push(result);
       await snapshot(actions.length);
       if(errors.length)break;
@@ -187,6 +190,7 @@ export async function verifyWeb(config,base,out) {
   check(config.ready&&typeof config.target==='string'&&config.target,'Supply target and ready');
   check(config.roots?.length&&config.roots.every(r=>typeof r.selector==='string'&&['prism','dew'].includes(r.style)),'Specify every root selector and requested style');
   check(Array.isArray(config.actions),'Supply an actions array');
+  const requestedComposites=compositeActions(config.actions);
   check(config.fullRaster===undefined||typeof config.fullRaster==='boolean','fullRaster must be true or false');
   // Isolate differences in the browser's incremental backdrop rasterization.
   // Never change the live launch flags, or compare across capture modes.
@@ -216,12 +220,19 @@ export async function verifyWeb(config,base,out) {
       reason:submissions.find(s=>s.status==='fail')?.reason||submissions.find(s=>s.reason)?.reason}:
       unfound('No measured glass and foreground pair');
     const accessibility=await exercise(live,'forced',job);
+    // Keep capture overhead out of the normal input and submission samples.
+    const extra={};
+    if(requestedComposites.length){
+      extra.composite=project.status==='pass'?
+        await verifyComposites(out,requestedComposites,replay=>exercise(live,'live',job,null,replay)):
+        unfound('Complete the live project check before composite replay');
+    }
     await live.close();live=null;
     visual=await launch(raster);
     let pixels;
     try{pixels=await design(visual,job)}
     catch(error){pixels=fail(error)}
-    return {project,motion,accessibility,pixels};
+    return {project,motion,accessibility,pixels,...extra};
   } finally {
     await live?.close();await visual?.close();target.close();
   }

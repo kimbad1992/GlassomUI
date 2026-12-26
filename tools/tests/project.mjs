@@ -98,6 +98,7 @@ const checks=await verify('multiple',{...test,baseline:'multiple/visual'},'unver
 assert.equal(checks.pixels.status,'unverified');
 assert.equal(checks.project.status,'pass');
 assert.equal(checks.motion.status,'pass');
+assert.equal(checks.composite,undefined);
 assert.equal(checks.project.actions[0].submission.count,21);
 const full={...test,fullRaster:true,baseline:'multiple/visual'};
 const mixedRaster=await verify('full-raster',full,'unverified');
@@ -194,11 +195,35 @@ const stack=(name,coords,move='')=>{
       'if(e.buttons){'+move+'} if(e.buttons)card.style.translate'));
   return file;
 };
-const stacked=await verify('three-equal',{...group,target:stack('three',[[208,98],[124,141]])},'unverified');
+const live={...group,actions:[{...drag,motion:{...group.actions[0].motion,composite:true}}]};
+const stacked=await verify('three-equal',{...live,target:stack('three',[[208,98],[124,141]])},'unverified');
 assert.equal(stacked.project.status,'pass');
 assert.equal(stacked.motion.status,'pass');
 assert.equal(stacked.project.actions[0].submission.count,21);
 assert.equal(stacked.project.states[0][0].overlap.pairs,3);
+assert.equal(stacked.composite.status,'pass',stacked.composite.reason);
+assert.equal(stacked.composite.drags[0].observed.length,21);
+// Add a transient error to a single pixel, without touching the submitted
+// glass rectangle or the DOM foreground measurement.
+const transient=await verify('wrong-composite',{...live,target:stack('transient',[[208,98],[124,141]],`
+  const pixel=document.body.appendChild(document.createElement('i'));
+  pixel.style.cssText='position:fixed;inset:0;width:1px;height:1px;background:#f0f;z-index:1000';
+  setTimeout(()=>pixel.remove(),42);`)},'fail');
+assert.equal(transient.motion.status,'pass');
+assert.equal(transient.composite.status,'fail');
+assert.ok(transient.composite.drags[0].mismatches>0);
+assert.equal(transient.composite.drags[0].difference.pixels,1);
+assert.deepEqual(transient.composite.drags[0].difference.first,[0,0]);
+const clock=join(app,'clock.html');
+writeFileSync(clock,fixture.replace('</script>',`
+  const clock=document.body.appendChild(document.createElement('span'));
+  function update(){clock.textContent=performance.now();requestAnimationFrame(update)}
+  update();
+</script>`));
+const varying=await verify('changing-scene',{...test,target:clock,
+  actions:[{...drag,steps:3,reverse:false,motion:{...drag.motion,composite:true}}]},'unverified');
+assert.equal(varying.motion.status,'pass');
+assert.equal(varying.composite.status,'unverified');
 const lagging=await verify('lagging',{...group,target:stack('lagging',[[208,98],[124,141]],
   'Object.assign(card.querySelector("strong").style,{position:"relative",left:(down-e.clientX)/2+"px"});')},'fail');
 assert.equal(lagging.project.status,'pass');
@@ -264,8 +289,10 @@ const home=join(dir,'홈랩.html');
 await exportTo('prism',home);
 const standalone=await verify('home',{...host,target:home,kind:'home',fragment:'home',
   ready:'#prism-glassom[data-ready]',roots:[{selector:'#prism-glassom',style:'prism',engine:'webgl2'}],
-  actions:[{...drag,target:'.pg-grip',motion:{pane:'.pg-deck',foreground:'.pg-copy strong'}}]},'unverified');
+  actions:[{...drag,target:'.pg-grip',motion:{pane:'.pg-deck',foreground:'.pg-copy strong',composite:true}}]},'unverified');
 assert.equal(standalone.project.status,'pass');
 assert.equal(standalone.motion.status,'pass');
+assert.equal(standalone.composite.status,'pass',standalone.composite.reason);
+assert.equal(standalone.composite.drags[0].observed.length,21);
 assert.equal(standalone.accessibility.status,'pass');
 console.log('Installed skill verified in',dir);

@@ -1,7 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {encode, compare, decode} from '../../skills/glassomui/scripts/verify/pixels.mjs';
+import {compositeActions,classify} from '../../skills/glassomui/scripts/verify/composite.mjs';
 import {overall, latency, presentation, synchrony, physicalEvidence, stats} from '../../skills/glassomui/scripts/verify/evidence.mjs';
+
+test('only explicitly selected drag pairs enable a separate composite replay', () => {
+  const drag={type:'drag',motion:{pane:'article',foreground:'article strong',composite:true}};
+  const off={...drag,motion:{...drag.motion,composite:false}};
+  assert.deepEqual(compositeActions([off,drag,{type:'click'},drag]),[1,3]);
+  for(const invalid of [{...drag,type:'click'},{...drag,motion:{composite:true}},
+    {...drag,motion:{...drag.motion,composite:'false'}}])assert.throws(()=>compositeActions([invalid]),/composite/);
+});
+
+test('held and moving pixels must agree through the entire reversal', () => {
+  const expected=[0,1,2,3,2,1,0],frames=ids=>ids.map(pose=>({pose,stable:true}));
+  const replay=ids=>classify(frames(expected),frames(ids));
+  assert.equal(replay([0,0,1,2,3,3,2,1,0,0]).status,'pass');
+  for(const ids of [[0,1,2,3],[0,1,2,3,1,2,0],[1,2,3,2,1,0],[]])assert.equal(replay(ids).status,'unverified');
+  assert.equal(replay([0,1,2,-1,3,2,1,0]).status,'fail');
+  assert.equal(replay([0,1,2,-1,-1,3,2,1,0]).mismatches,2);
+  const ref=frames(expected);ref[2].stable=false;
+  assert.equal(classify(ref,frames([0,-1,1,2])).status,'unverified');
+  for(const ids of [[0,1,0],[0,1,2,2,3]])assert.equal(classify(frames(ids),frames(ids)).status,'unverified');
+});
 
 test('one pixel, every channel, even transparent RGB', () => {
   const data = Buffer.alloc(24, 0);

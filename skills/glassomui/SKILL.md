@@ -27,7 +27,7 @@ node scripts/check-ui.mjs ../my-app/starter-minimal.html
 - 구형 Android WebView가 `@layer`를 무시해 버전 토큰과 조작부가 사라지면 [보조 CSS](references/web.md#구형-android-webview)를 검토한다. 실제 호스트의 캔버스 크기와 스위치 양쪽 위치를 확인한다.
 - `GlassomUI.mount(root, {style:'prism'})`의 웹 기본 불투명도는 50이다. 데모는 Prism 22, Dew 50으로 시작한다. 스타일별 값을 따로 기억한다. WebGL 2가 없으면 Canvas 2D에서 Prism을 사용한다. 실제 `ui.style`, `ui.engine`, `data-xg-render`를 확인한다.
 - 한 화면에 별개 루트가 여러 개면 서로 형제 관계로 둔다. 겹칠 카드는 실제 그릴 순서로 배치한다. CSS로 형제 카드의 앞뒤를 바꾸는 앱에는 필요할 때만 부모에 `data-xg-stack="z-index"`를 지정한다. 독립적인 시트는 루트 안에서 카드 옆에 `data-xg-float`로 둔다. 같은 카드 안에 유리와 흰 테두리를 반복해서 쌓지 않는다.
-- 드래그할 때 판과 글자를 담은 노드의 위치를 함께 갱신한다. DOM 변경, 스크롤, CSS 전환은 자동 감지한다. 앱이 직접 시작하는 Web Animations는 시작 시 `refresh()`로 알린다. `refresh()`는 다음 프레임, `render()`는 즉시 그리기, `invalidate()`는 배경 내용이 바뀔 때 쓴다. 복사 직전에만 필요한 즉시 그리기를 매 프레임 중복 호출하지 않는다.
+- 드래그할 때 판과 글자를 담은 노드의 위치를 함께 갱신한다. DOM 변경, 스크롤, CSS 전환은 자동 감지한다. 앱이 제어하는 Web Animations는 시작·재생 재개·키프레임 교체 직후 `refresh()`로 알린다. `refresh()`는 다음 프레임, `render()`는 즉시 그리기, `invalidate()`는 배경 내용이 바뀔 때 쓴다. 복사 직전에만 필요한 즉시 그리기를 매 프레임 중복 호출하지 않는다.
 
 ## 네이티브와 독립 렌더러
 
@@ -43,6 +43,6 @@ node scripts/check-ui.mjs ../my-app/starter-minimal.html
 
 - 브랜드 색과 글꼴은 공식 슬롯을 사용한다. 조작 영역은 44px·dp·pt 이상으로 유지한다. [아이콘](assets/web/glassomui-icons.svg)은 24×24, 선 두께 1.85 기준이다. 고대비, 동작 줄이기, 투명도 줄이기와 강제 색상을 우선한다.
 - [광학 규격](references/optics.md)의 네 도형, 윤곽선 반사, 색 분산과 겹침 방식을 유지한다. 라이트 테마의 유리 밖 사진을 보정하거나 유리 위에 불투명 채움, 흰 선, 추가 `backdrop-filter`를 덧대지 않는다. Dew의 곡선 보정은 웹 렌더러에서 처리한다.
-- 실제 앱에서 [검증 설정](references/verification.md)을 만들고 `node scripts/verify-project.mjs --config <설정.json>`을 실행한다. 재현 가능한 테스트 데이터와 안전한 조작을 선택한다. 웹에서는 모든 마운트 루트와 예상 상태, 이동하는 판·글자 쌍을 지정한다. 원본과 같은 상태에서 PNG 전체를 비교하고 겹침 순서 변경, 빠른 반전, 최종 위치, 정지 상태도 확인한다.
+- 실제 앱에서 [검증 설정](references/verification.md)을 만들고 `node scripts/verify-project.mjs --config <설정.json>`을 실행한다. 재현 가능한 테스트 데이터와 안전한 조작을 선택한다. 웹에서는 모든 마운트 루트와 예상 상태, 이동하는 판·글자 쌍을 지정한다. 원본과 같은 상태에서 PNG 전체를 비교하고 겹침 순서 변경, 빠른 반전, 최종 위치, 정지 상태도 확인한다. 각 이동 단계가 고정되고 다른 부분이 움직이지 않으면 `motion.composite`로 [브라우저 합성 화면](references/verification.md#드래그-중-합성-화면)까지 대조한다.
 - 웹의 빠른 점검은 `check-ui.mjs <HTML 또는 URL>`, 네이티브 소스 점검은 `check-native.mjs --platform android <앱 소스 경로>` 또는 `--platform apple`이다. 키트 자체의 회귀 검사에는 `python3 scripts/sync_tokens.py --check`와 `node scripts/check.mjs`를 쓴다.
 - 종료 코드 0은 통과, 1은 실패, 2는 미검증이다(`verify-project.mjs` 기준). 보고서와 실패한 상태, 기준·결과·차이 이미지 경로를 함께 전달한다. 소스 확인, 실구동, 렌더링 5ms, 물리 입력부터 첫 화면 변화까지 5ms, 기기 최대 주사율은 각각 판정한다. 측정하지 못한 항목과 이유를 명시한다.
