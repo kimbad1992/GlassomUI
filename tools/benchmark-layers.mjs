@@ -10,6 +10,7 @@ import {createRequire} from 'node:module';
 import {join, resolve} from 'node:path';
 import assert from 'node:assert/strict';
 import {layers,settle} from './tests/layers.mjs';
+import {fitSurface} from './tests/viewport.mjs';
 import {cadence,traceDisplay,profileCalls,instrument,summarize,referencePulses} from './perf-probe.mjs';
 
 const [candidate,output,original]=process.argv.slice(2);
@@ -33,6 +34,7 @@ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,ar
 async function measure(device,style,count,sheet,repeat,{kit,tag,source,save,results}){
   const [width,height,deviceScaleFactor]=sizes[device];
   const page=await browser.newPage({viewport:{width,height},deviceScaleFactor,locale:'ko-KR',reducedMotion:'no-preference'});
+  const surfaceSize=await fitSurface(page);
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   const cpu=style==='canvas2d';
@@ -118,7 +120,7 @@ async function measure(device,style,count,sheet,repeat,{kit,tag,source,save,resu
   await page.close();
   assert.deepEqual(errors,[]);
   const costs=summarize(data.costs);
-  const result={device,style,count,sheet,stack,manual,repeat,info,raf:cadence(data.stamps),
+  const result={device,style,count,sheet,stack,manual,repeat,info,surfaceSize,raf:cadence(data.stamps),
     browserDisplay:cadence(trace.shown),overlap:trace.overlap,calls:data.calls,idle,costs};
   const id=[device,style,count,sheet?'sheet':'panes',repeat].join('-');
   save(id,{...result,raw:{...data,trace,reference}});

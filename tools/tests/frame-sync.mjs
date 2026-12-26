@@ -4,6 +4,7 @@ import {createRequire} from 'node:module';
 import {resolve, join} from 'node:path';
 import {mkdirSync, writeFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
+import {fitSurface} from './viewport.mjs';
 import {compare} from '../../skills/glassomui/scripts/verify/pixels.mjs';
 
 const [kit, output] = process.argv.slice(2);
@@ -15,6 +16,7 @@ const report = [];
 async function exercise(style, withSwitch, cpu) {
   const id = [style,withSwitch?'control':'plain',cpu?'cpu':'gpu'].join('-');
   const p = await browser.newPage({viewport:{width:720,height:440}});
+  const surfaceSize=await fitSurface(p);
   await p.setContent(`<style>
     body{margin:0;height:980px}main,aside{position:relative;width:360px;height:420px;float:left}
     section{width:330px;height:310px;overflow:auto}article{margin:70px 0 320px 18px;
@@ -158,7 +160,7 @@ async function exercise(style, withSwitch, cpu) {
   await p.evaluate(()=>{ui.destroy();second.destroy()});
   assert.equal(await p.locator('[data-xg-root],.xg-surface').count(),0);
   await p.close();
-  report.push({id,failures,motion});
+  report.push({id,surfaceSize,failures,motion});
   console.log(id,JSON.stringify(failures));
 }
 try {

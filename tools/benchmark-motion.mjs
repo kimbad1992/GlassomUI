@@ -8,6 +8,7 @@ import {createRequire} from 'node:module';
 import {join, resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {stats} from '../skills/glassomui/scripts/verify/evidence.mjs';
+import {fitSurface} from './tests/viewport.mjs';
 
 const [original, candidate, out] = process.argv.slice(2);
 const {chromium} = createRequire(resolve('package.json'))(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -30,6 +31,7 @@ async function sample(build, device, phase, repeat) {
   const page=await browser.newPage({viewport:{width,height},deviceScaleFactor,
     locale:'ko-KR',timezoneId:'Asia/Seoul',reducedMotion:'no-preference',serviceWorkers:'block'});
   page.setDefaultTimeout(15000);
+  const surfaceSize=await fitSurface(page);
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   const name=home?'prism.html':'demo.html';
@@ -151,7 +153,7 @@ async function sample(build, device, phase, repeat) {
   if(data.skip)return {build,device,phase,repeat,skip:data.skip};
   if(!data.actions.length)assert.ok(data.positions>2,'Missing motion in '+phase);
   if(!profile)assert.equal(marks.length,2,'Unmatched trace markers');
-  const record={build,device,phase,repeat,width,height,readyMs,...info,elapsed:data.elapsed,positions:data.positions,
+  const record={build,device,phase,repeat,width,height,surfaceSize,readyMs,...info,elapsed:data.elapsed,positions:data.positions,
     raf:cadence(data.stamps),browserDisplay:cadence(shown),overlap,
     dispatch:stats(data.dispatch),firstDispatchMs:data.dispatch[0],calls:data.calls,idle,
     costs:summarize(data.costs)};

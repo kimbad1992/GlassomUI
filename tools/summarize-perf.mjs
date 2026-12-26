@@ -116,7 +116,7 @@ export function aggregate(dir){
     const key=identity.join('|');
     const env=phase?{device,width:raw.width,height:raw.height,dpr:raw.dpr,gpu:raw.gpu,build,
       buffers:raw.buffers,desynchronized:raw.desynchronized}:{device,...raw.info};
-    environments.add(JSON.stringify(env));
+    environments.add(JSON.stringify({...env,surfaceSize:raw.surfaceSize}));
     if(!groups.has(key))groups.set(key,[]);
     groups.get(key).push(raw);
   }

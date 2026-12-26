@@ -2,6 +2,7 @@
 // Probe the standalone #home page without changing its optics, CSS or clocks.
 // Captured frames are browser composites. Missing frames are never interpolated.
 import {strict as assert} from 'node:assert';
+import {fitSurface} from './viewport.mjs';
 import {createRequire} from 'node:module';
 import {readFileSync, mkdirSync, writeFileSync} from 'node:fs';
 import {resolve, join} from 'node:path';
@@ -70,6 +71,7 @@ async function run(name, html) {
   writeFileSync(filename,html);
   const page=await browser.newPage({viewport:{width:1280,height:fractional?802:800},
     deviceScaleFactor:fractional?1.25:1,locale:'ko-KR'});
+  const surfaceSize=await fitSurface(page);
   page.setDefaultTimeout(7000);
   await page.addInitScript(probe);
   await page.goto(pathToFileURL(filename).href+'#home');
@@ -173,7 +175,7 @@ async function run(name, html) {
       writeFileSync(join(out,name+'-'+frames.length+'.png'),bytes);
     frames.push({at:metadata.timestamp,edge,text,icon,lost,different});
   }
-  const summary={name,desynchronized:actual,layers,observed:frames.length,lost:frames.filter(f=>f.lost).length,
+  const summary={name,surfaceSize,desynchronized:actual,layers,observed:frames.length,lost:frames.filter(f=>f.lost).length,
     poses:new Set(frames.map(f=>f.edge).filter(Number.isFinite)).size,
     mismatch:frames.filter(f=>f.different).length,
     lateMismatch:late.sample.filter(f=>Math.abs(f.deck-f.submitted[0])>.01).length,
@@ -202,6 +204,7 @@ try {
   }else{
     assert.equal(report[0].layers,report[0].desynchronized?2:1);
     assert.ok(report[0].poses>=3,'Too few poses captured');
+    assert.equal(report[0].lost,0,'Unresolved browser composites');
     assert.equal(report[0].mismatch,0);
     assert.equal(report[0].lateMismatch,0);
     assert.equal(report[0].stalePair,0);

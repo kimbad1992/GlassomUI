@@ -8,6 +8,7 @@ import {mkdirSync,writeFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import assert from 'node:assert/strict';
 import {stats} from '../skills/glassomui/scripts/verify/evidence.mjs';
+import {fitSurface} from './tests/viewport.mjs';
 
 const relevant=new Set(['EventLatency','RendererMainProcessing','Swap',
   'SubmitCompositorFrameToPresentationCompositorFrame','SwapEndToPresentationCompositorFrame']);
@@ -86,6 +87,7 @@ async function run(browser,path,viewport){
   const page=await browser.newPage({...viewport,locale:'ko-KR',timezoneId:'Asia/Seoul',
     reducedMotion:'no-preference',serviceWorkers:'block'});
   try{
+    const surfaceSize=await fitSurface(page);
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     const start=performance.now();
@@ -140,7 +142,7 @@ async function run(browser,path,viewport){
       'Card stopped moving');
     const result=matchInput(records,points.length);
     const timeline=verbose?tasks.sort((a,b)=>a.ts-b.ts):undefined;
-    return {...result,readyMs,points,state,records,timeline};
+    return {...result,surfaceSize,readyMs,points,state,records,timeline};
   }finally{await page.close()}
 }
 
