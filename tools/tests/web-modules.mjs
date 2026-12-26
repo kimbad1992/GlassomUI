@@ -28,7 +28,9 @@ const runtime=await import(pathToFileURL(join(out,'glass/glassomui.mjs')));
 assert.equal(globalThis.GlassomUI,undefined);
 assert.throws(()=>runtime.mount(null),/browser/);
 assert.equal(runtime.default.mount,runtime.mount);
-assert.equal(runtime.version,'4.0.0');
+const metadata=JSON.parse(readFileSync(join(kit,'tokens.json'),'utf8'));
+assert.equal(runtime.version,metadata.meta.version);
+assert.equal(JSON.parse(readFileSync(join(out,'glass/package.json'),'utf8')).version,runtime.version);
 const preset=require('./glass/glassomui-tailwind.preset.js');
 assert.ok(preset.theme.extend.colors);
 if(process.env.BUNDLERS==='1'){

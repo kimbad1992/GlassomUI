@@ -3,7 +3,7 @@ name: glassomui
 description: '웹과 네이티브 앱에 GlassomUI를 적용하거나 기존 연동을 검토할 때 사용한다. 웹과 Android의 Prism·Dew, Apple과 GLSL의 Prism, 유리와 글자의 이동 지연, 중첩 렌더링, 접근성, 실앱 동작과 픽셀 회귀 검사를 다룬다. Use for GlassomUI 4, WebGL, React, Vue, Android Compose, SwiftUI and GLSL integration or verification.'
 ---
 
-# GlassomUI 4.0.0
+# GlassomUI 4.1.0
 
 앱의 기능·문구·데이터·접근성 이름을 유지한다. [공식 토큰](tokens.json)과 [화면 구성 규칙](references/design.md)을 사용한다. 글자, 아이콘, 포커스, 입력은 유리와 같은 요소 안의 평평한 전경에 둔다.
 
