@@ -1,4 +1,4 @@
-// node tools/tests/webview.mjs <android-output> <new-dir> [reference-output] [--same]
+// node tools/tests/webview.mjs <android-output> <new-dir> [reference-output] [--same] [--versions=before,after]
 // Compare real Window buffers, including the one just before a remount.
 import assert from 'node:assert/strict';
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
@@ -8,16 +8,19 @@ import {boundary} from './dew-boundary.mjs';
 import {cadence} from '../perf-probe.mjs';
 import {durationStats} from '../../skills/glassomui/scripts/verify/evidence.mjs';
 
-const [folder,out,reference,option]=process.argv.slice(2);
-const same=option==='--same';
-assert.ok(!option||same&&reference,'Expected a reference and --same for identical builds');
+const [folder,out,reference,...flags]=process.argv.slice(2);
+const same=flags[0]==='--same';
+const versions=flags[Number(same)]?.match(/^--versions=(\d+\.\d+\.\d+),(\d+\.\d+\.\d+)$/);
+assert.ok(!reference?.startsWith('--')&&flags.length===Number(same)+Number(!!versions),
+  'Use [reference-output] [--same] [--versions=before,after]');
 const load=d=>JSON.parse(readFileSync(join(d,'web.json')));
 const image=(d,id)=>readFileSync(join(d,id+'.png'));
 const current=load(folder),before=reference&&load(reference);
 const {engine}=current.initial;
 const styles=engine==='webgl2'?['prism','dew']:['prism'];
 const report={provider:current.provider,engine,companion:current.companion,
-  reference:before?(same?'identical':'dew-curves'):null,actions:[],design:[],timing:[]};
+  reference:before?(same?'identical':'dew-curves'):null,actions:[],design:[],timing:[],
+  version:current.initial.version,referenceVersion:before?.initial.version};
 mkdirSync(out);
 function frameMetrics(phase){
   const [header,...lines]=readFileSync(join(folder,'frames.csv'),'utf8').trim().split(/\r?\n/);
@@ -59,6 +62,15 @@ function geometry(s,buffer){
   return {arcs,viewport:[width/dpr,height/dpr],dpr};
 }
 try{
+  // A version bump must be explicit. Check the CSS token on every sample
+  // without relaxing geometry, rendering path or pixel comparisons.
+  const expected=versions?.[2]??current.initial.version;
+  assert.ok(typeof expected==='string'&&expected.length>0,'Missing CSS version');
+  function checkVersion(run,version){
+    for(const s of [run.initial,...run.samples])assert.equal(s.version,version,s.id+' CSS version');
+  }
+  checkVersion(current,expected);
+  if(before)checkVersion(before,versions?.[1]??expected);
   assert.ok(['webgl2','canvas2d'].includes(engine));
   assert.equal(current.samples.length,styles.length*10);
   if(before){
@@ -93,7 +105,7 @@ try{
       // state and its equality to the candidate reorder are checked separately.
       if(before&&(same||step!=='reorder')){
         const old=before.samples.find(b=>b.id===s.id);
-        for(const k of ['dpr','cards','width','height','surface','pixel','style','engine','knob','version'])
+        for(const k of ['dpr','cards','width','height','surface','pixel','style','engine','knob'])
           assert.deepEqual(s[k],old[k],s.id+' '+k);
         const actual=image(folder,s.id);
         const match=boundary(image(reference,s.id),actual,geometry(s,actual));
