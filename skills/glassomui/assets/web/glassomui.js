@@ -2541,11 +2541,21 @@ function damage(before,after,w,h,sx,sy){
        const {x,y,width,height,rad,open}=p,short=Math.min(width,height)/2;
        // 45도 모서리까지 굴절 폭 바깥인 평면만 잘라 낸다. Prism의 원형과 캡슐은 전부 곡면이다.
        const reach=Math.min(20,.72*short),center=2*pixel+(dew?Math.max(reach,rad-(rad-reach)*.7071):
-         flatInset(width,height+(open?(open[0]+open[1])*(rad+110):0),rad)),inset=short>center+1?center:short;
+         flatInset(width,height+(open?(open[0]+open[1])*(rad+110):0),rad)),fullInset=short>center+1?center:short;
+       // Each pane samples the fixed scene. Only the fully covered interior
+       // may be skipped. Keep every blended corner in its original order.
+       // The inset at 45 degrees is (1 - 1/sqrt(2)) times the radius, plus
+       // two device pixels to stay clear of coverage and raster rounding.
+       const next=list[from+1];
+       const hidden=next&&!open&&!next.open?
+         .293*next.rad+2*pixel+Math.max(0,next.x-x,next.y-y,
+           x+width-next.x-next.width,y+height-next.y-next.height):Infinity;
+       const inset=Math.min(hidden,fullInset);
        batch.push(p);
        areas.push(x,y,width,height);shapes.push(rad,inset);
        if(dew)shapes.push(p.covered||0);
        if(inset<short){
+         if(inset<fullInset)continue; // The next pane fills this hole.
          // 곡면이 위에 덮이므로 그 밑으로 조금 넣어 두 셰이더의 반올림이 달라도 틈이 없게 한다.
          const k=inset-1;
          flats.push(x+k,y+k,x+width-k,y+height-k);
