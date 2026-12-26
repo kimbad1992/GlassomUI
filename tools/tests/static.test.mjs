@@ -17,6 +17,25 @@ function fixture(t) {
 }
 const exec=(...args)=>spawnSync(process.execPath,[join(skill,'scripts/check-native.mjs'),...args],{encoding:'utf8'});
 
+test('local build pins match normalized content and never replace project configuration',t=>{
+  const dir=fixture(t),cli=join(skill,'scripts/verify-project.mjs');
+  const pins=(...files)=>spawnSync(process.execPath,[cli,'--assets',...files],{cwd:dir,encoding:'utf8'});
+  writeFileSync(join(dir,'1.js'),'  abc\r\n');
+  writeFileSync(join(dir,'2.mjs'),'abc\n');
+  writeFileSync(join(dir,'색.css'),'\nabc');
+  writeFileSync(join(dir,'empty.js'),'\r\n ');
+  writeFileSync(join(dir,'build.json'),'{}');
+  const hash='ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
+  const result=pins('1.js','2.mjs','색.css');
+  assert.equal(result.status,0,result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout),{assets:{js:[hash],css:[hash]}});
+  assert.equal(pins('2.mjs').status,1);
+  assert.equal(pins('empty.js','색.css').status,1);
+  assert.equal(pins('1.js','색.css','--config','build.json').status,1);
+  assert.equal(pins('1.js','색.css','build.json').status,1);
+  assert.equal(readFileSync(join(dir,'build.json'),'utf8'),'{}');
+});
+
 test('project checks separate native source, build, runtime and physical evidence',t=>{
   const dir=fixture(t),shader=join(skill,'assets/native/glsl/glass.frag');
   const base={build:'unit-build',scenario:'sheet',device:'unit-device'};
@@ -123,6 +142,9 @@ test('the local loader serves UTF-8 HTML and JS modules only within the selected
   writeFileSync(join(dir,'app.mjs'),'export default 1;');
   const target=await openTarget(file);
   t.after(()=>target.close());
+  const {hostname,port}=new URL(target.url);
+  assert.equal(hostname,'127.0.0.1');
+  assert.ok(Number(port)>=49152);
   assert.equal(await (await fetch(target.url)).text(),'홈랩');
   assert.match((await fetch(new URL('app.mjs',target.url))).headers.get('content-type'),/javascript/);
   assert.equal((await fetch(new URL('missing.html',target.url))).status,404);

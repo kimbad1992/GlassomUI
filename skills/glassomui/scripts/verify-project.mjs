@@ -2,7 +2,7 @@
 // A local project check. The JSON file selects a test app and declarative
 // interactions. It never supplies executable build or shell commands.
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
-import {resolve,dirname} from 'node:path';
+import {resolve,dirname,extname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
 import {physicalEvidence,overall} from './verify/evidence.mjs';
@@ -11,7 +11,8 @@ import {digest,version} from './verify/bundles.mjs';
 
 const read=file=>JSON.parse(readFileSync(file,'utf8').replace(/^\uFEFF/,''));
 const missing=reason=>({status:'unverified',reason});
-const usage='node scripts/verify-project.mjs --config <project.json>';
+const usage='node scripts/verify-project.mjs --config <project.json>\n'+
+  'node scripts/verify-project.mjs --assets <reviewed.js> <reviewed.css> [...]';
 const fields=['build','device','scenario'];
 
 function hosts(config,base,evidence){
@@ -38,9 +39,26 @@ function hosts(config,base,evidence){
 }
 
 async function main(){
-  const {values}=parseArgs({options:{config:{type:'string'},help:{type:'boolean'}}});
+  const {values,positionals}=parseArgs({allowPositionals:true,
+    options:{config:{type:'string'},assets:{type:'boolean'},help:{type:'boolean'}}});
   if(values.help){console.log(usage+'\nSee references/verification.md. Exit 0 pass, 1 fail, 2 unverified.');return}
-  if(!values.config)throw Error(usage);
+  if(values.assets&&!values.config){
+    // Pin files from the reviewed build, independently of the live server.
+    const assets={js:[],css:[]};
+    for(const file of positionals){
+      const ext=extname(file).toLowerCase();
+      if(!['.mjs','.js','.css'].includes(ext))throw Error('Choose local JS, MJS and CSS build outputs');
+      const list=ext==='.css'?assets.css:assets.js;
+      const source=readFileSync(file,'utf8');
+      if(!source.trim())throw Error('Empty build output');
+      const hash=digest(source);
+      if(!list.includes(hash))list.push(hash);
+    }
+    if(!assets.js.length||!assets.css.length)throw Error(usage);
+    console.log(JSON.stringify({assets},null,2));
+    return;
+  }
+  if(!values.config||values.assets||positionals.length)throw Error(usage);
   const base=dirname(resolve(values.config)),config=read(values.config);
   if(!config.output||typeof config.output!=='string')throw Error('Choose a new output directory');
   const out=resolve(base,config.output);
