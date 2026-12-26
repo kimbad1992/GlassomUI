@@ -2642,11 +2642,15 @@ function damage(before,after,w,h,sx,sy){
  }
  // 떠 있는 판은 스크롤되는 글자를 가려야 하므로 자기 캔버스가 따로 필요하다.
  // 같은 텍스처로 이 캔버스의 왼쪽 위에 그린 뒤 GPU에서 옮긴다. 장면은 그다음에 다시 그린다.
+ function dockCoordinate(position,size){
+   const scale=Math.max(1,Math.round(size*res))/size;
+   return Math.round(position*scale)/scale;
+ }
  function paintDock({layer,x,y,width,height,rad,open,frosted,lenses},key,power,coat){
    const {width:cw,height:ch}=surfaceCanvas;
    const W=Math.max(1,Math.round(width*res)),H=Math.max(1,Math.round(height*res)),kx=W/width,ky=H/height;
    // 브라우저가 레이어를 물리 화소에 맞추므로 배경도 같은 화소에서 읽는다.
-   x=Math.round(x*kx)/kx;y=Math.round(y*ky)/ky;
+   x=dockCoordinate(x,width);y=dockCoordinate(y,height);
    if(layer.width!==W)layer.width=W;
    if(layer.height!==H)layer.height=H;
    const g=layer.getContext('2d',{alpha:false});
@@ -2685,7 +2689,12 @@ function damage(before,after,w,h,sx,sy){
    let dirty=force;
    for(const dock of docks){
      const {layer,x,y,width,height,rad,open,frosted,lenses}=dock;
-     const at=[key,epoch,state.contrast,x,y,width,height,rad,open,frosted?1:0,...lenses.map(l=>l.key)].join('/');
+     // A sheet can move several times within the same physical pixel.
+     // Its bitmap already samples the snapped origin. Active lenses also
+     // depend on unsnapped local edges, so keep those invalidations exact.
+     const left=lenses.length?x:dockCoordinate(x,width);
+     const top=lenses.length?y:dockCoordinate(y,height);
+     const at=[key,epoch,state.contrast,left,top,width,height,rad,open,frosted?1:0,...lenses.map(l=>l.key)].join('/');
      if(layer.dataset.at===at)continue;
      dirty=true;
      paintDock(dock,at,power,{...coat,alpha:shadeAlpha(light,veil,state.contrast)});
