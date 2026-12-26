@@ -32,29 +32,8 @@ assert.equal(runtime.version,'4.0.0');
 const preset=require('./glass/glassomui-tailwind.preset.js');
 assert.ok(preset.theme.extend.colors);
 if(process.env.BUNDLERS==='1'){
-  const postcss=require('postcss'),tailwind=require('tailwindcss');
-  const classes={
-    'font-xg':['font-family','--xg-font'],
-    'text-xg-ink':['color','--xg-ink'],
-    'rounded-xg-card':['border-radius','--xg-radius-card'],
-    'p-xg-pad':['padding','--xg-card-pad'],
-    'shadow-xg-float':['--tw-shadow','--xg-lift-float'],
-    'max-w-xg-shell':['max-width','--xg-container-max']
-  };
-  const sheet=await postcss([tailwind({
-    presets:[preset],corePlugins:{preflight:false},
-    content:[{raw:'<article class="'+Object.keys(classes).join(' ')+'"></article>'}]
-  })]).process('@tailwind utilities;', {from:undefined});
-  for(const [name,[prop,token]] of Object.entries(classes)){
-    let count=0;
-    sheet.root.walkRules('.'+name,r=>r.walkDecls(prop,d=>{
-      assert.ok(d.value.includes('var('+token+')'),name+' linked to '+token);
-      count++;
-    }));
-    assert.equal(count,1,name+' must resolve to one utility');
-  }
-  put('tailwind.css',sheet.css);
-  console.log('Tailwind',require('tailwindcss/package.json').version,'six token groups OK');
+  const {utilities}=await import('./tailwind.mjs');
+  await utilities(out);
 }
 put('contracts.mts',`
 import glass, {mount,version,type GlassomInstance} from './glass/glassomui.mjs';
