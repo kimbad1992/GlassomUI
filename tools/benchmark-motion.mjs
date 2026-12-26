@@ -134,7 +134,7 @@ async function sample(build, device, phase, repeat) {
     return {stamps,elapsed,dispatch,positions:positions.size,actions,costs,calls};
   },{phase,duration,point,transitions,profile});
   if(point)await page.mouse.up();
-  const {display,marks,shown,overlap}=stop?await stop():{shown:[]};
+  const {display,marks,shown,overlap,timeline}=stop?await stop():{shown:[]};
   if(gpu&&!data.skip){
     data.timer=await page.evaluate(()=>gpuProbe.collect());
     if(data.timer.gpuMs.length)data.costs.gpuMs=data.timer.gpuMs;
@@ -154,7 +154,7 @@ async function sample(build, device, phase, repeat) {
     raf:cadence(data.stamps),browserDisplay:cadence(shown),overlap,
     dispatch:stats(data.dispatch),firstDispatchMs:data.dispatch[0],calls:data.calls,idle,
     costs:summarize(data.costs)};
-  save([device,phase,repeat,build].join('-'),{...record,raw:{...data,marks,display}});
+  save([device,phase,repeat,build].join('-'),{...record,raw:{...data,marks,display,timeline}});
   return record;
 }
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// node tools/benchmark-layers.mjs <skill-dir> <new-output>
+// node tools/benchmark-layers.mjs <skill-dir> <new-output> [original-skill-dir]
+// Pass a reference for interleaved runs, saved in before/ and after/.
 // PROFILE=1 counts calls, PROFILE=gpu also inserts asynchronous GPU timers.
 // With no PROFILE the renderer is untouched. No pixel capture during timing.
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
@@ -9,20 +10,25 @@ import assert from 'node:assert/strict';
 import {layers,settle} from './tests/layers.mjs';
 import {cadence,traceDisplay,profileCalls,instrument,summarize} from './perf-probe.mjs';
 
-const [kit,output]=process.argv.slice(2);
+const [candidate,output,original]=process.argv.slice(2);
 const {chromium}=createRequire(resolve('package.json'))(process.env.PLAYWRIGHT_MODULE||'playwright');
 const rounds=Number(process.env.ROUNDS||5),duration=Number(process.env.PHASE_MS||10000);
 const gpu=process.env.PROFILE==='gpu',profile=process.env.PROFILE==='1'||gpu;
 const stack=process.env.STACK==='1';
-const source=profile?instrument(readFileSync(join(kit,'assets/web/glassomui.js'),'utf8')):null;
 const styles=(process.env.STYLES||'prism,dew,canvas2d').split(',');
 const devices=(process.env.DEVICES||'desktop,phone').split(',');
 const sizes={desktop:[1280,800,1],phone:[393,660,2.625]};
-const save=(name,record)=>writeFileSync(join(output,name+'.json'),JSON.stringify(record),{flag:'wx'});
 mkdirSync(output);
+function build(kit,tag){
+  const dir=tag?join(output,tag):output;
+  if(tag)mkdirSync(dir);
+  const source=profile?instrument(readFileSync(join(kit,'assets/web/glassomui.js'),'utf8')):null;
+  const save=(name,record)=>writeFileSync(join(dir,name+'.json'),JSON.stringify(record),{flag:'wx'});
+  return {kit,tag,source,save,results:[]};
+}
+const builds=original?[build(original,'before'),build(candidate,'after')]:[build(candidate,'')];
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--disable-background-networking']});
-const results=[];
-async function measure(device,style,count,sheet,repeat){
+async function measure(device,style,count,sheet,repeat,{kit,tag,source,save,results}){
   const [width,height,deviceScaleFactor]=sizes[device];
   const page=await browser.newPage({viewport:{width,height},deviceScaleFactor,locale:'ko-KR',reducedMotion:'no-preference'});
   const errors=[];
@@ -43,6 +49,11 @@ async function measure(device,style,count,sheet,repeat){
   const stop=profile?null:await traceDisplay(page);
   const data=await page.evaluate(async({duration,profile,stack})=>{
     const stamps=[];
+    const cards=[front,...(stack?[firstCard,middle].filter(Boolean):[])];
+    const position=()=>cards.map(card=>{
+      const r=card.getBoundingClientRect();
+      return [r.x,r.y,r.width,r.height];
+    });
     const turn=async ms=>new Promise(done=>{
       const start=performance.now();
       function move(t){
@@ -57,7 +68,13 @@ async function measure(device,style,count,sheet,repeat){
       }
       requestAnimationFrame(move);
     });
+    // Check actual movement before the timed section. Older engines can
+    // silently ignore translate while rAF continues at full speed.
+    const initial=position();
     await turn(400);
+    const moved=position();
+    if(moved.some(([x,y,w,h],i)=>!w||!h||Math.hypot(x-initial[i][0],y-initial[i][1])<1))
+      throw Error('An expected layer did not move during warm-up');
     stamps.length=0;
     if(profile){window.costs={};window.calls={}}
     performance.mark('xg-measure-start');
@@ -65,7 +82,7 @@ async function measure(device,style,count,sheet,repeat){
     performance.mark('xg-measure-stop');
     const costs=window.costs,calls=window.calls;
     window.costs=null;window.calls=null;
-    return {stamps,costs,calls};
+    return {stamps,costs,calls,initial,moved};
   },{duration,profile,stack});
   const trace=stop?await stop():{shown:[]};
   if(stop)assert.equal(trace.marks.length,2);
@@ -88,15 +105,18 @@ async function measure(device,style,count,sheet,repeat){
   const id=[device,style,count,sheet?'sheet':'panes',repeat].join('-');
   save(id,{...result,raw:{...data,trace}});
   results.push(result);
-  console.log(id, result.raf.fps?.toFixed(1),result.browserDisplay.fps?.toFixed(1),
+  console.log(tag,id, result.raf.fps?.toFixed(1),result.browserDisplay.fps?.toFixed(1),
     costs.frame?.p95?.toFixed(2),costs.gpuMs?.p95?.toFixed(2),idle);
   if(profile)assert.deepEqual(idle,{},'Repeated work while idle');
 }
 try{
   const tests=stack?[[2,false],[3,false],[3,true]]:[[1,false],[2,false],[3,false],[3,true]];
   for(let i=0;i<rounds;i++)for(const device of devices)for(const style of styles)
-    for(const [count,sheet] of (i%2?[...tests].reverse():tests))await measure(device,style,count,sheet,i);
+    for(const [count,sheet] of (i%2?[...tests].reverse():tests))
+      for(const version of (i%2?[...builds].reverse():builds))
+        await measure(device,style,count,sheet,i,version);
 }finally{
-  save('report',{browser:browser.version(),devices,styles,rounds,duration,profile,gpu,stack,results});
+  for(const {tag,results,save} of builds)
+    save('report',{browser:browser.version(),tag,devices,styles,rounds,duration,profile,gpu,stack,results});
   await browser.close();
 }

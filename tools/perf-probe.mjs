@@ -6,21 +6,36 @@ import {stats} from '../skills/glassomui/scripts/verify/evidence.mjs';
 export async function traceDisplay(page) {
   const cdp=await page.context().newCDPSession(page);
   const marks=[],display=[];
+  const verbose=process.env.TRACE_STALLS==='1',tasks=[];
+  let main;
   cdp.on('Tracing.dataCollected',({value})=>{
     for(const row of value){
       if(row.name==='Display::FrameDisplayed')display.push(row.ts);
-      if(/^xg-measure-(start|stop)$/.test(row.name))marks.push(row.ts);
+      if(/^xg-measure-(start|stop)$/.test(row.name)){
+        marks.push(row.ts);
+        main=row.tid;
+      }
+      if(verbose&&row.ph==='X'&&(row.name==='FireAnimationFrame'||row.dur>=750)){
+        const {name,tid,ts,dur}=row;
+        tasks.push({name,tid,ts,dur});
+      }
     }
   });
-  await cdp.send('Tracing.start',{categories:'blink.user_timing,disabled-by-default-display.framedisplayed'});
+  const categories='blink.user_timing,disabled-by-default-display.framedisplayed';
+  await cdp.send('Tracing.start',{categories:categories+(verbose?',devtools.timeline':'')});
   return async()=>{
     const finished=new Promise(done=>cdp.once('Tracing.tracingComplete',done));
-    await cdp.send('Tracing.end');await finished;
+    await cdp.send('Tracing.end');
+    const state=await finished;
+    assert.ok(!state.dataLossOccurred,'Chrome reported a trace buffer overrun');
     marks.sort((a,b)=>a-b);
+    if(marks.length)assert.ok(marks.length===2&&marks[0]<marks[1],'Missing or unordered trace markers');
     display.sort((a,b)=>a-b);
     const raw=display.filter(t=>t>=marks[0]&&t<=marks[1]);
     const shown=raw.filter((t,i)=>i===raw.length-1||raw[i+1]-t>1000).map(v=>v/1000);
-    return {marks,display,shown,overlap:raw.length-shown.length};
+    const timeline=verbose?tasks.filter(t=>t.tid===main&&t.ts+t.dur>=marks[0]&&t.ts<=marks[1])
+      .sort((a,b)=>a.ts-b.ts):undefined;
+    return {marks,display,shown,overlap:raw.length-shown.length,timeline};
   };
 }
 

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {cadence} from '../perf-probe.mjs';
 import {groupStats} from '../summarize-perf.mjs';
+import {matchInput} from '../trace-input.mjs';
 
 function sample(repeat) {
   const t=repeat*1000;
@@ -42,4 +43,38 @@ test('profile costs, disjoint observations and extra idle work stay visible',()=
   assert.equal(result.calls.drawArrays,12);
   assert.equal(result.costs.frame.over5ms,2);
   assert.equal(result.costs.gpuMs.count,2);
+});
+
+function drag(i,ts){
+  const span=(name,from,to)=>['b','e'].map((ph,j)=>({
+    name,pid:203,tid:45,id2:{local:'0xc'},ph,ts:ts+(j?to:from),
+    args:name==='EventLatency'&&!j?{event_latency:{event_type:'MOUSE_DRAGGED'}}:{}
+  }));
+  return [
+    ...span('EventLatency',0,6500),
+    ...span('RendererMainProcessing',1000,1500),
+    {pid:203,tid:51,ts:ts+1200,name:'xg-drag-'+i},
+    ...span('SubmitCompositorFrameToPresentationCompositorFrame',2000,6500),
+    ...span('Swap',2900,3000),
+    ...span('SwapEndToPresentationCompositorFrame',3000,6500)
+  ];
+}
+test('match local tracks reused across drags, preserve the presentation wait',()=>{
+  const input=[...drag(1,50000),...drag(0,10000)];
+  const good=matchInput(input,2);
+  assert.equal(good.lost,0);
+  assert.equal(good.rows[1].mark,51200);
+  assert.equal(good.metrics.generationToPresentation.over5ms,2);
+  assert.equal(good.metrics.mainToSwapEnd.max,2);
+  assert.equal(good.metrics.mainEndToSubmit.max,.5);
+  assert.equal(good.metrics.submitToSwapEnd.max,1);
+  assert.equal(good.metrics.swapEndToPresentation.max,3.5);
+  const noSwap=input.filter(e=>!(e.name==='Swap'&&e.ts===13000));
+  assert.equal(matchInput(noSwap,2).lost,1);
+  assert.equal(matchInput([...input,{name:'xg-drag-1',ts:51200,pid:203}],2).lost,1);
+  const changed=input.map(e=>e.name==='xg-drag-1'?{...e,pid:204}:e);
+  assert.equal(matchInput(changed,2).lost,1);
+  const shifted=input.map(e=>e.name==='xg-drag-1'?{...e,ts:51501}:e);
+  assert.equal(matchInput(shifted,2).lost,1);
+  assert.equal(matchInput([],2).metrics.mainToSwapEnd.p95,null);
 });
