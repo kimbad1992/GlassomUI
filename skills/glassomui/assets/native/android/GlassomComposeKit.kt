@@ -277,6 +277,12 @@ fun GlassomBackdrop(
     val pending = remember(state, sizePx, darkTheme, wallpaper, preset) {
         mutableStateOf<GlassomScene?>(null)
     }
+    // A replacement may leave composition between completion on Main and
+    // publication in SideEffect. Release only the unpublished, private scene.
+    // Published bitmaps belong to the display list and are detached below.
+    DisposableEffect(pending) {
+        onDispose { pending.value?.release() }
+    }
     val completed = pending.value
     val shownDark = if (completed != null || !state.scene.isReady) darkTheme else state.darkTheme
     state.glassStyle = glassStyle
