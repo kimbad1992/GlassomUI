@@ -120,6 +120,42 @@ async function run(name, html) {
   await page.mouse.up();
   await tick(page);
   const timing=await page.evaluate(()=>samples.map(x=>x.wait));
+  if(!process.argv.includes('--ab')){
+    const grip=page.locator('.pg-view:not(.pg-double) .pg-grip');
+    await grip.press('Home');
+    await tick(page);
+    const position=()=>page.evaluate(()=>geometry().deck);
+    const initial=await position();
+    await grip.press('ArrowRight');await tick(page);
+    assert.ok(Math.abs(await position()-initial-12)<.01);
+    const touch=(type,dx)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:dx===undefined?[]:
+      [{x:start.x+start.width/2+dx,y:start.y+start.height/2}]});
+    await touch('touchStart',12);await touch('touchMove',192);await tick(page);
+    assert.ok(Math.abs(await position()-initial-192)<.01);
+    await touch('touchCancel');await tick(page);
+    assert.ok(Math.abs(await position()-initial-12)<.01);
+    await page.locator('.pg-sun').click();
+    await page.waitForSelector('.pg-double');
+    await grip.press('ArrowRight');
+    await tick(page);
+    const mirror=await page.evaluate(()=>Array.from(document.querySelectorAll('.pg-deck'),el=>
+      [el.getBoundingClientRect().left,!!el.closest('[inert][aria-hidden=true]')]));
+    assert.equal(mirror.length,2);
+    assert.deepEqual(mirror[1],[mirror[0][0],true]);
+    await page.waitForSelector('.pg-double',{state:'detached'});
+    await page.waitForTimeout(650);
+    const surface=page.locator('.pg-art');
+    await surface.evaluate(el=>{
+      window.restore=el.getContext('webgl2').getExtension('WEBGL_lose_context');
+      restore.loseContext();
+    });
+    await page.waitForSelector('#prism-glassom:not([data-surface])');
+    await page.waitForTimeout(120);
+    await page.evaluate(()=>restore.restoreContext());
+    await page.waitForSelector('#prism-glassom[data-surface]:not([data-cpu])');
+    await tick(page);
+    assert.ok(Math.abs(await position()-initial-24)<.01);
+  }
   await page.close();
   const frames=[];
   for(const {data,metadata} of stream){

@@ -198,18 +198,28 @@ function geometry(){
   changed=false;
   return true;
 }
+// A move can also arrive inside a host rAF, after our callback. A one-shot
+// size observation gives that move a chance to join the current paint. Most
+// inputs arrive earlier and the normal rAF consumes the entire burst.
+let pendingPlace=false;
+const lateMove=typeof ResizeObserver==='function'?new ResizeObserver(()=>{
+  lateMove.disconnect();
+  if(pendingPlace&&frameId&&!document.hidden)runNow();
+}):null;
 function place(x,y){
   g.box[0]=x;g.box[1]=y;
   g.bar[0]=x+g.off[0];g.bar[1]=y+g.off[1];
-  put(deck,x-g.box[2],y-g.box[3]);
-  if(shadow)put(shadow.querySelector('.pg-deck'),x-g.box[2],y-g.box[3]);
+  pendingPlace=true;
   revision++;
 }
 function moveTo(x,y,save=true){
   const [X,Y]=g.extent;
   x=clamp(x,...X);y=clamp(y,...Y);
   if(save)where[+studyMode]=[X[0]===X[1]?.5:(x-X[0])/(X[1]-X[0]),Y[0]===Y[1]?.5:(y-Y[0])/(Y[1]-Y[0])];
-  if(x!==g.box[0]||y!==g.box[1]){place(x,y);queue();}
+  if(x!==g.box[0]||y!==g.box[1]){
+    place(x,y);queue();
+    lateMove?.observe(deck);
+  }
 }
 function lensRect(){
   const [cx,cy,hw,hh]=g.dock,w=(hw*2-12)*.25;
@@ -240,6 +250,13 @@ function setupPainter(){
 function paint(){
   if(!ready||!model.img)return;
   if(changed||!g){clearMirror();if(!geometry())return;}
+  if(pendingPlace){
+    lateMove?.disconnect();
+    pendingPlace=false;
+    const x=g.box[0]-g.box[2],y=g.box[1]-g.box[3];
+    put(deck,x,y);
+    if(shadow)put(shadow.querySelector('.pg-deck'),x,y);
+  }
   setupPainter();
   const arc=lerp(-31,g.maxDist+35,smooth(clamp((t-.122)/.337)));
   lensRect();popupRect();
