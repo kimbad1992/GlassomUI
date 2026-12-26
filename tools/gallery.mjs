@@ -12,6 +12,8 @@ const url=pathToFileURL(resolve(process.argv[2])).href;
 const target=resolve(process.argv[3]);
 mkdirSync(target);
 const example=fileURLToPath(new URL('../skills/glassomui/assets/demo/wallpapers/forest.webp',import.meta.url));
+const repeats=Number(process.env.GALLERY_REPEAT||1);
+assert.ok([1,2,3].includes(repeats),'Use 1, 2 or 3 screenshots per pose.');
 const browser=await chromium.launch({
   headless:process.env.HEADED!=='1',
   executablePath:process.env.CHROMIUM_PATH||undefined,
@@ -21,18 +23,37 @@ const issues=[];
 const reduced=process.env.GALLERY_REDUCED==='1';
 const captures=[];
 const baseline=process.env.GALLERY_BASELINE;
-const settings={browser:browser.version(),motion,reduced,flags:JSON.parse(process.env.EXTRA_FLAGS||'[]')};
-const compare=baseline&&(await import('../skills/glassomui/scripts/verify/pixels.mjs')).compare;
+const settings={browser:browser.version(),motion,reduced,flags:JSON.parse(process.env.EXTRA_FLAGS||'[]'),repeats};
+let complete=false;
 async function capture(page,path){
-  const png=await page.screenshot({path});
-  const file=relative(target,path);
-  if(!baseline){captures.push({file});return}
-  const {diff,...result}=compare(readFileSync(join(baseline,file)),png,true);
-  if(diff){
-    result.difference='diff-'+captures.length+'.png';
-    writeFileSync(join(target,result.difference),diff,{flag:'wx'});
+  const file=relative(target,path),held=[];
+  await page.screenshot({path});
+  for(let n=1;n<repeats;n++){
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    const extra=file.replace(/\.png$/,'-held-'+n+'.png');
+    await page.screenshot({path:join(target,extra)});
+    held.push(extra);
   }
-  captures.push({file,...result});
+  captures.push({file,held});
+}
+// Keep decoding and pixel scans out of the live pointer sequence. Every
+// repeated pose is checked against its first capture, even on the reference.
+async function inspect(){
+  if(!baseline&&repeats===1)return;
+  const {compare}=await import('../skills/glassomui/scripts/verify/pixels.mjs');
+  function assess(a,b,id){
+    const {diff,...result}=compare(a,b,true);
+    if(diff){
+      result.difference='diff-'+id+'.png';
+      writeFileSync(join(target,result.difference),diff,{flag:'wx'});
+    }
+    return result;
+  }
+  for(const [i,row] of captures.entries()){
+    const png=readFileSync(join(target,row.file));
+    if(baseline)Object.assign(row,assess(readFileSync(join(baseline,row.file)),png,i));
+    row.stability=row.held.map((file,j)=>assess(png,readFileSync(join(target,file)),i+'-'+j));
+  }
 }
 // Each frame is a screenshot after a real pointer move. Exercise the same
 // controls as an ordinary visit, without a separate rendering path.
@@ -61,7 +82,11 @@ async function record(page, name, lens, settle) {
 try{
  if(baseline){
    const expected=JSON.parse(readFileSync(join(baseline,'gallery.json'),'utf8'));
-   assert.deepEqual(expected.settings,settings,'Mismatched gallery environments');
+   assert.deepEqual({repeats:1,...expected.settings},settings,'Mismatched gallery environments');
+   assert.notEqual(expected.complete,false,'The reference run was incomplete');
+   assert.ok(expected.captures.every(c=>!c.status||c.status==='pass'),'Unresolved reference differences');
+   assert.ok(expected.captures.every(c=>(c.stability?.length??0)===repeats-1&&
+     (c.stability??[]).every(s=>s.status==='pass')),'The reference was not stable');
    assert.deepEqual(expected.issues,[]);
    assert.equal(expected.captures.length,motion?450:4);
  }
@@ -84,7 +109,14 @@ try{
     await page.waitForFunction(()=>!document.querySelector('.xg-previous'));
   };
   async function settle(){
-    if(reduced)await page.waitForTimeout(350);
+    // The root palette can lag the last slider input until a 160 ms hold
+    // expires. CSS animation promises alone do not cover that timer. Wait
+    // only at rest, before the first pointer move in a recorded sequence.
+    await page.waitForFunction(()=>{
+      const value=document.getElementById('album').style.getPropertyValue('--xg-veil');
+      return value!==''&&Number(value)===Number(document.getElementById('opacity').value)/100&&
+        !document.querySelector('.xg-previous');
+    });
     await page.evaluate(()=>Promise.allSettled(document.getAnimations().map(a=>a.finished)));
     await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
     const bad=await page.evaluate(()=>{
@@ -174,9 +206,12 @@ try{
  }
  assert.deepEqual(issues,[]);
  assert.equal(captures.length,motion?450:4);
+ await inspect();
+ complete=true;
+ assert.equal(captures.filter(c=>c.stability?.some(s=>s.status!=='pass')).length,0,'Gallery changed while held');
  if(baseline)assert.equal(captures.filter(c=>c.status!=='pass').length,0,'Gallery pixel differences');
 }finally{
- const report={settings,compared:!!baseline,issues,captures};
+ const report={settings,complete,compared:!!baseline,issues,captures};
  writeFileSync(join(target,'gallery.json'),JSON.stringify(report,null,2),{flag:'wx'});
  await browser.close();
 }
