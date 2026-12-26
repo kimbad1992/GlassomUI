@@ -2,7 +2,7 @@ import {join} from 'node:path';
 
 // No demo IDs or CSS. The depth varies independently from the number of
 // controls. Cards are siblings, a sheet is a sibling with its own wash.
-export async function layers(page, kit, {style='prism',cpu=false,count=3,sheet=false,controls=true}={}) {
+export async function layers(page, kit, {style='prism',cpu=false,count=3,sheet=false,controls=true,source}={}) {
   await page.setContent(`<!doctype html><html lang="ko"><meta charset="utf-8">
   <style>
     body{margin:0;font:16px/1.25 sans-serif}
@@ -16,7 +16,7 @@ export async function layers(page, kit, {style='prism',cpu=false,count=3,sheet=f
     [hidden]{display:none!important}
   </style><main></main></html>`);
   await page.addStyleTag({path:join(kit,'assets/web/glassomui-all.css')});
-  await page.addScriptTag({path:join(kit,'assets/web/glassomui.js')});
+  await page.addScriptTag(source ? {content:source} : {path:join(kit,'assets/web/glassomui.js')});
   await page.evaluate(({style,cpu,count,sheet,controls})=>{
     if(cpu){
       const context=HTMLCanvasElement.prototype.getContext;

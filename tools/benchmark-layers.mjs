@@ -1,0 +1,97 @@
+#!/usr/bin/env node
+// node tools/benchmark-layers.mjs <skill-dir> <new-output>
+// PROFILE=1 counts calls, PROFILE=gpu also inserts asynchronous GPU timers.
+// With no PROFILE the renderer is untouched. No pixel capture during timing.
+import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
+import {join, resolve} from 'node:path';
+import assert from 'node:assert/strict';
+import {layers,settle} from './tests/layers.mjs';
+import {cadence,traceDisplay,profileCalls,instrument,summarize} from './perf-probe.mjs';
+
+const [kit,output]=process.argv.slice(2);
+const {chromium}=createRequire(resolve('package.json'))(process.env.PLAYWRIGHT_MODULE||'playwright');
+const rounds=Number(process.env.ROUNDS||5),duration=Number(process.env.PHASE_MS||10000);
+const gpu=process.env.PROFILE==='gpu',profile=process.env.PROFILE==='1'||gpu;
+const source=profile?instrument(readFileSync(join(kit,'assets/web/glassomui.js'),'utf8')):null;
+const styles=(process.env.STYLES||'prism,dew,canvas2d').split(',');
+const devices=(process.env.DEVICES||'desktop,phone').split(',');
+const sizes={desktop:[1280,800,1],phone:[393,660,2.625]};
+const save=(name,record)=>writeFileSync(join(output,name+'.json'),JSON.stringify(record),{flag:'wx'});
+mkdirSync(output);
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--disable-background-networking']});
+const results=[];
+async function measure(device,style,count,sheet,repeat){
+  const [width,height,deviceScaleFactor]=sizes[device];
+  const page=await browser.newPage({viewport:{width,height},deviceScaleFactor,locale:'ko-KR',reducedMotion:'no-preference'});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  const cpu=style==='canvas2d';
+  await layers(page,kit,{style:cpu?'prism':style,cpu,sheet,count,source});
+  await settle(page);
+  if(profile)await page.evaluate(profileCalls,gpu);
+  const info=await page.evaluate(()=>{
+    const el=document.querySelector('.xg-surface');
+    const gl=el.getContext('webgl2'),debug=gl?.getExtension('WEBGL_debug_renderer_info');
+    return {gpu:debug&&gl.getParameter(debug.UNMASKED_RENDERER_WEBGL),engine:ui.engine,mode:ui.style,
+      render:host.dataset.xgRender,width:el.width,height:el.height,dpr:devicePixelRatio};
+  });
+  assert.equal(info.engine,cpu?'canvas2d':'webgl2');
+  assert.equal(info.mode,cpu?'prism':style);
+  assert.equal(info.render,'lens');
+  const stop=profile?null:await traceDisplay(page);
+  const data=await page.evaluate(async({duration,profile})=>{
+    const stamps=[];
+    const turn=async ms=>new Promise(done=>{
+      const start=performance.now();
+      function move(t){
+        const u=(t-start)/620;
+        front.style.translate=(-innerWidth*.14*(1-Math.abs(u%2-1)))+'px '+(innerHeight*.07*Math.sin(Math.PI*u))+'px';
+        stamps.push(t);
+        if(t-start<ms)requestAnimationFrame(move);else done();
+      }
+      requestAnimationFrame(move);
+    });
+    await turn(400);
+    stamps.length=0;
+    if(profile){window.costs={};window.calls={}}
+    performance.mark('xg-measure-start');
+    await turn(duration);
+    performance.mark('xg-measure-stop');
+    const costs=window.costs,calls=window.calls;
+    window.costs=null;window.calls=null;
+    return {stamps,costs,calls};
+  },{duration,profile});
+  const trace=stop?await stop():{shown:[]};
+  if(stop)assert.equal(trace.marks.length,2);
+  if(gpu&&!cpu){
+    data.timer=await page.evaluate(()=>gpuProbe.collect());
+    if(data.timer.gpuMs.length)data.costs.gpuMs=data.timer.gpuMs;
+  }
+  await settle(page);
+  const idle=profile?await page.evaluate(async()=>{
+    window.calls={};
+    await new Promise(r=>setTimeout(r,250));
+    return calls;
+  }):undefined;
+  await page.evaluate(()=>ui.destroy());
+  await page.close();
+  assert.deepEqual(errors,[]);
+  const costs=summarize(data.costs);
+  const result={device,style,count,sheet,repeat,info,raf:cadence(data.stamps),
+    browserDisplay:cadence(trace.shown),overlap:trace.overlap,calls:data.calls,idle,costs};
+  const id=[device,style,count,sheet?'sheet':'panes',repeat].join('-');
+  save(id,{...result,raw:{...data,trace}});
+  results.push(result);
+  console.log(id, result.raf.fps?.toFixed(1),result.browserDisplay.fps?.toFixed(1),
+    costs.frame?.p95?.toFixed(2),costs.gpuMs?.p95?.toFixed(2),idle);
+  if(profile)assert.deepEqual(idle,{},'Repeated work while idle');
+}
+try{
+  const tests=[[1,false],[2,false],[3,false],[3,true]];
+  for(let i=0;i<rounds;i++)for(const device of devices)for(const style of styles)
+    for(const [count,sheet] of (i%2?[...tests].reverse():tests))await measure(device,style,count,sheet,i);
+}finally{
+  save('report',{browser:browser.version(),devices,styles,rounds,duration,profile,gpu,results});
+  await browser.close();
+}
