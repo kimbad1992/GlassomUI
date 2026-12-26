@@ -2876,8 +2876,31 @@ function damage(before,after,w,h,sx,sy){
    const paintRange=(from,to,clip)=>{
      for(let i=from;i<to;i++){
        const {r,rad}=body[i];
-       if(!clip||r.left*res<clip.x2+2&&r.right*res>clip.x-2&&r.top*res<clip.y2+2&&r.bottom*res>clip.y-2)
-         RasterLens.tile(r,rad,res,veil,power,clip);
+       if(clip&&(r.left*res>=clip.x2+2||r.right*res<=clip.x-2||r.top*res>=clip.y2+2||r.bottom*res<=clip.y-2))continue;
+       // At zero veil a flat center can leave the underlying pixels in place.
+       // When building a cache, never subtract the moving foreground pane.
+       // Only the flat interior unconditionally replaces the RGB bytes.
+       // Even full coverage on a curved part can depend on the previous
+       // byte when the blend is exactly at a rounding boundary.
+       const cover=veil>0&&i+1<to?body[i+1]:null;
+       const next=cover?.r;
+       if(next&&r.left<next.right&&r.right>next.left&&r.top<next.bottom&&r.bottom>next.top){
+         const k=flatInset(next.width,next.height,cover.rad)*res+2;
+         const x=Math.max(clip?.x??0,Math.floor(r.left*res)-2);
+         const y=Math.max(clip?.y??0,Math.floor(r.top*res)-2);
+         const x2=Math.min(clip?.x2??width,Math.ceil(r.right*res)+2);
+         const y2=Math.min(clip?.y2??height,Math.ceil(r.bottom*res)+2);
+         const l=Math.max(x,Math.ceil(next.left*res+k)),t=Math.max(y,Math.ceil(next.top*res+k));
+         const q=Math.min(x2,Math.floor(next.right*res-k)),b=Math.min(y2,Math.floor(next.bottom*res-k));
+         if(q>l&&b>t&&(q-l)*(b-t)>4096){
+           if(t>y)RasterLens.tile(r,rad,res,veil,power,{x,y,x2,y2:t});
+           if(b<y2)RasterLens.tile(r,rad,res,veil,power,{x,y:b,x2,y2});
+           if(l>x)RasterLens.tile(r,rad,res,veil,power,{x,y:t,x2:l,y2:b});
+           if(q<x2)RasterLens.tile(r,rad,res,veil,power,{x:q,y:t,x2,y2:b});
+           continue;
+         }
+       }
+       RasterLens.tile(r,rad,res,veil,power,clip);
      }
    };
    // 맨 위 판만 움직이고 아래와 겹칠 때 한 겹만 보관한다. 처음에는 이전

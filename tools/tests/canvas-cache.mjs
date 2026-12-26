@@ -13,6 +13,38 @@ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,
   args:['--disable-gpu-compositing','--disable-gpu-rasterization','--disable-accelerated-2d-canvas']});
 mkdirSync(out);
 const report=[];
+// Optional seeded layouts. Alternate independent movements and just the top
+// pane so both establishing and discarding the cached lower layers are tested.
+// Include the 1% veil rounding regression (layout index 3) in the quick run.
+const trials=Number(process.env.EXTRA_LAYOUTS||6);
+assert.ok(Number.isSafeInteger(trials)&&trials>=0);
+let seed=25867;
+const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+function vary(index){
+  const panes=Array.from({length:index%3?1:3},()=>({
+    left:(random()*75-21)+'%',top:(random()*60-10)+'%',
+    width:(24+random()*82)+'%',height:(24+random()*82)+'%',
+    borderRadius:random()>.6?'50%':(random()*115+.5)+'px',
+    translate:(random()*40-20)+'px '+(random()*40-20)+'px'
+  }));
+  return {panes,options:index%3?null:{
+    opacity:[0,1,22,50,78,100][Math.floor(index/3)%6],
+    contrast:index%4===0,theme:index%5===0?'light':'dark'
+  }};
+}
+function applyLayout({panes,options}){
+  const cards=Array.from(host.querySelectorAll('article')).reverse();
+  panes.forEach((css,i)=>Object.assign(cards[i].style,css));
+  if(options){
+    options.background=options.contrast?'azure':(ctx,w,h)=>{
+      ctx.fillStyle='#eefad1';ctx.fillRect(0,0,w,h);
+      for(let i=0;i<w;i+=21){ctx.fillStyle='#4f328f';ctx.fillRect(i,0,6,h)}
+      for(let j=0;j<h;j+=17){ctx.fillStyle='#17bab0';ctx.fillRect(0,j,w,5)}
+    };
+    Object.assign(cfg,options);ui.update(options);
+  }
+  ui.refresh();
+}
 const steps=[
   ()=>{},()=>front.style.translate='-47px 8px',()=>front.style.translate='-74.25px 41.5px',
   ()=>front.style.translate='-74.25px 62.5px',()=>front.style.translate='-74.25px 21.5px',
@@ -63,6 +95,7 @@ const steps=[
   ()=>{front.style.translate='0 0';host.append(firstCard);ui.refresh()},
   ()=>{ui.destroy();attach()}
 ];
+for(let i=0;i<trials;i++)steps.push(vary(i));
 async function app(skill,dpr) {
   const page=await browser.newPage({viewport:{width:480,height:338},deviceScaleFactor:dpr,reducedMotion:'reduce'});
   page.on('pageerror',e=>report.push({error:e.message}));
@@ -73,7 +106,8 @@ async function app(skill,dpr) {
   return page;
 }
 async function sample(page,action,remount){
-  await page.evaluate(action);
+  if(typeof action==='function')await page.evaluate(action);
+  else await page.evaluate(applyLayout,action);
   return Buffer.from(await page.evaluate(remount=>{
     if(remount){ui.destroy();attach()}
     ui.render();
@@ -90,6 +124,7 @@ try{
       const id=dpr+'-'+i;
       report.push({id,...match});
       if(match.status!=='pass'){
+        if(typeof action!=='function')console.log(id,action);
         console.log(id,match);
         for(const [label,buf] of Object.entries({reference,actual,diff}))
           if(buf)writeFileSync(join(out,id+'-'+label+'.png'),buf);
