@@ -2,7 +2,7 @@
 // Local exports only. Run without PROFILE for an unmodified browser trace.
 // node tools/benchmark-motion.mjs <original-dir> <candidate-dir> <new-dir>
 import assert from 'node:assert/strict';
-import {instrument,cadence,profileCalls,summarize,traceDisplay} from './perf-probe.mjs';
+import {instrument,cadence,profileCalls,summarize,traceDisplay,referencePulses} from './perf-probe.mjs';
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {join, resolve} from 'node:path';
@@ -59,6 +59,7 @@ async function sample(build, device, phase, repeat) {
   assert.ok(info.webgl, 'No WebGL 2');
   if(phase==='sheet')await page.locator('#settings').click();
   await page.waitForTimeout(700);
+  const reference=await page.evaluate(referencePulses);
   let point;
   if(home||phase==='manual'){
     const {x,y,width:w,height:h}=await page.locator(home?'.pg-grip':'#wordmark').boundingBox();
@@ -154,7 +155,7 @@ async function sample(build, device, phase, repeat) {
     raf:cadence(data.stamps),browserDisplay:cadence(shown),overlap,
     dispatch:stats(data.dispatch),firstDispatchMs:data.dispatch[0],calls:data.calls,idle,
     costs:summarize(data.costs)};
-  save([device,phase,repeat,build].join('-'),{...record,raw:{...data,marks,display,timeline}});
+  save([device,phase,repeat,build].join('-'),{...record,raw:{...data,marks,display,timeline,reference}});
   return record;
 }
 

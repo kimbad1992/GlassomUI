@@ -44,6 +44,21 @@ export function cadence(stamps) {
   return {...stats(gaps),fps:gaps.length ? 1000*gaps.length/(stamps.at(-1)-stamps[0]) : null};
 }
 
+// Outside the timed phase. A background workload or a browser frame cap can
+// change the callback schedule even when the OS display mode is unchanged.
+// Save timestamps, never treat them as the physical display's scanout.
+export function referencePulses(){
+  return new Promise(done=>{
+    const stamps=[];
+    function tick(t){
+      stamps.push(t);
+      if(stamps.length===25)done(stamps);
+      else requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  });
+}
+
 export function summarize(costs){
   return Object.fromEntries(Object.entries(costs||{}).map(([name,values])=>[name,{...stats(values),
     total:values.reduce((a,b)=>a+b,0),over5ms:values.filter(v=>v>5).length}]));

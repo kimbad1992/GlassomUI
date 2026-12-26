@@ -29,6 +29,23 @@ test('group native CDP stamps per page, outside markers and close pulses stay se
   assert.throws(()=>groupStats([damaged]),/Interval count/);
 });
 
+test('measure quiet browser pulses per run and keep intentional idle out of gaps',()=>{
+  const rows=[sample(0),sample(1)];
+  for(const r of rows)r.raw.reference=Array.from({length:25},(_,i)=>i*(r.repeat?4:8));
+  const {schedule}=groupStats(rows);
+  assert.deepEqual(schedule.map(s=>s.referenceMs.p50),[8,4]);
+  assert.deepEqual(schedule.map(s=>s.raf.longIntervals),[0,2]);
+  assert.deepEqual(schedule.map(s=>s.browser.longIntervals),[0,2]);
+  const idle=rows[1];
+  idle.raw.stamps=[];
+  idle.raf=cadence([]);
+  assert.equal(groupStats([idle]).schedule[0].browser,null);
+  rows[0].raw.reference.pop();
+  assert.throws(()=>groupStats(rows),/reference pulses/);
+  delete rows[0].raw.reference;
+  assert.throws(()=>groupStats(rows),/Missing reference/);
+});
+
 test('profile costs, disjoint observations and extra idle work stay visible',()=>{
   const make=repeat=>({repeat,style:'prism',device:'phone',count:3,sheet:false,stack:true,
     raf:cadence([0,10,20]),browserDisplay:cadence([]),calls:{drawArrays:6},idle:repeat?{drawArrays:1}:{},

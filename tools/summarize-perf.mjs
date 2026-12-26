@@ -44,6 +44,24 @@ function cadence(runs,field,extract) {
     medianFps:stats(fps).p50,slowest};
 }
 
+// A long interval can be an intentionally unchanged scene (e.g. scrolling
+// less than a physical pixel). Keep the raw gap and do not infer dropped
+// hardware frames. Ignore discontinuous open/close or theme idle periods.
+function compareSchedule(r) {
+  const idle=gaps(r.raw.reference);
+  assert.ok(idle.length===24&&idle.every(v=>Number.isFinite(v)&&v>0),'Invalid reference pulses');
+  const referenceMs=stats(idle);
+  const summarize=times=>{
+    const values=gaps(times);
+    if(!values.length)return null;
+    const longer=values.filter(v=>v>referenceMs.p50*1.5);
+    return {count:values.length,longIntervals:longer.length,longestMs:stats(longer).max};
+  };
+  const continuous=r.raw.stamps.length>1;
+  return {repeat:r.repeat,referenceMs,raf:summarize(r.raw.stamps),
+    browser:continuous?summarize(shown(r.raw)):null};
+}
+
 export function groupStats(rows) {
   const costs=Object.fromEntries([...new Set(rows.flatMap(r=>Object.keys(r.raw.costs||{})))].sort()
     .map(k=>[k,duration(collect(rows,r=>r.raw.costs[k]))]));
@@ -54,6 +72,10 @@ export function groupStats(rows) {
   assert.ok(rows.every(r=>r.manual===manual),'Mixed manual and automatic rendering');
   const group={device,phase,style,count,sheet,stack,manual,build,runs:rows.length,
     raf,browser,overlap:totalOf(rows,r=>r.overlap||0)};
+  if(rows.some(r=>r.raw.reference)){
+    assert.ok(rows.every(r=>Array.isArray(r.raw.reference)),'Missing reference pulses');
+    group.schedule=rows.map(compareSchedule);
+  }
   if(phase){
     group.readyMs=stats(collect(rows,r=>r.readyMs));
     group.distinct=stats(collect(rows,r=>r.positions));

@@ -10,7 +10,7 @@ import {createRequire} from 'node:module';
 import {join, resolve} from 'node:path';
 import assert from 'node:assert/strict';
 import {layers,settle} from './tests/layers.mjs';
-import {cadence,traceDisplay,profileCalls,instrument,summarize} from './perf-probe.mjs';
+import {cadence,traceDisplay,profileCalls,instrument,summarize,referencePulses} from './perf-probe.mjs';
 
 const [candidate,output,original]=process.argv.slice(2);
 const {chromium}=createRequire(resolve('package.json'))(process.env.PLAYWRIGHT_MODULE||'playwright');
@@ -48,6 +48,7 @@ async function measure(device,style,count,sheet,repeat,{kit,tag,source,save,resu
   assert.equal(info.engine,cpu?'canvas2d':'webgl2');
   assert.equal(info.mode,cpu?'prism':style);
   assert.equal(info.render,'lens');
+  const reference=await page.evaluate(referencePulses);
   const stop=profile?null:await traceDisplay(page);
   const manual=cpu&&!!original;
   const data=await page.evaluate(async({duration,profile,stack,cpu,manual})=>{
@@ -120,7 +121,7 @@ async function measure(device,style,count,sheet,repeat,{kit,tag,source,save,resu
   const result={device,style,count,sheet,stack,manual,repeat,info,raf:cadence(data.stamps),
     browserDisplay:cadence(trace.shown),overlap:trace.overlap,calls:data.calls,idle,costs};
   const id=[device,style,count,sheet?'sheet':'panes',repeat].join('-');
-  save(id,{...result,raw:{...data,trace}});
+  save(id,{...result,raw:{...data,trace,reference}});
   results.push(result);
   console.log(tag,id, result.raf.fps?.toFixed(1),result.browserDisplay.fps?.toFixed(1),
     costs.frame?.p95?.toFixed(2),costs.gpuMs?.p95?.toFixed(2),idle);
