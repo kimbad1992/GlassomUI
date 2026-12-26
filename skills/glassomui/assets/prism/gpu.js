@@ -69,10 +69,10 @@ function glassGPU(canvas,gl){
     }
     version=-1;
   }
-  function upload(im){
+  function upload(im,source=im){
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,wall);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
-    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,im);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,source);
     gl.generateMipmap(gl.TEXTURE_2D);
     photo=im;version=-1;
   }
@@ -160,5 +160,5 @@ function glassGPU(canvas,gl){
     });
     frames++;
   }
-  return {draw,info:()=>({kind:'WebGL2',frames,rebuilds,width:W,height:H})};
+  return {draw,upload,dimensions,info:()=>({kind:'WebGL2',frames,rebuilds,width:W,height:H})};
 }

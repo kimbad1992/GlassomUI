@@ -133,18 +133,26 @@ function imageRect(){
   photos.style.backgroundPosition=pct(anchor[0]*100)+' '+pct(anchor[1]*100);
   revision++;
 }
-async function requestPhoto(index){
-  const id=++opRequest,im=catalogue[index];
+async function requestPhoto(index,decoded){
+  const id=++opRequest,im=decoded||catalogue[index];
   if(!im)return false;
+  let bitmap;
   try{
-    await im.decode();
+    if(!decoded)await im.decode();
     if(id!==opRequest)return false;
+    // Only the bundled, opaque photos have a verified bitmap conversion.
+    // Keep the original image path for uploads with user color/alpha data.
+    if(index<surfaces.length&&!flat.matches&&!lost&&typeof createImageBitmap==='function'&&
+        (alternate||!renderer&&fractionalSize(root.offsetWidth,root.offsetHeight,devicePixelRatio))){
+      try{bitmap=await createImageBitmap(im)}catch{}
+      if(id!==opRequest)return false;
+    }
     const next=!!model.img;
     model.wall=index;model.img=im;
     photos.style.backgroundImage='url('+im.src+')';
     updateControls();clearMirror();ready=true;imageRect();
     if(!next)changed=true;
-    paint();
+    paint(bitmap);
     root.setAttribute('data-ready','');
     return true;
   }catch(e){
@@ -154,7 +162,7 @@ async function requestPhoto(index){
       if(!ready&&index!==0)return requestPhoto(0);
     }
     return false;
-  }
+  }finally{bitmap?.close()}
 }
 function geometry(){
   const bounds=root.getBoundingClientRect(),w=bounds.width,h=bounds.height;
@@ -244,13 +252,26 @@ function popupRect(){
 // but draw into a hidden surface. Its visibility and the text position are
 // committed together. Never draw the scene twice in a frame.
 function pairedPainter(first,second){
-  let front=alternate,back=canvas;
-  return {draw(g,s){
+  let front=alternate,back=canvas,loaded=null;
+  return {draw(g,s,bitmap){
+    // Initializing the second wall lazily decodes the entire photo during
+    // the first drag. Share one source and release it after both uploads.
+    if(loaded!==s.img){
+      // Validate both framebuffers before queuing the texture uploads.
+      // Otherwise the first pointer move waits for a full GPU round trip.
+      if(!loaded){first.dimensions(g);second.dimensions(g)}
+      first.upload(s.img,bitmap);
+      second.upload(s.img,bitmap);
+      loaded=s.img;
+    }
     (back===canvas?first:second).draw(g,s);
     front.style.visibility='hidden';
     back.style.visibility='visible';
     const was=front;front=back;back=was;
   }};
+}
+function fractionalSize(w,h,dpr){
+  return !Number.isInteger(w*dpr)||!Number.isInteger(h*dpr);
 }
 function replacePainter(){
   const old=[canvas,alternate],next=canvas.cloneNode(false);
@@ -261,7 +282,7 @@ function replacePainter(){
 }
 function setupPainter(){
   if(flat.matches||lost||renderer?.cpu)return;
-  const fractional=!Number.isInteger(g.w*g.dpr)||!Number.isInteger(g.h*g.dpr);
+  const fractional=fractionalSize(g.w,g.h,g.dpr);
   // Avoid recreating the contexts while a window is being resized.
   if(renderer){
     if((fractional&&!renderer.fractional)||(!fractional&&alternate&&Number.isInteger(g.dpr)))replacePainter();
@@ -293,7 +314,7 @@ function setupPainter(){
     renderer.fractional=fractional;
   }catch(e){console.warn(e);lost=true;}
 }
-function paint(){
+function paint(bitmap){
   if(!ready||!model.img)return;
   if(changed||!g){clearMirror();if(!geometry())return;}
   if(pendingPlace){
@@ -324,7 +345,7 @@ function paint(){
         split:contrast.matches||studyMode&&!model.separate?0:.5,
         study:studyMode,inspection,appearance:model.tab===2,more:+contrast.matches,
         depth:1,shine:.92,units,group:model.tab===1,enter:transitionLine?smooth(clamp((transitionLine.u-.7)/.30)):1};
-      renderer.draw(g,s);
+      renderer.draw(g,s,bitmap);
     }catch(e){console.warn(e);lost=true;}
   }
   root.toggleAttribute('data-surface',!!renderer&&!lost&&!flat.matches);
