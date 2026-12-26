@@ -77,14 +77,14 @@ async function scenario(app, [width,height,dpr], cpu, run) {
     assert.equal(png.readUInt32BE(16),Math.round(width*dpr));
     assert.equal(png.readUInt32BE(20),Math.round(height*dpr));
     const result = {id, run, ...info};
-    if (!reference && !run) save(id+'.png', png);
-    else {
+    if (!run) save(id+'.png', png);
+    if (reference || run) {
       const expected = readFileSync(previous(id+'.png'));
       const {diff,...match} = compare(expected, png, true);
       Object.assign(result, match);
       if (match.status !== 'pass') {
         console.log(id, run, match);
-        save(id+'-'+run+'-actual.png',png);
+        if (run) save(id+'-'+run+'-actual.png',png);
         if (diff) save(id+'-'+run+'-diff.png', diff);
       }
     }

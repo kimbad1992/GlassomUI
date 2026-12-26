@@ -3088,6 +3088,8 @@ function syncDisabled(entry,restore=false) {
   input.disabled=disabled;
   watchDisabled.takeRecords();
 }
+const liveBar=node=>dew&&!node.matches('dialog,.xg-sheet,[data-xg-layer=frosted]')&&
+  CSS.supports('(backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))');
 function register(node) {
   const entry={node,added:[],signature:signature(node),styleDirty:true,
     shaded:node.matches(paneSelector+',[data-xg-tabs]')};
@@ -3102,7 +3104,7 @@ function register(node) {
     const panel=add('span','xg-glass xg-panel');
     // 스크롤되는 글자 위의 Dew 막대는 아래로 지나가는 내용을 비춘다. WebGL은 글자를 읽을 수 없으므로 브라우저의 배경 필터를 쓴다.
     // 화면을 넓게 덮는 창과 시트는 비용이 커서 Prism처럼 자기 캔버스에 그린다.
-    entry.live=dew&&!node.matches('dialog,.xg-sheet,[data-xg-layer=frosted]')&&CSS.supports('(backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))');
+    entry.live=liveBar(node);
     if(entry.live)panel.dataset.xgLive='';
     else entry.wash=add('canvas','xg-wash');
     node.prepend(...entry.live?[panel]:[entry.wash,panel]);
@@ -3173,14 +3175,24 @@ function layout() {
   layoutNeeded=false;
   for(const [node,entry] of items){
     if(!root.contains(node)||signature(node)!==entry.signature||
+       (entry.live!==undefined&&entry.live!==liveBar(node))||
        entry.added.some(n=>!node.contains(n))||(node.hasAttribute('data-xg-opacity')&&node.querySelector('input[type=range]')!==(entry.input||null)))
       unregister(entry);
     else {entry.styleDirty=true;entry.isPane=undefined;}
   }
-  for(const node of root.querySelectorAll(query)){
+  const nodes=root.querySelectorAll(query),order=items.keys();
+  let reordered=false;
+  for(const node of nodes){
     const entry=items.get(node)||register(node);
+    if(!reordered&&order.next().value!==node)reordered=true;
     entry.styleDirty=true;entry.isPane=undefined;
     if(entry.drop)move(entry);
+  }
+  // 같은 노드를 앞에 끼우거나 옮겨도 등록 순서는 그대로다. 실제로 순서가 바뀐
+  // 경우에만 겹친 판의 그리기 순서를 DOM에 맞추고 기존 손잡이와 이벤트를 보존한다.
+  if(reordered)for(const node of nodes){
+    const entry=items.get(node);
+    items.delete(node);items.set(node,entry);
   }
   // 가장 바깥의 판이 떠 있는 판이면 그 안의 렌즈는 그 판의 캔버스에 그린다.
   for(const entry of items.values())if(entry.lens){
@@ -3294,6 +3306,10 @@ function wake(event){
   }
 }
 function noticed(list){
+  // 같은 Dew 막대를 시트로 승격하면 배경 필터와 별도 캔버스를 교체한다.
+  if(dew&&list.some(({target,attributeName})=>
+    (attributeName==='class'||attributeName==='data-xg-layer')&&items.get(target)?.live!==undefined&&
+    items.get(target).live!==liveBar(target)))layoutNeeded=true;
   // 끄는 동안 앱이 style을 통째로 바꾸면 써 둔 값도 지워진다. 이번 화면이 나오기 전에 다시 쓴다.
   if(adjusting&&list.some(({target,attributeName})=>attributeName==='style'&&items.has(target))){palette();looks.takeRecords()}
   if(list.some(({target})=>!target.hasAttribute('data-xg-own')&&!target.ownerSVGElement)){

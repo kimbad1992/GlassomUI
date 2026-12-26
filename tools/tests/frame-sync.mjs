@@ -123,7 +123,7 @@ async function exercise(style, withSwitch, cpu) {
     await tick();await tick();
     await series('explicit',i=>{
       card.style.translate=(i<=9?i*4:(19-i)*4)+'px 0';
-      (ui.syncGeometry||ui.render)();
+      ui.render();
     });
     await wait(280);
     record('end',0);
