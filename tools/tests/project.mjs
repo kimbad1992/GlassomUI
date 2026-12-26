@@ -169,11 +169,39 @@ const inert=await bad('range-without-listener',fixture.replace('<strong>','<inpu
 assert.match(inert.project.reason,/host effect/);
 const dupSize=join(app,'two-equal.html');
 writeFileSync(dupSize,fixture.replace('</main>','<article data-xg-pane style="top:240px">다른 카드</article></main>'));
-const ambiguous=await verify('ambiguous',{...test,target:dupSize,
-  actions:[{...drag,motion:{...drag.motion,pane:'main article:first-of-type'}}]},'unverified');
+const group={...test,actions:[{...drag,motion:{...drag.motion,pane:'main article:first-of-type'}}]};
+const equal=await verify('two-equal',{...group,target:dupSize},'unverified');
+assert.equal(equal.project.status,'pass');
+assert.equal(equal.motion.status,'pass');
+assert.equal(equal.project.actions[0].submission.count,21);
+const stack=(name,coords,move='')=>{
+  const file=join(app,name+'.html');
+  const extra=coords.map(([x,y])=>'<article data-xg-pane style="left:'+x+'px;top:'+y+
+    'px;pointer-events:none">다른 카드</article>').join('');
+  writeFileSync(file,fixture.replace('article{left','article{position:absolute;left')
+    .replace('</main>',extra+'</main>').replace('if(e.buttons)card.style.translate',
+      'if(e.buttons){'+move+'} if(e.buttons)card.style.translate'));
+  return file;
+};
+const stacked=await verify('three-equal',{...group,target:stack('three',[[208,98],[124,141]])},'unverified');
+assert.equal(stacked.project.status,'pass');
+assert.equal(stacked.motion.status,'pass');
+assert.equal(stacked.project.actions[0].submission.count,21);
+assert.equal(stacked.project.states[0][0].overlap.pairs,3);
+const lagging=await verify('lagging',{...group,target:stack('lagging',[[208,98],[124,141]],
+  'Object.assign(card.querySelector("strong").style,{position:"relative",left:(down-e.clientX)/2+"px"});')},'fail');
+assert.equal(lagging.project.status,'pass');
+assert.equal(lagging.motion.status,'fail');
+assert.ok(lagging.project.actions[0].submission.mismatches>0);
+const ambiguous=await verify('ambiguous',{...group,target:stack('coincident',[[20,42]])},'unverified');
 assert.equal(ambiguous.project.status,'pass');
 assert.equal(ambiguous.motion.status,'unverified');
 assert.match(ambiguous.motion.reason,/unique/);
+const concurrent=await verify('concurrent',{...group,target:stack('concurrent',[[208,98]],
+  'card.nextElementSibling.style.translate=(down-e.clientX)+"px 0";')},'unverified');
+assert.equal(concurrent.project.status,'pass');
+assert.equal(concurrent.motion.status,'unverified');
+assert.match(concurrent.motion.reason,/unique/);
 const split=fixture.replace('<link rel="stylesheet" href="./glass/glassomui-all.css">',
   ['glassomui-tokens','glassomui','glassomui-kit'].map(name=>
     '<link rel="stylesheet" href="./glass/'+name+'.css">').join('\n'));

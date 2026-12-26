@@ -11,17 +11,23 @@ export function installProbe(live) {
   addEventListener('xg-error',event=>errors.push(String(event.detail?.message||event.detail)),true);
   const gl=window.WebGL2RenderingContext?.prototype;
   if(live&&gl){
-    const lookup=gl.getUniformLocation,send=gl.uniform4fv,integer=gl.uniform1i;
+    const lookup=gl.getUniformLocation,send=gl.uniform4fv,integer=gl.uniform1i,vector=gl.uniform4f;
     const names=new WeakMap(),part=new WeakMap();
     gl.getUniformLocation=function(program,name){
       const loc=lookup.call(this,program,name);
-      if(loc&&(name==='box'||name==='part'||(name==='area'&&lookup.call(this,program,'shape'))))
+      if(loc&&(name==='box'||name==='part'||(['area','frame'].includes(name)&&lookup.call(this,program,'shape'))))
         names.set(loc,name);
       return loc;
     };
     gl.uniform1i=function(loc,value){
       if(names.get(loc)==='part')part.set(this,value);
       return integer.call(this,loc,value);
+    };
+    gl.uniform4f=function(loc,...args){
+      // Each dock and the main surface have their own stage. A new pane
+      // stage replaces all prior batches, even if it contains zero panes.
+      if(names.get(loc)==='frame')boxes.set(this.canvas,[]);
+      return vector.call(this,loc,...args);
     };
     gl.uniform4fv=function(loc,values,...rest){
       const result=send.call(this,loc,values,...rest),name=names.get(loc);
@@ -66,11 +72,39 @@ export function installProbe(live) {
   }
 
   let follow;
+  function peers(root,pane,size){
+    return [...root.querySelectorAll('[data-xg-pane]:not([data-xg-float])')].flatMap(el=>{
+      if(el===pane||el.parentElement.closest('[data-xg-pane],[data-xg-float]')||!visible(el))return [];
+      const r=el.getBoundingClientRect();
+      return Math.abs(r.width-size.width)<.1&&Math.abs(r.height-size.height)<.1?[{el,x:r.left,y:r.top}]:[];
+    });
+  }
+  function identify(canvas,c,kx,ky,size){
+    const {root,pane,others}=follow;
+    const candidates=(boxes.get(canvas)||[]).filter(b=>
+      Math.abs(b.w*kx-size.width)<.1&&Math.abs(b.h*ky-size.height)<.1);
+    if(!others)return candidates.at(-1); // Home has its own shader part.
+    const current=peers(root,pane,size);
+    if(!current.length&&!others.length&&candidates.length<=1)return candidates[0];
+    // Subtract uniquely matched stationary siblings. Do not select the
+    // rectangle nearest the moving label, which would hide stale glass.
+    if(current.length!==others.length||candidates.length!==current.length+1)return;
+    for(const [i,{el,x,y}] of current.entries()){
+      const initial=others[i];
+      if(initial.el!==el||initial.x!==x||initial.y!==y)return;
+      if(Math.hypot(x-size.left,y-size.top)<=1/32)return;
+      const matches=candidates.filter(b=>Math.hypot(c.left+b.x*kx-x,c.top+b.y*ky-y)<=1/32);
+      if(matches.length!==1)return;
+      candidates.splice(candidates.indexOf(matches[0]),1);
+    }
+    return candidates[0];
+  }
   function record(){
     const {pane,label,root,frames,ambiguous}=follow,canvas=surface(root);
     const r=pane.getBoundingClientRect(),f=label.getBoundingClientRect(),c=canvas.getBoundingClientRect();
     const kx=c.width/canvas.clientWidth,ky=c.height/canvas.clientHeight;
-    const match=(boxes.get(canvas)||[]).findLast(b=>Math.abs(b.w*kx-r.width)<.1&&Math.abs(b.h*ky-r.height)<.1);
+    const match=!ambiguous&&identify(canvas,c,kx,ky,r);
+    if(!match&&follow.others?.length)follow.ambiguous=true;
     const seen=visible(canvas)&&visible(pane)&&visible(label);
     const glass=!ambiguous&&seen&&match?[c.left+match.x*kx,c.top+match.y*ky]:null;
     frames.push({id:frames.length,time:performance.now(),submittedMs:match?.time,
@@ -81,17 +115,12 @@ export function installProbe(live) {
     const root=node.closest('[data-xg-root],#prism-glassom');
     if(!root||node===label||!node.contains(label))throw Error('Supply separate pane and foreground elements in one root');
     const size=node.getBoundingClientRect();
-    // A shader batch has no element identities. Never guess between equal
-    // size siblings, or treat a nested highlight as a separate glass layer.
+    // A nested highlight has no independent shader rectangle.
     const ambiguous=root.id==='prism-glassom'?!node.matches('.pg-deck'):
       !node.matches('[data-xg-pane]')||node.matches('[data-xg-float]')||
-      !!node.parentElement.closest('[data-xg-pane],[data-xg-float]')||
-      [...root.querySelectorAll('[data-xg-pane],[data-xg-float]')].some(el=>{
-        if(el===node||el.parentElement.closest('[data-xg-pane],[data-xg-float]'))return false;
-        const r=el.getBoundingClientRect();
-        return Math.abs(r.width-size.width)<.1&&Math.abs(r.height-size.height)<.1;
-      });
-    follow={pane:node,label,root,ambiguous,frames:[]};
+      !!node.parentElement.closest('[data-xg-pane],[data-xg-float]');
+    const others=root.id==='prism-glassom'?null:peers(root,node,size);
+    follow={pane:node,label,root,ambiguous,others,frames:[]};
     record();
   }
   function arm(){
