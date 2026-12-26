@@ -10,7 +10,9 @@
 
 ## Tactile 미리보기
 
-**빛의 물결** 위에서 마우스를 움직이면 유리 전체의 굴곡과 색 분산이 포인터를 부드럽게 따라갑니다. 누르면 그 자리에서 파동이 한 번 퍼집니다. **스크롤**에서는 12장의 사진을 직접 넘기거나 1·2·4배속으로 자동 스크롤하며 고정된 유리와 움직이는 카드의 굴절을 비교할 수 있습니다.
+**빛의 물결** 위에서 마우스를 움직이면 유리 전체의 굴곡과 색 분산이 포인터를 부드럽게 따라갑니다. 누르면 그 자리에서 파동이 한 번 퍼집니다. **스크롤**에서는 ‘빛의 산책’과 여섯 장의 투명 카드가 배경 위를 지나갑니다. 직접 움직이거나 1·2·4배속으로 넘겨 보세요.
+
+**갤러리**를 끌면 휘어진 벽을 따라 유리 카드가 회전하고 반사광이 표면을 가로지릅니다. WebGL 2와 동작 효과가 켜져 있으면 가운데 **Afterglow**에서 무음 영상이 반복됩니다. **영상 열기**로 내 영상을 시험하고, 카드를 누르면 현재 장면을 배경으로 쓸 수 있습니다.
 
 ![포인터 위치에 따라 휘는 Tactile 유리와 스펙트럼 마감 조절부](skills/glassomui/references/images/tactile.webp)
 
@@ -18,12 +20,13 @@
 
 ```sh
 python3 skills/glassomui/scripts/export.py tactile GlassomUI-Tactile.html
+python3 skills/glassomui/scripts/export.py tactile GlassomUI-Gallery.html --view gallery
 python3 skills/glassomui/scripts/export.py tactile GlassomUI-Scroll.html --view scroll
 python3 skills/glassomui/scripts/export.py catalog Tactile-Catalog.html --style tactile
 python3 skills/glassomui/scripts/export.py demo Tactile-Demo.html --style tactile
 ```
 
-[마감과 입력 반응 설정](skills/glassomui/references/tactile.md) · [사진 갤러리](skills/glassomui/references/images/tactile-gallery.webp) · [스크롤 시안](skills/glassomui/references/images/tactile-scroll.webp)
+[마감과 입력 반응 설정](skills/glassomui/references/tactile.md) · [3D 영상 갤러리](skills/glassomui/references/images/tactile-gallery.webp) · [스크롤 시안](skills/glassomui/references/images/tactile-scroll.webp)
 
 ## 같은 화면에 세 가지 유리
 

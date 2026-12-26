@@ -5,6 +5,7 @@ import {createRequire} from 'node:module';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {auditRoots} from '../../skills/glassomui/scripts/verify/ui.mjs';
+import {decode} from '../../skills/glassomui/scripts/verify/pixels.mjs';
 
 const require=createRequire(resolve('package.json'));
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -50,8 +51,9 @@ async function open(width,height,{scale=1,cpu=false,reduce=false}={}){
   await p.evaluate(()=>document.fonts.ready);
   await settle(p);
   assert.equal(await p.getAttribute('#desk','data-xg-style'),'tactile');
-  if(await p.getAttribute('html','data-initial-view')==='scroll'){
-    assert.equal(await p.getAttribute('#desk','data-page'),'scroll');
+  const first=await p.getAttribute('html','data-initial-view');
+  if(first&&first!=='modules'){
+    assert.equal(await p.getAttribute('#desk','data-page'),first);
     await p.click('[data-view=modules]');
     await settle(p);
   }
@@ -99,8 +101,17 @@ async function scrolling(p,click){
   await click('[data-view=scroll]');
   await p.waitForFunction(()=>document.querySelector('#desk').dataset.xgBackground==='photo');
   await audit(p,'scroll');
-  assert.equal(await q('.scroll-tools').getAttribute(p.viewportSize().width>850?'data-xg-pane':'data-xg-float'),'pill');
+  assert.equal(await q('.scroll-tools').getAttribute('data-xg-float'),'pill');
   assert.equal(await q('#prints button').count(),12);
+  assert.equal(await q('#prints .plate[data-xg-finish=spectrum]').count(),6);
+  const positions=()=>p.evaluate(()=>['#scroll-lens','#prints .plate','.scroll-tools'].map(s=>
+    document.querySelector(s).getBoundingClientRect().top));
+  const initial=await positions();
+  await p.evaluate(()=>scrollTo(0,324));await settle(p);
+  const next=await positions();
+  assert.deepEqual(initial.map((x,i)=>Math.round(x-next[i])),[324,324,0],
+    'The opening lens and following plate must travel with the page while the player stays reachable');
+  await p.evaluate(()=>scrollTo(0,0));await settle(p);
   assert(await p.evaluate(()=>document.documentElement.scrollHeight>2*innerHeight));
   if(p.viewportSize().width===393){
     const portrait=p.viewportSize();
@@ -144,7 +155,18 @@ async function scrolling(p,click){
   await click('#auto-scroll');
   await q('#auto-scroll').press('PageDown');
   await stopped();
-  await p.evaluate(()=>window.scrollTo({top:document.documentElement.scrollHeight-innerHeight-120,behavior:'instant'}));
+  // PageDown can still advance a compositor scroll after the keyup. Wait for
+  // it to settle so this click starts 120px from the end, not on the replay state.
+  await p.evaluate(async()=>{
+    let changed=performance.now(),y=scrollY;
+    while(performance.now()-changed<140){
+      await new Promise(requestAnimationFrame);
+      if(scrollY!==y){y=scrollY;changed=performance.now()}
+    }
+    window.scrollTo({top:document.documentElement.scrollHeight-innerHeight-120,behavior:'instant'});
+  });
+  await settle(p);
+  assert(Math.abs(await p.evaluate(()=>document.documentElement.scrollHeight-innerHeight-scrollY-120))<2);
   await click('#auto-scroll');
   await p.waitForFunction(()=>document.querySelector('#scroll-progress').value===100&&
     document.querySelector('#auto-scroll').ariaPressed==='false');
@@ -257,6 +279,174 @@ async function journey(width,height,scale,cpu=false){
   }finally{await p.close()}
 }
 
+async function opticalCheck(p){
+  // Use the same test grid in both GPU samplers. Changing just the active
+  // layer must preserve the bent lines on the face, bevel and side wall.
+  await p.evaluate(()=>{
+    const c=document.querySelector('.wall-scene'),gl=c.getContext('webgl2');
+    const video=document.querySelector('#film');
+    const source=document.createElement('canvas');
+    const w=source.width=video.videoWidth,h=source.height=video.videoHeight;
+    const ctx=source.getContext('2d');
+    const loc=gl.getUniformLocation(gl.getParameter(gl.CURRENT_PROGRAM),'movieLayer');
+    const t=gl.TEXTURE_2D,a=gl.TEXTURE_2D_ARRAY;
+    window.pattern=(movie,grid)=>{
+      ctx.fillStyle='#444';ctx.fillRect(0,0,w,h);
+      if(grid){
+        ctx.fillStyle='#f5f5f5';
+        for(let i=0;i<w;i+=40)ctx.fillRect(i,0,4,h);
+        for(let i=0;i<h;i+=40)ctx.fillRect(0,i,w,4);
+      }
+      gl.activeTexture(gl.TEXTURE1);
+      gl.texSubImage2D(t,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,source);gl.generateMipmap(t);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.texSubImage3D(a,0,0,0,5,w,h,1,gl.RGBA,gl.UNSIGNED_BYTE,source);gl.generateMipmap(a);
+      gl.uniform1f(loc,movie?5:-1);
+      gl.drawElementsInstanced(gl.TRIANGLES,wallStats.indices,gl.UNSIGNED_SHORT,0,wallStats.count);
+      if(gl.getError())throw Error('Invalid gallery grid');
+    };
+  });
+  const clip={x:390,y:209,width:500,height:382};
+  const shot=async movie=>{
+    await p.evaluate(on=>pattern(on,true),movie);
+    return decode(await p.screenshot({clip}));
+  };
+  const photo=await shot(false),video=await shot(true);
+  let errors=0,white=0;
+  for(let i=0;i<photo.data.length;i+=4){
+    if(Math.max(Math.abs(photo.data[i]-video.data[i]), Math.abs(photo.data[i+1]-video.data[i+1]),
+      Math.abs(photo.data[i+2]-video.data[i+2]))>2)errors++;
+    if(video.data[i]>160)white++;
+  }
+  assert(white>7000,'The reference grid was not rendered');
+  assert(errors<photo.width*photo.height*.003,'Refraction differs for photos and film '+errors);
+  // Flat illumination isolates the broad reflection from changes in content.
+  await p.evaluate(()=>pattern(true,false));
+  const surface=async(x,y)=>{
+    await p.mouse.move(x,y);await p.waitForTimeout(980);await settle(p);
+    return decode(await p.screenshot({clip:{x:490,y:323,width:300,height:126}}));
+  };
+  const samples=[await surface(335,330),await surface(655,385),await surface(970,475)];
+  const zones=Array(6).fill(0);
+  for(let i=0;i<300*126;i++){
+    const values=samples.map(s=>s.data[i*4]);
+    if(Math.max(...values)-Math.min(...values)>8)zones[Math.floor(i%300/50)]++;
+  }
+  console.log('Glass grid', {errors,white,zones});
+  assert(zones.every(v=>v>1000),'The reflection missed a section of the card');
+}
+
+async function gallery3d(){
+  const p=await open(1280,800);
+  try{
+    if(await p.getAttribute('#desk','data-xg-engine')!=='webgl2')return;
+    await p.click('[data-view=gallery]');
+    await p.waitForFunction(()=>document.querySelector('#film').currentTime>.22);
+    await p.evaluate(()=>{
+      const view=document.querySelector('#viewport');
+      window.homeCoords=[view.scrollLeft,view.scrollTop];
+      const c=document.querySelector('.wall-scene'),gl=c.getContext('webgl2');
+      const draw=gl.drawElementsInstanced,upload=gl.texSubImage2D,atlas=gl.texSubImage3D;
+      const stats=window.wallStats={tiles:0,full:0,movies:0,atlas:0,indices:0,count:0};
+      gl.texSubImage2D=function(...a){
+        if(a.at(-1) instanceof HTMLVideoElement)stats.movies++;
+        return upload.apply(this,a);
+      };
+      gl.texSubImage3D=function(...a){stats.atlas++;return atlas.apply(this,a)};
+      gl.drawElementsInstanced=function(...a){
+        if(a[4]<=2)stats.tiles++;
+        else{stats.full++;stats.indices=a[1];stats.count=a[4]}
+        return draw.apply(this,a);
+      };
+    });
+    const stats=()=>p.evaluate(()=>({...wallStats}));
+    const frame=()=>p.screenshot({clip:{x:503,y:388,width:274,height:80}});
+    const early=decode(await frame());
+    await p.waitForFunction(()=>wallStats.tiles>=5);
+    const late=decode(await frame()),playing=await stats();
+    let changed=0;
+    for(let i=0;i<early.data.length;i+=4)if(Math.abs(early.data[i]-late.data[i])>6)changed++;
+    assert(changed>1100,'Playback did not change the image inside the glass');
+    assert(playing.movies>0&&playing.full===0,'Movie playback repainted the photo wall');
+    await p.click('#film-play');
+    await p.waitForFunction(()=>document.querySelector('#film').paused);
+    const pose=()=>p.evaluate(()=>[...document.querySelectorAll('#collection .in-frame')].map(el=>{
+      const m=new DOMMatrixReadOnly(getComputedStyle(el).transform);
+      return Math.abs(m.m14)+Math.abs(m.m24);
+    }));
+    assert((await pose()).some(a=>a>.00008),'No camera perspective');
+    await p.mouse.move(605,398);await p.mouse.down();
+    await p.mouse.move(367,243,{steps:10});await p.waitForTimeout(220);await p.mouse.up();
+    assert(await p.locator('#viewport').isVisible(),'Drag selected a photo');
+    await p.waitForFunction(()=>wallStats.count>=6);
+    const atlas=await stats();
+    assert(atlas.indices>2000&&atlas.atlas===0,'The glass mesh or photo textures were rebuilt');
+    await p.mouse.move(128,490);
+    await p.waitForTimeout(1010);await settle(p);
+    const idle=await stats();await p.waitForTimeout(260);assert.deepEqual(await stats(),idle,'Paused film still drawing');
+    await p.click('#film-play');
+    await p.waitForFunction(()=>!document.querySelector('#film').paused);
+    await p.evaluate(()=>{
+      const unit=parseFloat(document.querySelector('#collection').style.getPropertyValue('--tile'));
+      const view=document.querySelector('#viewport');
+      view.scrollTo(homeCoords[0]+2.11*unit,homeCoords[1]);
+    });
+    await p.waitForFunction(()=>document.querySelector('#film').paused);
+    await p.evaluate(()=>document.querySelector('#viewport').scrollTo(...homeCoords));
+    await p.waitForFunction(()=>!document.querySelector('#film').paused);
+    await p.click('#film-play');await p.mouse.move(833,333);await p.waitForTimeout(1020);await settle(p);
+    await opticalCheck(p);
+    await p.emulateMedia({reducedMotion:'reduce'});
+    await p.waitForFunction(()=>!document.querySelector('.wall-scene'));
+    assert(await p.locator('#film-tools').isHidden());
+    await p.emulateMedia({reducedMotion:'no-preference'});
+    await p.waitForSelector('.wall-scene');
+    await p.keyboard.press('ArrowRight');await p.waitForTimeout(760);await p.keyboard.press('Enter');
+    assert.equal(await p.locator('#scene-name').textContent(),'Cloud Nine');
+    assert(await p.locator('#film').evaluate(v=>v.paused));
+  }finally{await p.close()}
+}
+
+async function touchGallery(){
+  const p=await open(393,851,{scale:2});
+  try{
+    if(await p.getAttribute('#desk','data-xg-engine')!=='webgl2')return;
+    await p.tap('[data-view=gallery]');
+    await p.waitForFunction(()=>document.querySelector('#film').currentTime>.1);
+    const pos=()=>p.locator('#viewport').evaluate(el=>el.scrollLeft);
+    const start=await pos();
+    const cdp=await p.context().newCDPSession(p);
+    const touch=(type,x)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:x?[{x,y:413}]:[]});
+    await touch('touchStart',315);
+    for(let x=291;x>=40;x-=24){
+      await touch('touchMove',x);await p.waitForTimeout(22);
+    }
+    await p.waitForTimeout(180);await touch('touchEnd');
+    await p.waitForTimeout(420);
+    assert((await pos())>start+80,'Horizontal swipe did not pan');
+    assert(await p.locator('#viewport').isVisible());
+    const player=await p.locator('.pan-tools').boundingBox();
+    assert(player.x>=0&&player.x+player.width<=393,'Playback controls clipped');
+    await p.evaluate(base=>document.querySelector('#viewport').scrollLeft=base+600,start);
+    await p.waitForFunction(()=>document.querySelector('#film').paused);
+    await p.tap('#film-play');
+    await p.waitForTimeout(1040);
+    await p.waitForFunction(()=>!document.querySelector('#film').paused);
+    await p.tap('#film-play');
+    assert(await p.locator('#film').evaluate(v=>v.paused));
+    await p.touchscreen.tap(196,426);
+    assert.equal(await p.locator('#scene-name').textContent(),'Afterglow');
+    assert.equal(await p.getAttribute('#desk','data-xg-background'),'photo');
+    await p.tap('[data-view=gallery]');
+    await p.waitForSelector('.wall-scene');
+    await p.evaluate(()=>document.querySelector('.wall-scene').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
+    await p.waitForFunction(()=>document.querySelector('#collection').dataset.xgRender==='lens');
+    assert(await p.locator('#film-tools').isHidden());
+    assert.equal(await p.locator('#collection button').count(),12);
+    console.log('Mobile gallery swipe, frame capture and context loss OK');
+  }finally{await p.close()}
+}
+
 async function cadence(){
   const p=await open(1280,800);
   try{
@@ -265,8 +455,9 @@ async function cadence(){
       const info=gl?.getExtension('WEBGL_debug_renderer_info');
       return info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):'Unreported renderer';
     }));
-    for(const name of ['idle','hover','rest','pan','opacity','scroll']){
+    for(const name of ['idle','hover','rest','pan','paused','opacity','scroll']){
       if(name==='pan')await p.click('[data-view=gallery]');
+      if(name==='paused')await p.click('#film-play');
       if(name==='opacity')await p.click('[data-view=modules]');
       if(name==='scroll'){
         await p.click('[data-view=scroll]');
@@ -278,7 +469,9 @@ async function cadence(){
         const card=document.querySelector('#wave'),r=card.getBoundingClientRect();
         const view=document.querySelector('#viewport'),slider=document.querySelector('#opacity');
         const proto=WebGL2RenderingContext.prototype,draw=proto.drawArraysInstanced;
-        let calls=0;
+        const mesh=proto.drawElementsInstanced,left=view.scrollLeft,top=view.scrollTop;
+        let calls=0,meshes=0;
+        proto.drawElementsInstanced=function(...args){meshes++;return mesh.apply(this,args)};
         proto.drawArraysInstanced=function(...args){calls++;return draw.apply(this,args)};
         const times=[];
         try{
@@ -286,17 +479,18 @@ async function cadence(){
             times.push(now);const t=now-times[0];
             if(name==='hover')card.dispatchEvent(new PointerEvent('pointermove',{pointerType:'mouse',bubbles:true,
               clientX:r.x+r.width*(.5+.44*Math.sin(.004*t)),clientY:r.y+r.height*(.5+.3*Math.cos(.006*t))}));
-            if(name==='pan'){view.scrollLeft=400+300*Math.sin(.003*t);view.scrollTop=200+140*Math.cos(.003*t)}
+            if(name==='pan'){view.scrollLeft=left+300*Math.sin(.003*t);view.scrollTop=top+140*Math.cos(.003*t)}
             if(name==='opacity'){slider.value=50+48*Math.cos(.004*t);slider.dispatchEvent(new Event('input',{bubbles:true}))}
             if(t<2400)requestAnimationFrame(frame);else done();
           }));
-        }finally{proto.drawArraysInstanced=draw}
+        }finally{proto.drawArraysInstanced=draw;proto.drawElementsInstanced=mesh}
         const d=times.slice(1).map((v,i)=>v-times[i]).sort((a,b)=>a-b);
         const pct=f=>+d[Math.floor(f*d.length)].toFixed(2);
-        return {frames:d.length,p50:pct(.5),p95:pct(.95),max:d.at(-1).toFixed(2),drawCalls:calls};
+        return {frames:d.length,p50:pct(.5),p95:pct(.95),max:d.at(-1).toFixed(2),drawCalls:calls,meshes};
       },name);
       console.log(name,result);
-      if(['idle','rest','pan'].includes(name))assert.equal(result.drawCalls,0,'Unexpected redraws during '+name);
+      if(name==='pan')assert(result.meshes>0,'3D gallery was not drawn');
+      else if(['idle','rest','paused'].includes(name))assert.equal(result.drawCalls+result.meshes,0,'Unexpected redraws during '+name);
       else assert(result.drawCalls>0,'Nothing rendered during '+name);
     }
   }finally{await p.close()}
@@ -306,6 +500,8 @@ try {
   await journey(1280,800,1);
   await journey(393,851,3);
   await journey(320,680,1,true);
+  await gallery3d();
+  await touchGallery();
   if(measure)await cadence();
   assert.deepEqual(errors,[]);
 } finally {

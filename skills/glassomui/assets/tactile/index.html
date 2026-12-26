@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="../web/glassomui-all.css">
 <link rel="stylesheet" href="tactile.css">
 <script defer src="../web/glassomui.js"></script>
+<script defer src="glass-wall.js"></script>
 <script defer src="tactile.js"></script>
 </head>
 <body>
@@ -43,31 +44,35 @@
   </header>
 
   <main>
-    <section id="gallery" hidden aria-label="사진 갤러리">
+    <section id="gallery" hidden aria-label="사진과 영상 갤러리">
       <div class="pan-tools" data-xg-float="pill">
         <button class="xg-icon-btn" id="prev" data-xg-action aria-label="이전 사진"><i data-icon="chevron-left"></i></button>
-        <span>사진을 선택해 배경으로 쓰세요</span>
+        <span id="pan-hint">끌어서 둘러보고 사진을 고르세요</span>
+        <div id="film-tools" hidden>
+          <button class="xg-btn xg-btn--ink" id="film-play" data-xg-action><i data-icon="play"></i><span>영상 재생</span></button>
+          <button class="xg-btn" id="film-open" data-xg-action><i data-icon="plus"></i>영상 열기</button>
+          <button class="xg-icon-btn" id="film-reset" data-xg-action aria-label="기본 영상으로 돌아가기" hidden><i data-icon="close"></i></button>
+          <input type="file" id="film-file" accept="video/*" hidden>
+        </div>
         <button class="xg-icon-btn" id="next" data-xg-action aria-label="다음 사진"><i data-icon="chevron-right"></i></button>
       </div>
     </section>
 
     <section id="scroll-study" hidden class="xg-container" aria-label="세로 스크롤 시안">
-      <div class="scroll-stage">
-        <article class="xg-card" id="scroll-lens" data-xg-pane data-xg-finish="spectrum">
-          <div class="scroll-kicker"><i data-icon="photo"></i><span id="backdrop-name">New York</span></div>
-          <div>
-            <h2>빛의 산책</h2>
-            <p>사진을 눌러 유리 뒤의 풍경을 바꿔 보세요.</p>
-          </div>
-        </article>
-        <div class="scroll-tools" role="group" aria-label="스크롤 재생" data-xg-pane="pill">
-          <button class="xg-btn xg-btn--ink" id="auto-scroll" data-xg-action aria-pressed="false"><i data-icon="play"></i><span>자동 스크롤</span></button>
-          <progress id="scroll-progress" aria-label="스크롤 진행률" value="0" max="100"></progress>
-          <button id="speed" data-xg-action aria-label="스크롤 속도 1배">1×</button>
-          <button class="xg-icon-btn" id="scroll-home" data-xg-action aria-label="맨 위로"><svg class="xg-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14M12 20V8m-6 6 6-6 6 6"/></svg></button>
+      <article class="xg-card" id="scroll-lens" data-xg-pane data-xg-finish="spectrum">
+        <div class="scroll-kicker"><i data-icon="photo"></i><span id="backdrop-name">New York</span></div>
+        <div>
+          <h2>빛의 산책</h2>
+          <p>스크롤하며 유리 너머의 풍경을 살펴보세요.</p>
         </div>
+      </article>
+      <div class="scroll-tools" role="group" aria-label="스크롤 재생" data-xg-float="pill">
+        <button class="xg-btn xg-btn--ink" id="auto-scroll" data-xg-action aria-pressed="false"><i data-icon="play"></i><span>자동 스크롤</span></button>
+        <progress id="scroll-progress" aria-label="스크롤 진행률" value="0" max="100"></progress>
+        <button id="speed" data-xg-action aria-label="스크롤 속도 1배">1×</button>
+        <button class="xg-icon-btn" id="scroll-home" data-xg-action aria-label="맨 위로"><svg class="xg-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14M12 20V8m-6 6 6-6 6 6"/></svg></button>
       </div>
-      <div class="xg-stack" id="prints" role="group" aria-label="배경 사진 12장"></div>
+      <div id="prints" role="group" aria-label="배경 사진 12장"></div>
     </section>
 
     <section id="modules" class="xg-container xg-stack" aria-label="공식 모듈">
@@ -164,14 +169,15 @@
   </dialog>
   <p class="xg-toast" role="status" hidden></p>
 </div>
-<div id="viewport" role="region" aria-label="드래그하거나 방향키로 사진 탐색" hidden>
-  <div id="collection" class="xg-shell"></div>
+<div id="viewport" role="region" aria-label="드래그하거나 방향키로 사진과 영상 탐색" hidden>
+  <div id="track"><div id="collection" class="xg-shell"></div></div>
 </div>
 <div hidden id="sources">
   <img src="../demo/wallpapers/skyline.webp" alt="">
   <img src="../demo/wallpapers/alpine.webp" alt="">
   <img src="../demo/wallpapers/forest.webp" alt="">
   <img src="atlas.webp" alt="">
+  <video id="film" data-src="afterglow.webm" preload="none" muted loop playsinline></video>
 </div>
 </body>
 </html>

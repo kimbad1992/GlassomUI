@@ -133,10 +133,13 @@ def offline_demo(kind="demo", photos=None, style=None, view=None):
     if kind == "tactile":
         atlas = base64.b64encode((base / "atlas.webp").read_bytes()).decode("ascii")
         html = html.replace('src="atlas.webp"', f'src="data:image/webp;base64,{atlas}"')
+        film = base64.b64encode((base / "afterglow.webm").read_bytes()).decode("ascii")
+        html = html.replace('data-src="afterglow.webm"', f'data-src="data:video/webm;base64,{film}"')
     if "<!-- @@ICONS@@ -->" in html:
         html = html.replace("<!-- @@ICONS@@ -->", read(ASSETS / "web" / "glassomui-icons.svg"))
     scripts = []
-    for js_file in ("../web/glassomui.js", kind + ".js"):
+    extras = ("glass-wall.js",) if kind == "tactile" else ()
+    for js_file in ("../web/glassomui.js", *extras, kind + ".js"):
         html = html.replace(f'<script defer src="{js_file}"></script>', "")
         js = read(base / js_file)
         if js_file == "gallery.js":

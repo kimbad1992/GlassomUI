@@ -11,6 +11,7 @@ python3 scripts/export.py catalog ../GlassomUI-Catalog.html
 python3 scripts/export.py demo ../glassomui-demo.html
 python3 scripts/export.py prism ../GlassomUI-Prism.html
 python3 scripts/export.py tactile ../GlassomUI-Tactile.html
+python3 scripts/export.py tactile ../GlassomUI-Gallery.html --view gallery
 python3 scripts/export.py tactile ../GlassomUI-Scroll.html --view scroll
 python3 scripts/export.py catalog ../Tactile-Catalog.html --style tactile
 python3 scripts/export.py templates ../glass-example
@@ -94,6 +95,7 @@ ui.update({style: 'tactile'});               // 곧바로 바꾼다
 - Dew의 하단 메뉴와 떠 있는 판은 브라우저의 배경 필터를 쓴다. Chromium에서는 굴절까지 하고, Safari를 비롯한 다른 브라우저에서는 흐림과 톤만 입힌다. 모달과 `.xg-sheet`는 Prism처럼 배경만 비춘다.
 - 스타일은 루트마다 하나다. 한 페이지의 루트끼리는 다를 수 있다.
 - [Tactile 시안](tactile.md)의 강조 판에는 `data-xg-finish="spectrum"`, 반사광 위주 사진에는 `data-xg-finish="clear"`를 붙인다. 나머지 판은 `soft`가 기본이다. `motion: false` 또는 `contrast: true`일 때도 클릭과 키보드 입력은 평소대로 처리한다.
+- 사진과 영상을 같은 곡면에 굴절시키는 예제는 [3D 갤러리](tactile.md#3d-갤러리)를 참고한다. `glass-wall.js`와 반복 영상은 전용 시안에서만 사용한다. 웹 키트의 `background`에 영상 요소를 직접 넘기는 기능은 제공하지 않는다.
 
 ### 브랜드 슬롯 커스터마이징 (허용 범위)
 유리 질감·반경·패딩·타이포 스케일은 잠그고, 브랜드 포인트가 필요할 때만 `:root` 또는 마운트 루트에 아래 변수만 지정한다:
