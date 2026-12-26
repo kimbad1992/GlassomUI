@@ -2,9 +2,10 @@
 // Export to an independent host with react, react-dom, vue, typescript,
 // esbuild and playwright installed in it or a parent folder.
 // BUNDLERS=1 adds Vite, webpack, mini-css-extract-plugin, css-loader,
-// Tailwind CSS v3 and PostCSS.
+// Tailwind CSS v3 and PostCSS. VERIFY_BUNDLES=1 runs the installed skill
+// against the same apps, including their production entry points.
 import {createRequire} from 'node:module';
-import {execFileSync} from 'node:child_process';
+import {execFileSync,spawnSync} from 'node:child_process';
 import {mkdirSync,writeFileSync,readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {join,resolve} from 'node:path';
@@ -118,9 +119,25 @@ const plain=`
  };
  window.cleanup=()=>ui.destroy();`;
 const files={};
+// The host owns pointer input. The kit should also follow a drag submitted
+// by a delegated handler outside the component's mount/update lifecycle.
+const drag=`
+ const area=document.querySelector('#app');
+ let anchor;
+ area.addEventListener('pointerdown',event=>{
+   const el=event.target;
+   if(!el.matches('article'))return;
+   anchor=event.clientX;el.setPointerCapture(event.pointerId);
+ });
+ area.addEventListener('pointermove',event=>{
+   const el=event.target;
+   if(event.buttons&&el.matches('article')&&el.hasPointerCapture(event.pointerId))
+     el.style.translate=(event.clientX-anchor)+'px 0';
+ });
+`;
 for(const [name,script] of Object.entries(scripts)){
   const direct=name==='classic'||name==='module';
-  const js="const options={local:true,theme:'dark'};"+script+(direct?plain:'');
+  const js="const options={local:true,theme:'dark'};"+script+(direct?plain:'')+drag;
   if(direct)put(name+'.js',js);
   else await build({stdin:{contents:js,resolveDir:out},bundle:true,format:'esm',
     define:{'process.env.NODE_ENV':'"development"'},outfile:join(out,name+'.js')});
@@ -169,3 +186,33 @@ try{
     await page.close();
   }
 }finally{await browser.close();target.close()}
+
+if(process.env.VERIFY_BUNDLES==='1'){
+  const cli=resolve(kit,'scripts/verify-project.mjs');
+  const cwd={cwd:out,encoding:'utf8'};
+  for(const [name,{css,js}] of Object.entries(files)){
+    const direct=['classic','module'].includes(name);
+    // Pin only the artifacts built locally above. No hashes from a page
+    // response are used as their own expected value.
+    const pins=direct?{}:JSON.parse(execFileSync(process.execPath,[cli,'--assets',js,css],cwd));
+    const config={...pins,platform:'web',device:'production-test',scenario:'drag then switch',
+      width:480,height:326,timeout:18000,build:name,target:name+'.html',ready:'main[data-xg-root]',
+      roots:[{selector:'main',style:'prism',engine:'webgl2'}],
+      actions:[
+        {type:'drag',target:'article',delta:[72,0],steps:8,motion:{pane:'article',foreground:'article button'}},
+        {type:'click',target:{role:'button',name:'상태'},expect:{target:'main',attribute:'data-xg-style',equals:'dew'}}
+      ],
+      baseline:'verify-classic/visual',output:'verify-'+name};
+    const file=name+'.json';
+    put(file,JSON.stringify(config,null,2));
+    const run=spawnSync(process.execPath,[cli,'--config',file],{...cwd,timeout:150000});
+    assert.equal(run.status,2,run.stdout+' '+run.stderr);
+    const {checks}=JSON.parse(readFileSync(join(out,config.output,'report.json')));
+    for(const check of ['project','motion','accessibility'])assert.equal(checks[check].status,'pass',name+' '+check);
+    assert.equal(checks.motion.samples,17);
+    assert.equal(checks.project.assets.expected.source,direct?'skill':'pinned');
+    assert.equal(checks.pixels.status,name==='classic'?'unverified':'pass',name+' '+checks.pixels.reason);
+    assert.equal(checks.pixels.images.length,6);
+    console.log(name,'project verified',checks.motion.samples,'submissions, pixels',checks.pixels.status);
+  }
+}
