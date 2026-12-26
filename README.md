@@ -1,5 +1,7 @@
 # GlassomUI 4.0.0
 
+> **소스 변경분** · 이 작업본에는 홈랩의 유리와 글자 동기화, 웹 Dew 곡선 보정, 겹침 순서 갱신, ES 모듈과 앱 검증기가 포함됩니다. 아래 v4.0.0 링크는 기존 릴리스입니다. 새 기능을 확인하려면 이 작업본에서 [예제를 내보내고](#내-웹-앱에-붙이기) [스킬 폴더](skills/glassomui)를 사용하세요. 키트 버전은 4.0.0으로 유지했으므로 빌드와 파일 내용도 확인하세요.
+
 유리를 움직이면 뒤에 있는 건물의 창틀이 휘고, 그 위의 글자와 아이콘은 제자리를 지킵니다. GlassomUI는 앱이 제공한 사진이나 캔버스에서 빛을 읽어 카드, 탭, 스위치, 슬라이더를 그리는 UI 키트입니다.
 
 **[데모 HTML 받기](https://github.com/kimbad1992/GlassomUI/releases/download/v4.0.0/GlassomUI.html)**　·　[두 스타일을 전체 화면으로 비교하기](https://github.com/kimbad1992/GlassomUI/releases/download/v4.0.0/GlassomUI-Styles.mp4)　·　[Codex 스킬 받기](https://github.com/kimbad1992/GlassomUI/releases/download/v4.0.0/glassomui.zip)
@@ -92,16 +94,20 @@
 
 ## 내 웹 앱에 붙이기
 
-Git과 Python 3.9 이상을 준비하세요. 이미 소스가 있다면 저장소 루트에서 두 줄의 Python 명령만 실행하면 됩니다. 내보내기 도구는 기존 폴더를 덮어쓰지 않으므로 새 경로를 지정하세요.
+이 작업본의 저장소 루트에서 Python 3.9 이상으로 실행하세요. Windows에서는 설치 경로에 따라 `python3`을 `python`으로 바꾸세요. 새 예제는 빈 폴더에 템플릿부터 내보냅니다. 기존 앱은 웹 번들을 새 경로에 내보낸 뒤 필요한 파일을 연결하세요.
 
 ```sh
-git clone --branch v4.0.0 --depth 1 https://github.com/kimbad1992/GlassomUI.git
-cd GlassomUI
 python3 skills/glassomui/scripts/export.py templates my-app
 python3 skills/glassomui/scripts/export.py web my-app/glass
 ```
 
 먼저 [starter-minimal.html](skills/glassomui/templates/starter-minimal.html)을 내보낸 `my-app` 폴더에서 열어 보세요. [대시보드](skills/glassomui/templates/dashboard.html), [목록 필터](skills/glassomui/templates/list-filter.html), [설정 시트](skills/glassomui/templates/settings-sheet.html)도 같은 번들을 읽습니다.
+
+모듈을 쓰는 프로젝트에서는 `import {mount} from './glass/glassomui.mjs'`로 가져옵니다. CSS는 한 번만 로드하고 `glassomui.js`, `glassomui.d.mts`, `package.json`을 함께 유지하세요. 브라우저에 DOM이 연결되면 마운트하고 루트가 사라질 때 `destroy()`를 호출합니다. [React·Vue와 TypeScript 예제](skills/glassomui/references/web.md#es-모듈-react-vue-typescript)에서 연동과 해제 순서를 확인하세요.
+
+카드를 이동할 때 글자와 아이콘을 담은 판을 한 번에 옮기세요. 독립 시트는 카드와 같은 루트의 형제 요소로 두세요. 위치·순서 변경은 렌더러가 관찰합니다. [여러 장을 움직일 때의 규칙](skills/glassomui/references/web.md#두-장-이상-겹치는-화면)도 확인하세요.
+
+문서 스크롤에서 유리와 글자가 어긋나면 고정 캔버스의 루트에 `data-xg-scroll="viewport"`를, 내부에서 스크롤되는 목록에는 `data-xg-scroll="self"`를 지정하세요. [스크롤 연동](skills/glassomui/references/web.md#문서와-내부-목록을-스크롤할-때) 후 [실제 휠 입력으로 비교](skills/glassomui/references/verification.md#휠-입력으로-확인하기)할 수 있습니다. 브라우저와 기기에 따라 동작이 달라질 수 있습니다.
 
 다음 예제를 `my-app/index.html`로 저장하면 버튼 하나로 두 스타일을 오갈 수 있습니다. 표시 상태는 엔진이 실제로 그린 `ui.style`을 따릅니다.
 
@@ -185,7 +191,7 @@ Android 예제와 Dew 지원 코드는 v4.0.0 배포 이후에 추가됐습니�
 
 웹 렌더러는 유리판에 가려지는 배경을 건너뛰고 평평한 면과 굴곡진 가장자리를 각각 모아서 그립니다. 손잡이와 탭은 이미 그린 화면에서 필요한 영역을 가져옵니다. 불투명도를 끌어 바꾸는 동안에는 기본 카드의 명암 보정을 별도 레이어로 분리해 글자를 다시 그리는 일을 줄였습니다.
 
-[렌더러 변경 내역과 한계](OPTIMIZATION.md)와 [성능 측정 기록](MEASUREMENTS.md)에서 동작별 수치를 볼 수 있습니다. 4.0.0은 가상 화면에서 Prism으로 측정했습니다. [성능 개선 PR](https://github.com/kimbad1992/GlassomUI/pull/3)의 이전 기록은 기기와 입력 조건이 달라 구분해 두었습니다.
+[렌더러 변경 내역과 한계](OPTIMIZATION.md)와 [이번 브랜치의 측정 기록](FRAME-VALIDATION.md)에서 동작별 수치를 볼 수 있습니다. 4.0.0은 가상 화면에서 Prism으로 측정했습니다. [성능 개선 PR](https://github.com/kimbad1992/GlassomUI/pull/3)의 이전 기록은 기기와 입력 조건이 달라 구분해 두었습니다.
 
 ### 내 화면의 성능 재기
 
@@ -199,11 +205,21 @@ node tools/measure.mjs GlassomUI.html city.jpg
 
 ## Codex에서 사용하기
 
-[glassomui.zip](https://github.com/kimbad1992/GlassomUI/releases/download/v4.0.0/glassomui.zip)을 풀면 `glassomui/SKILL.md`가 보입니다. `glassomui` 폴더 전체를 개인 설정의 `$CODEX_HOME/skills/` 또는 프로젝트의 `.agents/skills/` 아래에 두세요. `CODEX_HOME`을 지정하지 않았다면 개인 경로는 `~/.codex/skills/`입니다. 기존 설치에 직접 수정한 파일이 있다면 별도로 보관하세요.
+이 작업본의 [skills/glassomui](skills/glassomui) 폴더 전체를 개인 설정의 `$CODEX_HOME/skills/` 또는 프로젝트의 `.agents/skills/` 아래에 두세요. `CODEX_HOME`을 지정하지 않았다면 개인 경로는 `~/.codex/skills/`입니다. 기존 설치와 직접 수정한 파일은 별도로 보관하세요. `SKILL.md`, `scripts/verify-project.mjs`와 `scripts/verify/`가 같은 설치본에 있어야 합니다.
 
 새 대화에서 적용할 화면과 지켜야 할 동작을 함께 알려 주세요.
 
 > $glassomui로 사진 앱의 하단 메뉴와 필터를 바꿔 줘. Prism으로 시작하고 설정에서 Dew를 선택할 수 있게 해 줘. 라이트 테마에서 사진의 색이 유지되는지, 필터를 움직일 때 글자와 포커스가 안정적인지도 확인해 줘.
+
+### 실제 앱 검증
+
+[검증 설정과 실행 예제](skills/glassomui/references/verification.md)를 따라 앱의 실제 진입점, 모든 루트, 입력과 기대 상태를 지정합니다. 웹에서는 Playwright와 Chromium을 준비하고, 픽셀 비교에는 `pngjs`를 사용합니다. 변경 전후의 출력은 별도 폴더로 남기세요.
+
+```sh
+node skills/glassomui/scripts/verify-project.mjs --config project.json
+```
+
+종료 코드 0은 전체 통과, 1은 실패, 2는 미검증입니다. `report.json`에 화면과 입력, 접근성, 유리와 전경의 좌표, 실제 기기 측정이 각각 기록됩니다. [기기 측정 자료](skills/glassomui/references/measurements.md)가 없으면 물리 입력 지연과 표시 속도는 미검증으로 남습니다. 같은 앱에서 관측한 렌더링 완료 시각과 물리 입력부터 첫 화면 변화까지의 지연을 각각 10ms 기준으로 봅니다. 화면 주사율은 기기와 운영체제에서 허용하는 범위로 기록합니다.
 
 [스킬 사용 지침](skills/glassomui/SKILL.md)　·　[4.0.0 릴리스](https://github.com/kimbad1992/GlassomUI/releases/tag/v4.0.0)　·　[배포 파일의 SHA-256](https://github.com/kimbad1992/GlassomUI/releases/download/v4.0.0/SHA256SUMS)
 
