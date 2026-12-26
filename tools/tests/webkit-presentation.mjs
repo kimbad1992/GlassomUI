@@ -31,11 +31,12 @@ async function run(mode,file,width,height,dpr,reference) {
   const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:dpr,
     reducedMotion:'reduce',locale:'ko-KR',timezoneId:'Asia/Seoul'});
   const html=readFileSync(file,'utf8');
-  assert.ok(html.includes('function paint(){'));
+  const hooks=html.match(/function paint\((?:bitmap)?\)\{/g);
+  assert.equal(hooks?.length,1,'Expected one Home paint entry point');
   // Always rebuild the reference matte. On the original renderer a cache
   // hit can leave a discarded default buffer black before the overlay.
   const repeat=reference?'paint':'()=>{revision++;paint()}';
-  save(tag+'.html',html.replace('function paint(){','window.repeatGlassPaint='+repeat+';function paint(){'));
+  save(tag+'.html',html.replace(hooks[0],'window.repeatGlassPaint='+repeat+';'+hooks[0]));
   page.on('pageerror',error=>report.errors.push([tag,error.message]));
   await page.clock.setFixedTime(new Date('2026-01-15T03:21:00Z'));
   await page.goto(pathToFileURL(resolve(output,tag+'.html')).href+'#home');
