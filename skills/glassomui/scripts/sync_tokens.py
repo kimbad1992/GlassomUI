@@ -542,14 +542,17 @@ def main() -> int:
     kit_path = WEB_DIR / "glassomui-kit.css"
     optics_path = WEB_DIR / "glassomui.css"
     dew_path = WEB_DIR / "glassomui-dew.css"
-    if kit_path.exists() and optics_path.exists() and dew_path.exists():
-        outputs[WEB_DIR / "glassomui-all.css"] = render_all_css(
-            tokens_css,
-            optics_path.read_text(encoding="utf-8"),
-            kit_path.read_text(encoding="utf-8"),
-            dew_path.read_text(encoding="utf-8"),
-            ver,
-        )
+    missing = [p.name for p in (kit_path, optics_path, dew_path) if not p.is_file()]
+    if missing:
+        print("Missing required CSS source(s): " + ", ".join(missing), file=sys.stderr)
+        return 1
+    outputs[WEB_DIR / "glassomui-all.css"] = render_all_css(
+        tokens_css,
+        optics_path.read_text(encoding="utf-8"),
+        kit_path.read_text(encoding="utf-8"),
+        dew_path.read_text(encoding="utf-8"),
+        ver,
+    )
 
     stale = []
     for path, content in outputs.items():
