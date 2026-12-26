@@ -2823,6 +2823,7 @@ function damage(before,after,w,h,sx,sy){
    const enabled=!opaque.matches && !!(renderGL || renderCPU);
    clearTimeout(resting);
    const geom=preRead??(enabled?readGeometry():null);
+   if(!geom)releasePins();
    if(geom){w=geom.w;h=geom.h}
    else if(!enabled){w=canvas.clientWidth;h=canvas.clientHeight}
    if(!w||!h)return;
@@ -2863,7 +2864,8 @@ function damage(before,after,w,h,sx,sy){
      compose({key,light,veil,power,body,docks,lenses},force);
      // 자바스크립트로 옮기는 조작부는 시작을 알 수 없다. 자리가 달라졌으면 한 번 더 보고, 그대로면 멈춘다.
      const now=[...body.map(({r})=>[r.left,r.top]),...docks.map(({x,y})=>[x,y]),...[lenses,...docks.map(d=>d.lenses)].flat().map(({key})=>key)].join('/');
-     if(again||wave||now!==places&&!carried)request();
+     if(again||wave)request();
+     else if(now!==places&&!carried)followPosition();
      else if(!adjusting)resting=setTimeout(guard,120);
      places=now;
      return;
@@ -3104,8 +3106,45 @@ function damage(before,after,w,h,sx,sy){
      fades:/^(opacity|visibility|display|filter|clip-?path|mask|overflow|content-?visibility)/i.test(name)});
    return kind;
  }
+ // In Chromium a compositor transform can advance the caption without
+ // the new canvas. A second effect on that property prevents independent
+ // advancement. It is already finished, has no fill, and contributes no
+ // style. Leave the application's keyframes, timeline and timing intact.
+ const pins=new Map();
+ let motionFrame=0;
+ let canPair=typeof KeyframeEffect==='function'&&typeof Animation==='function'&&'composite' in KeyframeEffect.prototype;
+ function syncTransform(el,names){
+   for(const name of names){
+     if(!/^(transform|translate|rotate|scale)$/.test(name))continue;
+     let props=pins.get(el);
+     const current=props?.get(name);
+     if(current){current.frame=motionFrame;continue}
+     try{
+       const identity={[name]:'none'};
+       const effect=new KeyframeEffect(el,[identity,identity],{duration:0,fill:'none',composite:'add'});
+       if(effect.composite!=='add'){canPair=false;return}
+       const pin=new Animation(effect,document.timeline);
+       pin.finish();
+       if(!props)pins.set(el,props=new Map());
+       props.set(name,{pin,frame:motionFrame});
+     }catch{
+       // Partial Web Animations implementations still get geometry tracking.
+       canPair=false;return;
+     }
+   }
+ }
+ function releasePins(used){
+   if(!pins.size)return;
+   for(const [el,props] of pins){
+     for(const [name,{frame,pin}] of props)if(frame!==used){
+       pin.cancel();pin.effect=null;props.delete(name);
+     }
+     if(!props.size)pins.delete(el);
+   }
+ }
  let faded=false,moved=false;
  function animating(){
+   motionFrame++;
    let again=false,fading=false,moving=false;
    pulsing.clear();
    for(const animation of root.getAnimations({subtree:true})){
@@ -3120,18 +3159,21 @@ function damage(before,after,w,h,sx,sy){
      const sizes=is('sizes'),moves=sizes||!own&&(is('moves')||
        paintOrder&&names.some(n=>/^(z-index|zIndex|order)$/.test(n))),fades=!own&&is('fades');
      if(!track&&!moves&&!fades)continue;
-     let holds=false,shows=false;
+     let holds=false,shows=false,pane=false;
      for(const {node,lens,near,strength,isPane,paneNear} of items.values())if(el.contains(lens||node)){
        holds=true;
+       pane||=isPane??node.matches(paneSelector);
        shows||=!!(lens&&near&&strength!==0||isPane&&paneNear);
      }
      const timed=animation.timeline===document.timeline;
+     if(canPair&&timed&&pane&&moves&&el!==root&&(!endless||shows))syncTransform(el,names);
      if(fades&&holds){if(timed&&endless)pulsing.add(el);else fading=true}
      if(moves&&holds&&!endless)moving=true;
      if(track)track.stale=true;
      if(timed&&(endless ? shows&&(moves||track) : sizes||holds||track))again=true;
    }
    // 끝난 다음 프레임에 한 번 더 읽어야 마지막 값이 남는다. 스크립트로 시작한 움직임은 끝을 알리는 이벤트가 없다.
+   releasePins(motionFrame);
    const still=moved&&!moving;
    if(fading||faded||still)styled++;
    if(still)for(const track of tracks.values())track.stale=true;
@@ -3165,7 +3207,7 @@ function damage(before,after,w,h,sx,sy){
    keep:()=>snapshot(PREV),ripple(next){wave=next;shown=''},
    dispose(){
      clearTimeout(warmTimer);warmTimer=0;clearTimeout(resting);
-     disperse();traits.clear();pulsing.clear();
+     releasePins();disperse();traits.clear();pulsing.clear();
      dropThemes();
      gl?.getExtension('WEBGL_lose_context')?.loseContext();
      Wallpaper.release();RasterLens.dispose();previous=null;surface=null;gl=null;ctx2=null;paper=null;soft=null;radiance=null;backdrop=null;
@@ -3401,7 +3443,7 @@ function layout() {
 }
 function frame(force,geom){
   if(dead)return;
-  if(waiting){beforePaint.disconnect();waiting=false}
+  waiting=false;following=0;
   // 그리기 전에 생긴 요청은 이 프레임이 함께 처리한다.
   cancelAnimationFrame(scheduled);scheduled=-1;
   try{
@@ -3433,7 +3475,7 @@ function request(layoutChange=false) {
   if(layoutChange===true)layoutNeeded=true;
   // 이번 화면을 이미 그렸으면 앱이 그사이 등록한 콜백 뒤로 다시 선다. 앱이 프레임마다 조작부를 옮기면 옮긴 뒤에 재고,
   // 앱이 프레임마다 render()를 부르면 두 번 그리지 않는다.
-  if(scheduled>0&&document.timeline.currentTime===drawnAt){cancelAnimationFrame(scheduled);scheduled=0}
+  if(scheduled>0&&scheduled!==following&&document.timeline.currentTime===drawnAt){cancelAnimationFrame(scheduled);scheduled=0}
   if(!scheduled)scheduled=requestAnimationFrame(frame);
 }
 function refresh(){styled++;requestPaint();request(true)}
@@ -3480,22 +3522,51 @@ const changes=new MutationObserver(list=>{
 // 달라진 것이 없으면 그리지 않는다. 정지한 화면에서는 아무것도 요청하지 않는다.
 let styled=0,scrolled=false,waiting=false;
 function follows(){return hasCanvas&&items.size>0&&root.dataset.xgRender==='lens'}
-// An app can move a pane from an rAF callback after we drew it. In that
-// case another rAF misses this paint. Observe the already visible canvas
-// once, after layout. An earlier normal frame cancels this observation.
+// An app rAF can move panes after we drew them. Arm the one-shot
+// observer from rAF, above every pane in resize delivery order. Calling
+// observe() from a host resize callback can skip same-depth siblings.
+let prepare=0,requestedAt,watching=false,renew=false,following=0;
+function observeLayout(){
+  if(watching||dead)return;
+  watching=true;
+  beforePaint.observe(document.documentElement);
+}
+function arm(){
+  const now=document.timeline.currentTime;
+  // Some app callbacks ran before this frame's observer was armed.
+  if(prepare){if(requestedAt!==now)renew=true;return}
+  requestedAt=now;
+  prepare=requestAnimationFrame(()=>{
+    prepare=0;observeLayout();
+    if(renew){renew=false;arm()}
+  });
+}
+// Keep the final location check after all the app's position updates.
+function followPosition(){
+  if(!dead&&!scheduled)following=scheduled=requestAnimationFrame(()=>{
+    waiting=true;observeLayout();
+  });
+}
+function flush(){
+  if(waiting&&!dead&&scheduled>0)frame();
+}
 const beforePaint=new ResizeObserver(()=>{
-  beforePaint.disconnect();waiting=false;
-  if(scheduled>0)frame();
+  beforePaint.disconnect();watching=false;
+  flush();
 });
 function flushLateChange(){
   if(!dead&&!waiting&&scheduled>0&&follows()){
     waiting=true;
-    beforePaint.observe(surfaceCanvas);
+    // Cold start or a callback after this frame's delivery. A normal
+    // frame or an explicit render consumes the same request.
+    if(!watching&&(!prepare||requestedAt===document.timeline.currentTime))queueMicrotask(flush);
+    arm();
   }
 }
 function wake(event){
   // 불투명도를 끄는 입력은 아래의 input 처리기가 맡는다.
   if(follows()&&!(/^(input|change)$/.test(event?.type)&&event.target.closest('[data-xg-opacity]'))){
+    if(event?.type==='pointerdown')arm(); // Prime the first drag.
     styled++;requestPaint();
     if(!renderer.accelerated)request();
   }
@@ -3520,7 +3591,7 @@ function destroy() {
   for(const el of mounted) panes.get(el)?.destroy();
   mounted.clear();
   for(const item of items.values())unregister(item);
-  cancelAnimationFrame(scheduled);cancelAnimationFrame(requested);settle();release();
+  cancelAnimationFrame(prepare);cancelAnimationFrame(scheduled);cancelAnimationFrame(requested);settle();release();
   renderer.dispose();surfaceCanvas.remove();
   for(const name of ['Root','Style','Motion','Theme','Background','Tone','Engine','Render','Contrast',''])delete root.dataset['xg'+name];
   for(const [name,value,priority] of properties){
