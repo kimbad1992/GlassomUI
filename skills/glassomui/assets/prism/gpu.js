@@ -128,7 +128,8 @@ function glassGPU(canvas,gl){
     const k=Math.min(g.dpr,max/Math.max(g.w,g.h));
     if(W!==Math.round(g.w*k)||H!==Math.round(g.h*k))dimensions(g);
     if(photo!==s.img)upload(s.img);
-    if(version!==s.revision)prepare(g,s);
+    const reuse=version===s.revision;
+    if(!reuse)prepare(g,s);
     const p=second;
     p.use();sharedUniforms(p,s);
     p.f('bendScale',s.depth);
@@ -139,7 +140,11 @@ function glassGPU(canvas,gl){
       p.i('task',task);area(rect,pad);gl.drawArrays(gl.TRIANGLES,0,3);
     };
     if((s.t===0||s.t===1)&&s.popup===0){
-      area();gl.bindFramebuffer(gl.READ_FRAMEBUFFER,matte);
+      area();
+      // On a cache hit the blit is the first write to a discarded back
+      // buffer. Initialize it before the blit, not on the first overlay draw.
+      if(reuse)gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER,matte);
       gl.readBuffer(gl.COLOR_ATTACHMENT0+s.t);
       gl.blitFramebuffer(0,0,W,H,0,0,W,H,gl.COLOR_BUFFER_BIT,gl.NEAREST);
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER,null);
