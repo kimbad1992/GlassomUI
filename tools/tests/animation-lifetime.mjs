@@ -41,6 +41,17 @@ async function audit(partial){
     const text=await start(front.querySelector('strong'));
     text.cancel();await tick();
     output.text=report();
+    // Changing properties on the same Animation must not reuse old names.
+    const mix=front.animate([{outlineOffset:'0px'},{outlineOffset:'0px'}],{duration:650,iterations:Infinity});
+    ui.refresh();await mix.ready;await tick();
+    mix.effect.setKeyframes([{translate:'0px'},{translate:'12px'}]);
+    ui.refresh();ui.refresh();
+    await tick();
+    test(created.length===(partial?0:1),'Property change was not tracked exactly once');
+    mix.effect.setKeyframes([{outlineOffset:'0px'},{outlineOffset:'0px'}]);
+    ui.refresh();await tick();
+    test(created.every(a=>a.playState==='idle'&&!a.effect),'Changed property retained a helper');
+    mix.cancel();await tick();created.length=0;
     const card=await start(front);
     output.start=report();
     for(let i=0;i<6;i++)await tick();

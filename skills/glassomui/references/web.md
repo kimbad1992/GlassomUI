@@ -237,6 +237,24 @@ python3 scripts/export.py gallery ../STILL-photos.html --photos ../photos
 - `ui.style`은 지금 그리는 스타일, `ui.opacity`는 현재 값, `ui.engine`은 `webgl2`, `canvas2d` 또는 `basic`, `ui.motion`은 시스템 설정을 반영한 동작 허용 여부다. 최종 표시 상태는 루트의 `data-xg-render`에서 `lens` 또는 `solid`로 구분한다.
 - `ui.destroy()`는 이벤트와 관찰자, 생성 레이어, 전환, 공유 필터 참조와 렌더링 자원을 정리한다. 마운트한 컴포넌트가 해제될 때 부른다. 기존 애플리케이션의 데이터와 이벤트는 호스트가 관리한다.
 
+### 유리판과 글자를 함께 움직이기
+
+문구, 아이콘, 조작부를 이동할 판 안에 두고 판이나 공통 부모의 위치를 한 번만 바꾼다. 프레임워크가 레이아웃을 마친 뒤 CSS를 바꾸면 기본 감지가 작동한다. 여러 판을 스크립트로 옮길 때는 한 콜백 안에서 좌표를 모두 쓰고, 그 자리에서 결과가 필요할 때만 마지막에 `ui.render()`를 호출한다.
+
+`Element.animate()`는 DOM 속성을 바꾸지 않고 시작할 수 있다. 시작·재생 재개나 외부에서 키프레임을 바꾼 직후 해당 루트에 `ui.refresh()`를 호출한다. 보간 중인 위치를 프레임마다 다시 지정할 필요가 없다.
+
+```js
+const slide = card.animate(keyframes, timing);
+ui.refresh();
+// 앱에서 일시정지한 동작을 다시 시작할 때
+function resume() {
+  slide.play();
+  ui.refresh();
+}
+```
+
+일부 브라우저는 `transform`, `translate`, `rotate`, `scale`을 별도 스레드에서 먼저 표시한다. 엔진은 지원되는 문서 시간축의 이동에 한해 판과 전경이 같은 화면에서 갱신되게 한다. 앱의 키프레임과 실행 시간은 그대로다. 메인 스레드가 바쁘면 둘이 함께 멈출 수 있다. 스크롤 시간축, 다른 문서, 부분적으로만 지원하는 WebView와 실제 기기는 별도 확인한다. [프로젝트 검사](verification.md)의 제출 좌표와 함께 실제 브라우저 화면에서 급반전·취소·재시작·카드 제거까지 확인한다.
+
 ## 배경 연결
 
 ```js

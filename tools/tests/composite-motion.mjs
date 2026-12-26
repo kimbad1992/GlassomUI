@@ -23,7 +23,7 @@ report.property=property;
 const poses=property==='scale'?['1','.875','.975','.75','1.08','.9','.8','1']:
   [[0,0],[-96,-32],[32,4],[-48,24],[24,-40],[-108,8],[-40,-60],[0,0]]
     .map(([x,y])=>property==='translate'?x+'px '+y+'px':'translate3d('+x+'px,'+y+'px,0)');
-const modes=(process.env.MODES||'script,animation,css,transition').split(',');
+const modes=(process.env.MODES||'script,animation,css,transition,replace').split(',');
 assert.ok(modes.every(m=>['script','animation','replace','css','transition'].includes(m)));
 const stall=Number(process.env.STALL_MS||0);
 assert.ok(Number.isFinite(stall)&&stall>=0&&stall<=60);

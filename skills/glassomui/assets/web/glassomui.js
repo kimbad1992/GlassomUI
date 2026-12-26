@@ -3097,7 +3097,8 @@ function damage(before,after,w,h,sx,sy){
  }
  // 조작부나 판을 옮기거나 드러내는 애니메이션이 도는 동안에는 다음 프레임도 이어서 본다.
  // 끝이 없는 애니메이션은 화면에 보이는 조작부를 직접 옮길 때만 따라간다. 스크롤에 연결된 애니메이션은 스크롤할 때 그린다.
- const kinds=new Map(),named=new WeakMap();
+ const kinds=new Map();
+ let animationNames;
  function kindOf(name){
    let kind=kinds.get(name);
    if(!kind)kinds.set(name,kind={
@@ -3151,8 +3152,11 @@ function damage(before,after,w,h,sx,sy){
      const {effect}=animation,el=effect?.target;
      if(!el||animation.playState!=='running')continue;
      const track=!effect.pseudoElement&&tracks.get(el);
-     let names=named.get(animation);
-     if(!names)named.set(animation,names=animation.transitionProperty?[animation.transitionProperty]:[...new Set(effect.getKeyframes().flatMap(Object.keys))]);
+     let names=animationNames?.get(animation);
+     if(!names){
+       names=animation.transitionProperty?[animation.transitionProperty]:[...new Set(effect.getKeyframes().flatMap(Object.keys))];
+       (animationNames??=new WeakMap()).set(animation,names);
+     }
      const is=what=>!effect.pseudoElement&&names.some(name=>kindOf(name)[what]);
      // 루트가 통째로 떠다니거나 깜박이면 캔버스도 함께 그렇게 된다. 언젠가 끝나는 움직임은 캔버스의 기준을 바꿀 수 있어 끝까지 따라간다.
      const endless=effect.getComputedTiming().endTime===Infinity,own=el===root&&endless;
@@ -3202,7 +3206,15 @@ function damage(before,after,w,h,sx,sy){
    lightKey='';
    equip();
  }
- return {setup,draw,readGeometry,swapStyle,get dewable(){return !!gl&&!refused},get accelerated(){return !!gl},get hasGL(){return !!(gl&&!gl.isContextLost())},
+ // setKeyframes can start a compositor transform on a running Animation
+ // before the next rAF. Revisit known animations once, after the app's
+ // writes. Geometry and drawing still happen on the requested frame.
+ function recheckMotion(){
+   if(!animationNames)return;
+   animationNames=null;
+   queueMicrotask(()=>{if(!dead&&!animationNames&&scheduled>0&&follows())animating()});
+ }
+ return {setup,draw,readGeometry,swapStyle,recheckMotion,get dewable(){return !!gl&&!refused},get accelerated(){return !!gl},get hasGL(){return !!(gl&&!gl.isContextLost())},
    // 지금 그린 장면을 이전 장면으로 담아 두고, 다음에 그리는 장면부터 물결로 드러낸다. 값이 없으면 전환을 끝낸다.
    keep:()=>snapshot(PREV),ripple(next){wave=next;shown=''},
    dispose(){
@@ -3682,7 +3694,8 @@ function transition(patch,from) {
   cancelWave=stop;
   wave.finished.then(stop,stop);
 }
-const api=Object.freeze({refresh,invalidate,update,transition,render,destroy,
+function appRefresh(){renderer.recheckMotion();refresh()}
+const api=Object.freeze({refresh:appRefresh,invalidate,update,transition,render,destroy,
   get style(){return dew?'dew':'prism'},get opacity(){return state.opacity},get engine(){return root.dataset.xgEngine},
   get motion(){return enabledMotion()}});
 instances.set(root,api);

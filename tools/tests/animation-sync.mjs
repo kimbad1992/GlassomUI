@@ -29,7 +29,8 @@ const scenarios=[
   ['transform','translate3d(13px,-27px,0) scale(.965)','parent'],
   ['opacity','.8','text'],
   ['transform','translate3d(-76px,10px,0)','transition'],
-  ['transform','translate3d(-53px,-28px,0)','css']
+  ['transform','translate3d(-53px,-28px,0)','css'],
+  ['translate','22px 13px','replace']
 ];
 const tick=p=>p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
 function begin([name,value,kind]){
@@ -44,6 +45,10 @@ function begin([name,value,kind]){
   }else if(kind==='css'){
     el.style.animation='go 1s linear';
     window.travel=el.getAnimations().find(a=>a.animationName==='go');
+  }else if(kind==='replace'){
+    window.travel=el.animate([{outlineOffset:'0px'},{outlineOffset:'0px'}],{duration:1000});
+    ui.render();
+    travel.effect.setKeyframes([{[name]:'none'},{[name]:value}]);
   }else{
     window.travel=el.animate([{[name]:name==='opacity'?'1':'none'},{[name]:value}],{duration:1000});
   }
