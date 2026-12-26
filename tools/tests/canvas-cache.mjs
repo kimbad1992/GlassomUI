@@ -1,0 +1,80 @@
+#!/usr/bin/env node
+// Compare each partial update (including a cached stack) to a completely
+// fresh raster with identical host state. No accelerated context is available.
+import {layers,settle} from './layers.mjs';
+import {compare} from '../../skills/glassomui/scripts/verify/pixels.mjs';
+import {createRequire} from 'node:module';
+import {mkdirSync,writeFileSync} from 'node:fs';
+import {join,resolve} from 'node:path';
+import assert from 'node:assert/strict';
+const [expected,kit,out]=process.argv.slice(2);
+const {chromium}=createRequire(resolve('package.json'))(process.env.PLAYWRIGHT_MODULE||'playwright');
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,
+  args:['--disable-gpu-compositing','--disable-gpu-rasterization','--disable-accelerated-2d-canvas']});
+mkdirSync(out);
+const report=[];
+const steps=[
+  ()=>{},()=>front.style.translate='-47px 8px',()=>front.style.translate='-74.25px 41.5px',
+  ()=>front.style.translate='-74.25px 62.5px',()=>front.style.translate='-74.25px 21.5px',
+  ()=>front.style.translate='-160px -81px',()=>front.style.translate='158px 84px',
+  ()=>front.style.translate='0 0',()=>middle.style.translate='47px -35px',
+  ()=>front.style.translate='-62px 23px',()=>middle.style.borderRadius='82px',
+  ()=>front.style.translate='-63px 22px',()=>front.style.borderRadius='50%',
+  ()=>front.style.translate='-62px 21px',()=>front.style.translate='-62px 0',
+  ()=>{cfg.theme='light';ui.update({theme:cfg.theme})},
+  ()=>front.style.translate='-60px 20px',()=>front.style.translate='-59px 19px',
+  ()=>{cfg.opacity=0;ui.update({opacity:cfg.opacity})},
+  ()=>front.style.translate='-70px 0',()=>front.style.translate='-72px 0',
+  ()=>{cfg.opacity=85;ui.update({opacity:cfg.opacity})},
+  ()=>front.style.translate='-70px 0',()=>front.style.translate='-42px 0',
+  ()=>{cfg.background='graphite';ui.update({background:cfg.background})},
+  ()=>front.style.translate='-37px 8px',()=>front.style.translate='-10px 15px',
+  ()=>{host.append(middle);ui.refresh()},()=>middle.style.translate='-31px 9px',
+  ()=>middle.style.translate='-28px 10px',()=>firstCard.hidden=true,
+  ()=>middle.style.translate='10px -12px',()=>firstCard.hidden=false,
+  ()=>middle.style.translate='17px -47px',()=>middle.style.translate='12px -56px',
+  ()=>{host.style.width='88%';host.style.height='91vh'},
+  ()=>middle.style.translate='13px -46px',()=>middle.style.translate='40px 12px',
+  ()=>{middle.style.translate='61px 12px';ui.invalidate()},
+  ()=>{ui.destroy();attach()}
+];
+async function app(skill,dpr) {
+  const page=await browser.newPage({viewport:{width:480,height:338},deviceScaleFactor:dpr,reducedMotion:'reduce'});
+  page.on('pageerror',e=>report.push({error:e.message}));
+  await layers(page,skill,{cpu:true,controls:false});
+  await page.evaluate(()=>addEventListener('xg-error',e=>window.fault=String(e.detail?.stack||e.detail),true));
+  await settle(page);
+  assert.equal(await page.evaluate(()=>ui.engine),'canvas2d');
+  return page;
+}
+async function sample(page,action,remount){
+  await page.evaluate(action);
+  return Buffer.from(await page.evaluate(remount=>{
+    if(remount){ui.destroy();attach()}
+    ui.render();
+    if(host.dataset.xgRender!=='lens')throw Error('Inactive canvas '+window.fault);
+    return host.querySelector('canvas.xg-surface').toDataURL().split(',')[1];
+  },remount),'base64');
+}
+try{
+  for(const dpr of [1,1.25,2.625]){
+    const a=await app(expected,dpr),b=await app(kit,dpr);
+    for(const [i,action] of steps.entries()){
+      const reference=await sample(a,action,true),actual=await sample(b,action,false);
+      const {diff,...match}=compare(reference,actual,true);
+      const id=dpr+'-'+i;
+      report.push({id,...match});
+      if(match.status!=='pass'){
+        console.log(id,match);
+        for(const [label,buf] of Object.entries({reference,actual,diff}))
+          if(buf)writeFileSync(join(out,id+'-'+label+'.png'),buf);
+      }
+    }
+    await a.close();await b.close();
+    console.log(dpr,report.length);
+  }
+  assert.ok(report.every(r=>r.status==='pass'));
+}finally{
+  writeFileSync(join(out,'report.json'),JSON.stringify(report,null,2));
+  await browser.close();
+}

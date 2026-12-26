@@ -1210,10 +1210,10 @@ const RasterLens=(()=>{
    }
    if(!partial)pix.set(scene);
  }
- function restore({x,y,x2,y2}){
+ function restore({x,y,x2,y2},from=scene){
    for(let row=y;row<y2;row++){
      const start=4*(row*W+x);
-     pix.set(scene.subarray(start,start+4*(x2-x)),start);
+     pix.set(from.subarray(start,start+4*(x2-x)),start);
    }
  }
  const mid=[0,0,0],red=[0,0,0],blue=[0,0,0],envOut=[0,0,0],envL1=[0,0,0],envR1=[0,0,0],envL2=[0,0,0],envR2=[0,0,0],envL=[0,0,0],envR=[0,0,0],glow=[0,0,0],halo=[0,0,0],rimTint=[1,1,1];
@@ -1453,7 +1453,11 @@ const RasterLens=(()=>{
      }
    }
  }
- return {frame,tile,panel,restore,paint:(ctx,x=0,width=W,height=H)=>ctx.putImageData(out,-x,0,x,0,width,height)};
+ function dispose(){
+   scene=sharp=blurred=environment=out=pix=baseKey=null;
+ }
+ return {frame,tile,panel,restore,dispose,snapshot:()=>pix.slice(),
+   paint:(ctx,x=0,width=W,height=H)=>ctx.putImageData(out,-x,0,x,0,width,height)};
 })();
 
 function mergeClips(areas,w){
@@ -2847,11 +2851,12 @@ function damage(before,after,w,h,sx,sy){
        if(layer.dataset.at!==at)RasterLens.panel(dock,at,tint,res,frosted?Math.min(.86,veil+.22):veil,power);
      }
    }
-   const sameLayout=previous?.id===id&&body.length===previous.body.length&&body.every(({r,rad,el},i)=>{
+   const unmoved=({r,rad,el},i)=>{
      const old=previous.body[i];
      return el===old.el&&rad===old.rad&&r.left===old.r.left&&r.top===old.r.top&&
        r.width===old.r.width&&r.height===old.r.height;
-   });
+   };
+   const sameLayout=previous?.id===id&&body.length===previous.body.length&&body.every(unmoved);
    if(previous?.key===key&&sameLayout){
      paintSelections(key);
      return;
@@ -2859,19 +2864,42 @@ function damage(before,after,w,h,sx,sy){
    // 겹친 판의 순서가 달라지면 같은 사각형도 다른 색일 수 있다.
    const sameOrder=previous?.key===key&&body.length===previous.body.length&&
      body.every(({el},i)=>el===previous.body[i].el);
-   const changed=sameOrder?damage(previous.body,body,width,height,res,res):
-     sameLayout?paneClips(body,width,height,res,res):null;
-   const partial=changed?.length&&changed.length<=18&&
-     changed.reduce((n,c)=>n+(c.x2-c.x)*(c.y2-c.y),0)<.78*width*height;
-   RasterLens.frame(surface,soft,ctx2,id,backdrop,radiance,partial);
-   for(const clip of partial?changed:[null]){
-     if(clip)RasterLens.restore(clip);
-     for(const {r,rad} of body)
+   const last=body.length-1;
+   const paintRange=(from,to,clip)=>{
+     for(let i=from;i<to;i++){
+       const {r,rad}=body[i];
        if(!clip||r.left*res<clip.x2+2&&r.right*res>clip.x-2&&r.top*res<clip.y2+2&&r.bottom*res>clip.y-2)
          RasterLens.tile(r,rad,res,veil,power,clip);
+     }
+   };
+   // 맨 위 판만 움직이고 아래와 겹칠 때 한 겹만 보관한다. 처음에는 이전
+   // 자리를 지워 그 아래만 복구한다. 초기 화면이나 겹치지 않는 목록에는
+   // 복사 비용이 없다. 배경, 순서, 배율, 농도 또는 아래 판이 바뀌면 폐기한다.
+   const fixed=sameOrder&&last>0&&body.every((p,i)=>i===last||unmoved(p,i));
+   let under=fixed?previous.under:null;
+   const front=body[last]?.r;
+   const capture=fixed&&!under&&body.some(({r},i)=>i<last&&r.left<front.right&&r.right>front.left&&
+     r.top<front.bottom&&r.bottom>front.top);
+   if(capture){
+     for(const clip of paneClips([previous.body[last]],width,height,res,res)){
+       RasterLens.restore(clip);
+       paintRange(0,last,clip);
+     }
+     under=RasterLens.snapshot();
+     paintRange(last,body.length,null);
+   }else{
+     const changed=sameOrder?damage(previous.body,body,width,height,res,res):
+       sameLayout?paneClips(body,width,height,res,res):null;
+     const partial=changed?.length&&changed.length<=18&&
+       changed.reduce((n,c)=>n+(c.x2-c.x)*(c.y2-c.y),0)<.78*width*height;
+     RasterLens.frame(surface,soft,ctx2,id,backdrop,radiance,partial||under);
+     for(const clip of partial?changed:[null]){
+       if(clip||under)RasterLens.restore(clip||{x:0,y:0,x2:width,y2:height},under||undefined);
+       paintRange(under?last:0,body.length,clip);
+     }
    }
    RasterLens.paint(ctx2);
-   previous={key,id,body};
+   previous={key,id,body,under};
    paintSelections(key);
  }
  // 이벤트 없이 밀린 판과 조작부도 추적한다. 화면이 멈추면 그 자리에 꼭 맞는 창을 두고,
@@ -3082,7 +3110,7 @@ function damage(before,after,w,h,sx,sy){
      disperse();traits.clear();pulsing.clear();
      dropThemes();
      gl?.getExtension('WEBGL_lose_context')?.loseContext();
-     Wallpaper.release();previous=null;surface=null;gl=null;ctx2=null;paper=null;soft=null;radiance=null;backdrop=null;
+     Wallpaper.release();RasterLens.dispose();previous=null;surface=null;gl=null;ctx2=null;paper=null;soft=null;radiance=null;backdrop=null;
    }};
 })();
 
