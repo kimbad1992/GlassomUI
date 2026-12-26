@@ -9,7 +9,7 @@
   const solid = matchMedia('(prefers-reduced-transparency: reduce), (forced-colors: active)');
   const defaults = {theme:'dark', motion:true, contrast:false, finish:'spectrum', opacity:22};
   const prefs = {...defaults};
-  let page = 'modules', photo = null, gallery, noticeTimer;
+  let page = 'modules', photo = null, selectedImage, gallery, noticeTimer;
   const finishes = {spectrum:'스펙트럼', clear:'클리어', soft:'소프트'};
   const names = ['home','calendar','drop','settings','photo','sun','moon','check','plus','close','chevron-right',
     'chevron-left','search','heart','bell','bulb','lamp','pc','wind','play','pause','power','prism','arrow-up-right'];
@@ -38,20 +38,25 @@
     const ox = index < 0 ? 0 : (index%3)*iw, oy = index < 0 ? 0 : Math.floor(index/3)*ih;
     g.drawImage(image,ox+(iw-w/scale)/2,oy+(ih-h/scale)/2,w/scale,h/scale,x,y,w,h);
   }
+  // Give the renderer a real photo. It preserves the original outside light glass,
+  // adjusts contrast inside it and shares the source between light and dark.
+  function photoSource(i) {
+    const index = studies[i][2], image = photos[index < 0 ? -1-index : 3];
+    if (!image.naturalWidth) return null;
+    if (index<0) return image;
+    const crop=document.createElement('canvas');
+    crop.width=Math.floor(image.naturalWidth/3)-6;
+    crop.height=Math.floor(image.naturalHeight/3)-6;
+    const g=crop.getContext('2d');
+    if (!g) return null;
+    drawPhoto(g,i,0,0,crop.width,crop.height);
+    return crop;
+  }
   // Draw a folded ribbon once per scene/resize. The actual refraction comes from the kit.
   function backdrop(g,w,h,light) {
     g.fillStyle = light ? '#efeff4' : '#0c0d14';
     g.fillRect(0,0,w,h);
     if (page==='gallery') return;
-    if (photo!==null) {
-      drawPhoto(g,photo,0,0,w,h);
-      const shade=g.createLinearGradient(0,0,0,h);
-      shade.addColorStop(0,light?'#fbfbffba':'#080918a3');
-      shade.addColorStop(.33,light?'#fbfbff91':'#08091879');
-      shade.addColorStop(1,light?'#fbfbffb3':'#080918a1');
-      g.fillStyle=shade;g.fillRect(0,0,w,h);
-      return;
-    }
     const glow=g.createRadialGradient(.24*w,.35*h,0,.24*w,.35*h,.78*w);
     glow.addColorStop(0,light?'#dedbf8':'#272641');
     glow.addColorStop(1,light?'#f2edf400':'#090b1400');
@@ -102,11 +107,14 @@
   }
   for (const b of all('[data-finish]')) b.onclick = () => setFinish(b.dataset.finish);
   const symbols = all('#sprite button');
-  $('#search').oninput = e => {
-    const term = e.target.value.trim().toLowerCase();
-    symbols.forEach(b => b.hidden = !b.textContent.includes(term));
+  const keywords = ['홈 집','달력 일정','물방울 물결','설정','사진 갤러리','해 태양','달 밤','확인 체크','더하기 추가','닫기 취소',
+    '오른쪽 다음','왼쪽 이전','검색','하트 좋아요','알림 종','전구','조명 등','컴퓨터 모니터','바람','재생','일시정지','전원','프리즘','화살표 열기'];
+  function filterIcons() {
+    const term = $('#search').value.trim().toLowerCase();
+    symbols.forEach((b,i) => b.hidden = !b.textContent.includes(term) && !keywords[i].includes(term));
     $('#no-results').hidden = symbols.some(b => !b.hidden);
-  };
+  }
+  $('#search').oninput = filterIcons;
   for (const [i,b] of symbols.entries()) b.onclick = () => {
     $('.wave-symbol').innerHTML = icon(names[i]);
     $('#icons').close();
@@ -119,6 +127,9 @@
     tile.innerHTML='<span><span>TC–'+String(i+1).padStart(2,'0')+'</span><span>TACTILE</span></span>'+
       '<span><span><strong>'+title+'</strong><small>'+label+'</small></span>'+icon('arrow-up-right')+'</span>';
     tile.onclick = () => {
+      const source=photoSource(i);
+      if (!source) { toast('사진을 열 수 없습니다'); return; }
+      selectedImage=source;
       photo = i; desk.toggleAttribute('data-photo',true);
       $('#clear-photo').hidden=false; go('modules'); wave.focus({preventScroll:true});
     };
@@ -169,7 +180,6 @@
         if (results.some(x=>x.status==='rejected')) toast('일부 사진을 열 수 없습니다');
         solidPreviews(); gallery.invalidate();
         new MutationObserver(solidPreviews).observe(collection,{attributes:true,attributeFilter:['data-xg-render']});
-        if (photo!==null) ui.invalidate();
       });
       new ResizeObserver(() => { if (page==='gallery') gallery.invalidate(); }).observe(buttons[0]);
     }
@@ -179,8 +189,9 @@
   $('#prev').onclick = () => center(current-1);
   $('#next').onclick = () => center(current+1);
   function clearPhoto() {
-    photo = null; desk.removeAttribute('data-photo');
-    $('#clear-photo').hidden = true; $('#scene-name').textContent='빛의 물결'; ui.invalidate();
+    photo = null; selectedImage = null; desk.removeAttribute('data-photo');
+    $('#clear-photo').hidden = true; $('#scene-name').textContent='빛의 물결';
+    ui.update({background:backdrop});
   }
   $('#clear-photo').onclick = () => { clearPhoto(); toast('기본 배경으로 돌아왔습니다'); };
   // Native touch scrolling. Mouse drag moves the already drawn local canvas and its labels together.
@@ -228,13 +239,16 @@
     if (!viewport.hidden) openGallery();
     window.scrollTo(0,0);
     if (page==='modules') updateMeter();
-    ui.refresh(); ui.invalidate();
+    ui.update({background:page==='modules'&&selectedImage?selectedImage:backdrop});
+    ui.refresh();
   }
   for (const b of all('[data-open],[data-view]')) b.onclick = () => go(b.dataset.view||b.dataset.open);
   window.addEventListener('hashchange',() => go(location.hash.slice(1),false));
 
   for (const b of all('[data-settings]')) b.onclick = () => { $('#settings').showModal(); ui.refresh(); };
-  $('#show-icons').onclick = () => { $('#icons').showModal(); ui.refresh(); };
+  $('#show-icons').onclick = () => {
+    $('#search').value=''; filterIcons(); $('#icons').showModal(); ui.refresh();
+  };
   for (const b of all('[data-close]')) b.onclick = () => b.closest('dialog').close();
   for (const modal of all('dialog')) modal.onclose = () => ui.refresh();
   function updateMeter() {
@@ -250,18 +264,20 @@
   });
   function sync() {
     const dark = prefs.theme==='dark';
+    const waves = ui.style==='tactile' && ui.engine==='webgl2' && desk.dataset.xgRender==='lens';
     $('#theme').ariaLabel = dark?'라이트 모드':'다크 모드';
     $('#theme i').innerHTML = icon(dark?'sun':'moon');
     for (const b of all('[data-toggle]')) {
       const key = b.dataset.toggle;
-      b.disabled = key==='motion'&&(reduce.matches||solid.matches||ui.engine!=='webgl2'||prefs.contrast);
+      b.disabled = key==='motion'&&(reduce.matches||solid.matches||!waves||prefs.contrast);
       const on = key==='dark'?dark:!b.disabled&&prefs[key];
       if (b.hasAttribute('data-xg-switch')) b.ariaChecked=String(on);
       else { b.ariaPressed=String(on); b.querySelector('small').textContent = on?'켜짐':'꺼짐'; }
     }
     $('#gesture').textContent=solid.matches?'투명도 줄이기':!ui.motion?'동작 줄이기':prefs.contrast?'대비 높이기':
-      ui.engine!=='webgl2'?'고정 반사':matchMedia('(pointer:coarse)').matches?'유리를 눌러 보세요':'마우스를 움직이거나 유리를 눌러 보세요';
-    wave.ariaDisabled=String(!ui.motion||prefs.contrast||solid.matches||ui.engine!=='webgl2');
+      !waves?'고정 반사':matchMedia('(pointer:coarse)').matches?'유리를 눌러 보세요':'마우스를 움직이거나 유리를 눌러 보세요';
+    wave.ariaDisabled=String(!ui.motion||prefs.contrast||solid.matches||!waves);
+    wave.ariaLabel=wave.ariaDisabled==='true'?'유리 미리보기':'눌러서 유리에 물결 만들기';
     gallery?.update({theme:prefs.theme,contrast:prefs.contrast});
   }
   for (const b of all('[data-toggle]')) b.onclick = () => {
@@ -283,6 +299,7 @@
     setFinish(prefs.finish); sync(); updateMeter(); toast('기본 설정으로 돌아왔습니다');
   };
   for (const query of [reduce,solid]) query.addEventListener('change',sync);
+  new MutationObserver(sync).observe(desk,{attributes:true,attributeFilter:['data-xg-style','data-xg-engine','data-xg-render']});
   sync(); setFinish(prefs.finish);
   go(location.hash.slice(1),false);
 })();

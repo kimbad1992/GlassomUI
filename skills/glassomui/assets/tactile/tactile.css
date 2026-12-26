@@ -115,6 +115,10 @@ i[data-icon] { font:inherit; display:inline-flex; flex:none; }
 #desk[data-xg-theme=dark][data-photo] #modules .xg-btn--ghost { background:#0e0c185e; }
 #desk[data-xg-theme=dark][data-photo] :is(.xg-quick-btn,.xg-row,.xg-stats,.xg-hero h2,output) { text-shadow:0 1px 4px #000a; }
 #modules .xg-quick-btn { color:var(--xg-page-ink); }
+#desk[data-page=modules][data-photo][data-xg-render=lens] :is(h1,.xg-quick-btn) {
+  color:white;
+  text-shadow:0 1px 3px #041327,0 1px 8px #041327cc,0 0 1px #041327;
+}
 @media (min-width:851px) and (max-height:835px) {
   #desk { --top:max(16px,env(safe-area-inset-top)); }
   #modules > .xg-grid > .xg-stack { gap:16px; }

@@ -1229,23 +1229,29 @@ async function styles() {
   assert.deepEqual(await cpu.evaluate(()=>{const root=document.createElement('main');root.style.cssText='width:200px;height:100px';document.body.append(root);const ui=GlassomUI.mount(root,{local:true});return [ui.engine,ui.style,root.dataset.xgStyle]}),
     ['canvas2d','prism','prism'],'Without WebGL 2 the library draws Prism');
   await cpu.close();
-  // A device that cannot build the shaders of Dew keeps drawing Prism, also when the style changes later.
+  // Refusing one material must not disable the other materials, even after a switch.
   const weak=await page(300,200);
   await weak.goto('about:blank');await weak.addStyleTag({path:asset('glassomui.css')});await weak.addScriptTag({path:asset('glassomui.js')});
-  const fallen=await weak.evaluate(()=>{
-    const proto=WebGL2RenderingContext.prototype,real=proto.shaderSource;
-    proto.shaderSource=function(shader,text){return real.call(this,shader,/glassTone/.test(text)?'broken':text)};
-    const seen=[];
-    for(const options of [{},{style:'dew'}]){
-      const root=document.createElement('main');root.style.cssText='position:relative;width:200px;height:100px';root.innerHTML='<section data-xg-pane style="height:60px"></section>';document.body.append(root);
-      const ui=GlassomUI.mount(root,{local:true,...options});ui.update({style:'dew'});ui.render();ui.update({theme:'light'});ui.render();
-      seen.push([ui.engine,ui.style,root.dataset.xgRender].join());ui.destroy();root.remove();
-    }
-    proto.shaderSource=real;return seen;
-  });
-  assert.deepEqual(fallen,Array(2).fill('webgl2,prism,lens'),'A device that cannot build Dew must keep Prism');
-  await weak.waitForTimeout(50);
-  assert.equal(errors.splice(0).length,2,'Every root must report once that it could not build Dew');
+  for(const style of ['dew','tactile']){
+    const other=style==='dew'?'tactile':'dew';
+    const fallen=await weak.evaluate(({style,other})=>{
+      const proto=WebGL2RenderingContext.prototype,real=proto.shaderSource;
+      const signature=style==='dew'?/glassTone/:/vec3 swell/;
+      proto.shaderSource=function(shader,text){return real.call(this,shader,signature.test(text)?'broken':text)};
+      const seen=[];
+      for(const options of [{},{style}]){
+        const root=document.createElement('main');root.style.cssText='position:relative;width:200px;height:100px';root.innerHTML='<section data-xg-pane style="height:60px"></section>';document.body.append(root);
+        const ui=GlassomUI.mount(root,{local:true,...options});ui.update({style});ui.render();ui.update({theme:'light'});ui.render();
+        const fallback=[ui.engine,ui.style,root.dataset.xgRender];
+        ui.update({style:other});ui.render();
+        seen.push([...fallback,ui.style].join());ui.destroy();root.remove();
+      }
+      proto.shaderSource=real;return seen;
+    },{style,other});
+    assert.deepEqual(fallen,Array(2).fill('webgl2,prism,lens,'+other),'Failed '+style+' must keep Prism and '+other);
+    await weak.waitForTimeout(50);
+    assert.equal(errors.splice(0).length,2,'Every root must report once that it could not build '+style);
+  }
   await weak.close();
 }
 

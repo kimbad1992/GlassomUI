@@ -2581,6 +2581,12 @@ function damage(before,after,w,h,sx,sy){
      if(textures[PHOTO]){gl.deleteTexture(textures[PHOTO].id);textures[PHOTO]=null}
      sharp=textures[RAW];
      softOut=allocate(SOFT,sw,sh,gl.RGB10_A2,mipLevels);
+   }else if(tactile&&photo&&!prewarm&&!themeSlots[0]&&!themeSlots[1]){
+     // 사진을 교체할 때 dropThemes가 남긴 현재 버퍼를 이어 쓴다.
+     // 반대 테마를 예열하거나 전환할 때는 각 슬롯의 독립된 텍스처를 보존한다.
+     sharp=allocate(PHOTO,width,height,gl.RGB10_A2,levels);
+     softOut=allocate(SOFT,sw,sh,gl.RGB10_A2,mipLevels);
+     themeSlots[slotIdx]={key:slotKey,photo:sharp,soft:softOut};
    }else if(photo){
      const prevSlot=themeSlots[slotIdx];
      if(prevSlot?.photo)gl.deleteTexture(prevSlot.photo.id);
@@ -3367,7 +3373,7 @@ function damage(before,after,w,h,sx,sy){
    listen(surfaceCanvas,'webglcontextlost',event=>{
      event.preventDefault();clearTimeout(warmTimer);warmTimer=0;cancelWave?.();root.dataset.xgRender='solid';request();
    });
-   listen(surfaceCanvas,'webglcontextrestored',()=>{gen='';epoch++;init();request()});
+   listen(surfaceCanvas,'webglcontextrestored',()=>{gen='';epoch++;init();restyle();refresh()});
  }
  // 스타일마다 같은 자리에 다른 흐림을 담는다. 원본 사진은 함께 쓰므로 남긴다.
  function swapStyle(){
