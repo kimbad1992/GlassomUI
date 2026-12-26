@@ -94,17 +94,22 @@ def offline_prism():
     return source("window.html.in").replace("@@CONTENTS@@", contents)
 
 
-def offline_demo(kind="demo", photos=None):
+def offline_demo(kind="demo", photos=None, style=None):
     base = ASSETS / kind
-    prefix = "../demo/" if kind in ("gallery", "catalog") else ""
+    prefix = "" if kind == "demo" else "../demo/"
     read = lambda path: path.read_text(encoding="utf-8")
     html = read(base / "index.html")
+    if style:
+        if kind not in ("demo", "catalog") or style not in ("prism", "dew", "tactile"):
+            raise ValueError("Unsupported initial glass style")
+        html = html.replace("<html ", f'<html data-initial-style="{style}" ', 1)
     for css_file in (
         prefix + "fonts/pretendard.css",
         "../web/glassomui-tokens.css",
         "../web/glassomui.css",
         "../web/glassomui-kit.css",
         "../web/glassomui-dew.css",
+        "../web/glassomui-tactile.css",
         "../web/glassomui-all.css",
         kind + ".css",
     ):
@@ -121,6 +126,9 @@ def offline_demo(kind="demo", photos=None):
         return 'src="data:image/webp;base64,' + base64.b64encode(photo).decode("ascii") + '"'
 
     html = re.sub(r'src="(?:\.\./demo/)?wallpapers/([\w.-]+\.webp)"', embed_photo, html)
+    if kind == "tactile":
+        atlas = base64.b64encode((base / "atlas.webp").read_bytes()).decode("ascii")
+        html = html.replace('src="atlas.webp"', f'src="data:image/webp;base64,{atlas}"')
     if "<!-- @@ICONS@@ -->" in html:
         html = html.replace("<!-- @@ICONS@@ -->", read(ASSETS / "web" / "glassomui-icons.svg"))
     scripts = []
@@ -137,19 +145,22 @@ def offline_demo(kind="demo", photos=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("platform", choices=["demo", "gallery", "prism", "catalog", *SOURCES])
+    parser.add_argument("platform", choices=["demo", "gallery", "prism", "catalog", "tactile", *SOURCES])
     parser.add_argument("destination", type=Path, help="새 HTML 파일 또는 비어 있는 대상 디렉터리")
     parser.add_argument("--photos", type=Path, help="gallery에 넣을 mountain.jpg, city.jpg, forest.jpg가 있는 디렉터리")
+    parser.add_argument("--style", choices=["prism", "dew", "tactile"], help="demo와 catalog의 시작 스타일")
     args = parser.parse_args()
     if args.photos and args.platform != "gallery":
         parser.error("--photos는 gallery에만 쓸 수 있습니다.")
+    if args.style and args.platform not in ("demo", "catalog"):
+        parser.error("--style은 demo와 catalog에만 쓸 수 있습니다.")
     dest = args.destination.expanduser().absolute()
     if dest.is_symlink() or dest.resolve().is_relative_to(ASSETS.parent):
         parser.error("스킬 원본 밖의 새 경로를 지정하세요. 심볼릭 링크는 대상이 될 수 없습니다.")
-    if args.platform in ("demo", "gallery", "prism", "catalog"):
+    if args.platform not in SOURCES:
         if dest.suffix.lower() != ".html":
             parser.error("예시는 .html 파일 경로를 지정하세요.")
-        body = offline_prism() if args.platform == "prism" else offline_demo(args.platform, args.photos)
+        body = offline_prism() if args.platform == "prism" else offline_demo(args.platform, args.photos, args.style)
         dest.parent.mkdir(parents=True, exist_ok=True)
         with dest.open("x", encoding="utf-8") as stream:
             stream.write(body)

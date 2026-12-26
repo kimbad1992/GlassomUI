@@ -1,4 +1,4 @@
-export type GlassomStyle = 'prism' | 'dew';
+export type GlassomStyle = 'prism' | 'dew' | 'tactile';
 export type GlassomEngine = 'webgl2' | 'canvas2d' | 'basic';
 export type GlassomBackground = 'azure' | 'graphite' | HTMLImageElement | HTMLCanvasElement |
   ImageBitmap | ((ctx: CanvasRenderingContext2D, width: number, height: number, light: boolean) => void);

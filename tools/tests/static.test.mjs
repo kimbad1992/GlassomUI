@@ -44,7 +44,7 @@ test('token checker requires each CSS input before comparing generated assets',t
   mkdirSync(scripts);mkdirSync(web,{recursive:true});
   copyFileSync(join(skill,'scripts/sync_tokens.py'),join(scripts,'sync_tokens.py'));
   copyFileSync(join(skill,'tokens.json'),join(dir,'tokens.json'));
-  for(const file of ['glassomui-kit.css','glassomui.css','glassomui-dew.css']){
+  for(const file of ['glassomui-kit.css','glassomui.css','glassomui-dew.css','glassomui-tactile.css']){
     const run=spawnSync(process.env.PYTHON||(process.platform==='win32'?'python':'python3'),
       [join(scripts,'sync_tokens.py'),'--check'],{encoding:'utf8'});
     assert.equal(run.status,1);

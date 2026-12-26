@@ -47,7 +47,8 @@
   }
 
   let theme = 'dark', bgKey = 'skyline', contrast = false;
-  const ui = GlassomUI.mount(root, {theme, opacity: 22, background: 'azure'});
+  const style = document.documentElement.dataset.initialStyle || 'prism';
+  const ui = GlassomUI.mount(root, {style, theme, opacity: 22, background: 'azure'});
 
   function applyBg(from) {
     const src = bgKey === 'pastel' ? drawPastel : (loaded.get(bgKey) || 'azure');
@@ -83,8 +84,9 @@
     };
   });
 
-  // Glass style. Without WebGL 2 the library keeps drawing Prism.
+  // Only Dew requires WebGL 2. Tactile can also render on Canvas 2D.
   all('[data-style]').forEach(btn => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.style === ui.style));
     btn.disabled = btn.dataset.style === 'dew' && ui.engine !== 'webgl2';
     btn.onclick = e => {
       ui.transition({style: btn.dataset.style}, e.currentTarget);

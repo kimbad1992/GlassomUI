@@ -24,6 +24,12 @@ public final class GlassOptics {
     public enum Role { PANE, SELECTION, KNOB, DOCK }
     /** Last non-empty surface draw since binding the scene, separate from AGSL capability. */
     public enum SurfacePath { NONE, SOLID_UNREADY, SOLID_REDUCED, BITMAP, AGSL }
+    public enum Material { PRISM, DEW, TACTILE }
+
+    /** Reusable pane-relative coordinates and elapsed fraction. A completed ripple is at rest. */
+    public static final class Ripple {
+        public float x = .5f, y = .5f, progress = 1f;
+    }
 
     private SurfacePath surfacePath = SurfacePath.NONE;
     public SurfacePath getLastSurfacePath() { return surfacePath; }
@@ -88,7 +94,17 @@ public final class GlassOptics {
     public void draw(Canvas canvas, RectF bounds, float radiusPx, int opacity, float frostLevel,
                      int tintColor, float tintAlpha, Role role, boolean highContrast,
                      boolean reduceTransparency, boolean darkInk, boolean dew) {
+        draw(canvas, bounds, radiusPx, opacity, frostLevel, tintColor, tintAlpha, role, highContrast,
+                reduceTransparency, darkInk, dew ? Material.DEW : Material.PRISM, null, null);
+    }
+
+    /** Tactile accepts a press and a shorter cursor wake, both optional. */
+    public void draw(Canvas canvas, RectF bounds, float radiusPx, int opacity, float frostLevel,
+                     int tintColor, float tintAlpha, Role role, boolean highContrast,
+                     boolean reduceTransparency, boolean darkInk, Material material, Ripple press, Ripple wake) {
         if (bounds.isEmpty()) return;
+        final boolean tactile = material == Material.TACTILE;
+        final int paper = darkInk ? GlassomTokens.Tactile.LIGHT_PAPER : GlassomTokens.Tactile.DARK_PAPER;
         final float half = .5f * Math.min(bounds.width(), bounds.height());
         final float r = radiusPx > 0 ? Math.min(radiusPx, half) : half;
         final float amount = Math.max(0, Math.min(100, opacity)) / 100f;
@@ -100,11 +116,18 @@ public final class GlassOptics {
             surfacePath = reduceTransparency ? SurfacePath.SOLID_REDUCED : SurfacePath.SOLID_UNREADY;
             if (tintA > 0.35f) {
                 paint.setColor(0xFF000000 | (tintColor & 0x00FFFFFF));
+            } else if (tactile) {
+                paint.setColor(paper);
             } else {
                 paint.setColor(darkInk ? Color.rgb(237, 244, 253) : Color.rgb(20, 38, 63));
             }
-        } else if (engine != null && canvas.isHardwareAccelerated()) {
-            paint.setShader(engine.bind(canvas, bounds, density, r, amount, frost, tintColor, tintA, role, highContrast, !darkInk, dew));
+        } else if (engine != null && canvas.isHardwareAccelerated() &&
+                (!tactile || engine.prepareTactile(sharp, mist, frosted))) {
+            paint.setShader(tactile
+                ? engine.bindTactile(bounds, density, r, amount, frost, tintColor, tintA, role,
+                        highContrast, paper, press, wake)
+                : engine.bind(canvas, bounds, density, r, amount, frost, tintColor, tintA, role,
+                        highContrast, !darkInk, material == Material.DEW));
             surfacePath = SurfacePath.AGSL;
         } else {
             surfacePath = SurfacePath.BITMAP;
@@ -118,7 +141,10 @@ public final class GlassOptics {
                 return;
             }
             if (nested) return;
-            paint.setColor(darkInk
+            if (tactile) {
+                paint.setColor(paper);
+                paint.setAlpha(Math.round(255f * (highContrast ? Math.max(.8f, amount) : amount)));
+            } else paint.setColor(darkInk
                 ? Color.argb(Math.round(255f * amount), 251, 251, 254)
                 : Color.argb(Math.round(255f * amount), 20, 38, 63));
         }
@@ -776,7 +802,156 @@ public final class GlassOptics {
             }
             """);
 
+        // Compile on the first Tactile draw. Prism and Dew never need to compile this program.
+        private RuntimeShader tactile;
+        private boolean tactileUnavailable;
+        private static final String TACTILE = """
+            uniform shader sharp;
+            uniform shader mist;
+            uniform shader frosted;
+            uniform float4 paneRect;
+            uniform float4 tintRgba;
+            uniform float3 paper;
+            uniform float3 press;
+            uniform float3 wake;
+            uniform float density;
+            uniform float corner;
+            uniform float veil;
+            uniform float frostLevel;
+            uniform float selection;
+            uniform float contrast;
+
+            float bell(float x) { return exp2(-x * x); }
+            float3 spectral(float t) {
+                float3 rgb = clamp(abs(fract(t + float3(0.0, 0.66667, 0.33333)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
+                return rgb * rgb * (3.0 - 2.0 * rgb);
+            }
+            float3 swell(float3 hit, float strength, float2 p, float2 sz, float scale) {
+                float2 delta = p - hit.xy * sz;
+                float dist = length(delta);
+                float u = hit.z;
+                float amp = strength * (1.0 - u) * (1.0 - u) * smoothstep(0.0, 0.072, u);
+                float phase = (dist - u * scale * 2.7) / (0.24 * scale + 5.0);
+                float slope = sin(2.7 * phase) * bell(phase * 0.82);
+                float crest = bell((phase - 0.46) * 4.0) - 0.62 * bell((phase + 0.45) * 4.0);
+                float ring = strength > 0.9 ? bell((dist - u * scale * 0.59) / 1.65) * (1.0 - smoothstep(0.08, 0.39, u)) : 0.0;
+                return float3(delta / (dist + 4.0) * slope * amp * 0.26 * scale, crest * amp * 0.27 + 0.32 * ring);
+            }
+            half4 main(float2 position) {
+                // Keep scene lookup in root pixels. Shape and wave calculations are in dp.
+                float2 p = (position - paneRect.xy) / density;
+                float2 sz = paneRect.zw / density;
+                float2 h = sz * 0.5;
+                float2 a = p - h;
+                float2 v = a / h;
+                float2 q = abs(a) - h + corner;
+                float2 edge = max(q, float2(0.0));
+                float len = length(edge);
+                float d = max(0.0, corner - len - min(max(q.x, q.y), 0.0));
+                float2 n = sign(a) * (len > 0.001 ? edge / len :
+                    (q.x > q.y ? float2(1.0, 0.0) : float2(0.0, 1.0)));
+                float2 tangent = float2(-n.y, n.x);
+                float small = min(h.x, h.y);
+                float reach = min(64.0, 0.62 * small);
+                float bevel = min(0.50 * small, min(0.84 * corner, 18.0));
+                float f = max(0.0, 1.0 - d / max(0.01, bevel));
+                float s = f * (0.46 + 0.48 * f), c = sqrt(1.0 - s * s);
+                float st = s / 1.48, ct = sqrt(1.0 - st * st);
+                float ray = bevel * (1.26 + 0.54 * c) * (s * ct - c * st) / (c * ct + s * st);
+                float skin = 1.0 - smoothstep(0.0, reach, d);
+                float scale = clamp(small, 14.0, 152.0);
+                float3 pressure = float3(0.0);
+                if (press.z < 1.0) pressure += swell(press, 1.0, p, sz, scale);
+                if (wake.z < 1.0) pressure += swell(wake, 0.44, p, sz, scale);
+                float3 hit = press.z < 0.33 ? press : wake;
+                float gain = smoothstep(0.0, 0.1, hit.z) * (1.0 - smoothstep(0.12, 1.0, hit.z));
+                float2 light = hit.xy - 0.5;
+                float2 beam = mix(float2(-0.596, -0.803), light * inversesqrt(dot(light, light) + 0.0196), gain);
+                float2 bend = n * ray + tangent * ray * (0.24 * dot(v, tangent) + 0.17 * n.x * n.y);
+                bend += v * skin * 1.8 * (1.0 - f) + pressure.xy;
+                float2 src = position - bend * density;
+                float3 rgb = sharp.eval(src).rgb;
+                float power = (1.0 - contrast) * (1.0 - veil);
+                if (power > 0.0 && (f > 0.01 || gain > 0.0)) {
+                    float2 shift = clamp(0.09 * bend + 0.08 * n * ray, -3.2, 3.2) * density;
+                    rgb.r = mix(rgb.r, float(sharp.eval(src - shift).r), power * 0.67);
+                    rgb.b = mix(rgb.b, float(sharp.eval(src + shift).b), power * 0.67);
+                }
+                float haze = 0.78 * smoothstep(0.0, 1.0, veil);
+                if (haze > 0.0) rgb = mix(rgb, float3(mist.eval(src).rgb), haze);
+                if (frostLevel > 0.0) rgb = mix(rgb, float3(frosted.eval(src).rgb), frostLevel * 0.85);
+                rgb = mix(rgb, paper, veil);
+                rgb = mix(rgb, tintRgba.rgb, tintRgba.a);
+                rgb += pressure.z * power + selection * (0.16 - 0.18 * rgb);
+                if (d < reach) {
+                    float2 dir = v * inversesqrt(max(0.001, dot(v, v)));
+                    float facing = dot(dir, beam);
+                    float sweep = dot(dir, float2(-beam.y, beam.x));
+                    float spot = smoothstep(0.42, 1.0, facing);
+                    float back = smoothstep(0.57, 1.0, -facing);
+                    float wave = sin(dot(v, float2(8.1, 6.7)) + 4.0 * v.x * v.y + 2.0 * f + dot(beam, v) * 1.3);
+                    float glint = bell((d - 0.66) / 0.61);
+                    float lip = bell((d - bevel * (0.36 + 0.06 * dot(v, tangent))) / max(0.72, 0.098 * bevel));
+                    float sheen = clamp(-n.x * (0.78 - 0.34 * v.y) - 0.55 * n.y * (0.48 + v.x), 0.0, 1.0);
+                    float shine = (0.055 + 0.23 * sheen + 0.13 * back) * glint + (0.035 + 0.1 * sheen) * f;
+                    shine += lip * (0.035 + sheen * sheen * 0.21);
+                    rgb = rgb * (1.0 - 0.17 * bell((d - 0.68 * bevel) / max(1.0, 0.19 * bevel)) * skin) + shine;
+                    float ridge = bell((d - bevel * (0.21 + 0.16 * wave + 0.14 * n.x * n.y)) / max(0.72, 0.072 * bevel));
+                    float glow = exp2(-(5.5 - 1.55 * gain) * d / reach) * skin;
+                    float energy = power * (0.30 + 0.50 * gain) * (0.055 + 1.09 * spot * spot + 0.19 * back + 0.1 * gain);
+                    float brightness = energy * (0.87 * glint + 0.64 * ridge + 0.45 * glow);
+                    float3 color = spectral(0.968 + 0.446 * sweep + 0.05 * n.x * n.y + 0.039 * wave * f);
+                    rgb *= 1.0 - (1.0 - color) * min(0.8, 0.7 * brightness);
+                    rgb += color * brightness * (1.0 - 0.40 * rgb);
+                }
+                return half4(clamp(rgb, 0.0, 1.0), 1.0);
+            }
+            """;
+
+        private void tactileSources(Shader sharp, Shader mist, Shader frosted) {
+            tactile.setInputShader("sharp", sharp);
+            tactile.setInputShader("mist", mist);
+            tactile.setInputShader("frosted", frosted);
+        }
+
+        boolean prepareTactile(Shader sharp, Shader mist, Shader frosted) {
+            if (tactileUnavailable) return false;
+            if (tactile != null) return true;
+            try {
+                tactile = new RuntimeShader(TACTILE);
+                tactileSources(sharp, mist, frosted);
+                return true;
+            } catch (IllegalArgumentException error) {
+                tactile = null;
+                tactileUnavailable = true;
+                Log.w("GlassomUI", "Tactile AGSL unavailable: " + error.getMessage());
+                return false;
+            }
+        }
+
+        private void hit(String name, Ripple input) {
+            if (input == null) tactile.setFloatUniform(name, .5f, .5f, 1f);
+            else tactile.setFloatUniform(name, input.x, input.y, Math.max(0f, Math.min(1f, input.progress)));
+        }
+
+        Shader bindTactile(RectF b, float density, float r, float amount, float frostLevel,
+                           int tint, float tintAlpha, Role role, boolean contrast, int paper, Ripple press, Ripple wake) {
+            tactile.setFloatUniform("paneRect", b.left, b.top, b.width(), b.height());
+            tactile.setFloatUniform("density", density);
+            tactile.setFloatUniform("corner", r / density);
+            tactile.setFloatUniform("veil", contrast ? Math.max(.8f, amount) : amount);
+            tactile.setFloatUniform("frostLevel", frostLevel);
+            tactile.setFloatUniform("tintRgba", Color.red(tint) / 255f, Color.green(tint) / 255f, Color.blue(tint) / 255f, tintAlpha);
+            tactile.setFloatUniform("paper", Color.red(paper) / 255f, Color.green(paper) / 255f, Color.blue(paper) / 255f);
+            tactile.setFloatUniform("contrast", contrast ? 1f : 0f);
+            tactile.setFloatUniform("selection", role == Role.SELECTION ? 1f : 0f);
+            hit("press", contrast ? null : press);
+            hit("wake", contrast ? null : wake);
+            return tactile;
+        }
+
         void sources(Shader sharp, Shader mist, Shader frosted, Shader light) {
+            if (tactile != null) tactileSources(sharp, mist, frosted);
             shader.setInputShader("sharp", sharp);
             shader.setInputShader("mist", mist);
             shader.setInputShader("frosted", frosted);

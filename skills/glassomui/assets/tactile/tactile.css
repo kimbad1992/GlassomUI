@@ -1,0 +1,164 @@
+/* Layout of the study. Materials and control states live in glassomui-tactile.css. */
+html { background:#111114; color-scheme:dark; }
+html:has([data-xg-theme=light]) { background:#f5f5f7; color-scheme:light; }
+html:has(dialog[open]),html:has([data-page=gallery]) { overflow:hidden; }
+body { margin:0; }
+#desk {
+  --top: max(24px, env(safe-area-inset-top));
+  --side: max(4vw, env(safe-area-inset-left));
+  padding:var(--top) var(--side) 0;
+  min-height:100dvh;
+}
+#desk > header { position:relative; max-width:1600px; height:60px; z-index:4; }
+#desk h1 { display:flex; align-items:center; gap:10px; font-size:27px; letter-spacing:-.048em; font-weight:735; }
+.mark { width:36px; height:36px; }
+i[data-icon] { font:inherit; display:inline-flex; flex:none; }
+#desk .xg-nav { top:var(--top); width:242px; }
+#desk[data-page=modules] .xg-nav { position:absolute; top:0; bottom:auto; }
+#desk .xg-nav .xg-icon { font-size:18px; }
+#desk .xg-nav button { font-size:15px; gap:7px; }
+#desk .xg-actions { gap:12px; }
+#desk .xg-actions .xg-icon-btn { font-size:21px; }
+#desk :is(h1,h2,h3) { user-select:none; }
+#desk :focus-visible,#viewport :focus-visible { outline:2px solid currentColor; outline-offset:4px; }
+#desk input:focus-visible { outline:none; }
+#desk [type=range]:focus-visible { outline:2px solid currentColor; }
+#desk dialog .xg-sheet-head { min-height:70px; }
+#desk dialog .xg-sheet-body { padding-bottom:var(--xg-card-pad); }
+#desk .xg-toast { bottom:clamp(18px,4vh,44px); font-size:14px; font-weight:620; }
+#desk [data-xg-action] { flex-shrink:0; }
+#sprite { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px 8px; }
+#sprite svg { font-size:24px; }
+
+/* The background remains continuous through this large interactive lens. */
+#wave {
+  display:flex; flex-direction:column; align-items:start; justify-content:space-between;
+  padding:var(--xg-card-pad); text-align:start; min-height:clamp(300px,43vh,398px);
+  touch-action:pan-y; cursor:crosshair; user-select:none;
+}
+.wave-symbol { display:flex; align-items:center; font-size:26px; }
+.wave-caption { display:grid; gap:6px; text-shadow:0 1px 5px #05071480; }
+.wave-caption strong { font-size:clamp(30px,3.4vw,46px); font-weight:660; letter-spacing:-.045em; line-height:1.06; }
+.wave-caption > span { font-size:15px; font-weight:530; }
+[data-xg-theme=light] .wave-caption { text-shadow:0 1px 6px #fffb; }
+#wave:active { cursor:grabbing; }
+#wave[aria-disabled=true] { cursor:default; }
+#icons .xg-input-pill { background:var(--xg-tonal); min-height:48px; padding-inline:16px; border-radius:var(--xg-radius-pill); box-shadow:var(--xg-key-well); }
+#icons .xg-input-pill input { width:0; height:34px; }
+#icons .xg-sheet-body { gap:16px; padding-bottom:20px; }
+#sprite button { display:grid; place-items:center; gap:7px; font-size:12px; overflow-wrap:anywhere; padding:4px 1px; }
+#sprite .xg-squircle { display:grid; place-items:center; width:50px; border-radius:28%; background:var(--xg-tonal); box-shadow:var(--xg-key-light); }
+#sprite :is(button:hover,button:focus-visible) .xg-squircle { background:var(--xg-progress); color:var(--xg-paper); }
+
+/* A separate, scrollable local scene lets the browser pan the entire set of tiles at once. */
+#desk[data-page=gallery] { z-index:2; pointer-events:none; }
+#desk[data-page=gallery] > .xg-surface { visibility:hidden; }
+#desk[data-page=gallery] :is(.xg-nav,.xg-actions,.pan-tools,dialog) { pointer-events:auto; }
+#desk[data-page=gallery] h1 { color:white; text-shadow:0 2px 5px #000c; }
+.pan-tools {
+  position:fixed; bottom:max(24px, env(safe-area-inset-bottom)); left:50%; translate:-50% 0;
+  display:flex; align-items:center; justify-content:space-between; gap:18px; padding:5px;
+  font-size:14px; font-weight:570; white-space:nowrap;
+}
+#viewport {
+  position:fixed; inset:0; z-index:1; cursor:grab;
+  overflow:auto; scrollbar-width:none; overscroll-behavior:contain; touch-action:pan-x pan-y pinch-zoom;
+  --w:clamp(316px, 34vw, 520px);
+  --gap:clamp(12px, 1.4vw, 22px);
+}
+#viewport::-webkit-scrollbar { display:none; }
+#collection {
+  min-height:0; width:max-content; display:grid;
+  grid-template-columns:repeat(4,var(--w));
+  grid-auto-rows:calc(var(--w) * .75); gap:var(--gap);
+  padding:108px calc(var(--w) / 2 + var(--gap)) 114px var(--gap);
+  user-select:none;
+}
+#collection button {
+  --xg-radius:17%;
+  display:flex; flex-direction:column; justify-content:space-between;
+  padding:6.6% 7.5% 7%;
+  color:white; text-align:start; cursor:inherit;
+  text-shadow:0 1px 6px #000b;
+  container-type:inline-size;
+}
+#collection button:nth-of-type(n+5):nth-of-type(-n+8) { translate:calc(50% + .5 * var(--gap)) 0; }
+#collection button > span { display:flex; justify-content:space-between; align-items:center; width:100%; }
+#collection button > span:first-child {
+  font:500 clamp(10px, 2.65cqw, 13px)/1.3 ui-monospace,Consolas,monospace; letter-spacing:.105em; text-transform:uppercase;
+}
+#collection button strong { display:block; font-size:10cqw; line-height:1.1; letter-spacing:-.045em; font-weight:540; }
+#collection button small { display:block; margin-top:1.2cqw; font-size:3.75cqw; color:inherit; font-weight:460; }
+#collection button svg { font-size:6cqw; }
+#viewport.dragging { cursor:grabbing; }
+#collection[data-xg-render=solid] button { color:var(--xg-ink); text-shadow:none; }
+#collection .fallback { width:100%; height:48%; object-fit:cover; border-radius:12px; }
+#collection:not([data-xg-render=solid]) .fallback { display:none; }
+#desk[data-page=gallery][data-xg-render=solid] { background:transparent; }
+#desk[data-page=gallery][data-xg-render=solid] h1 { background:var(--xg-paper); color:var(--xg-ink); border-radius:24px; padding:6px 10px; text-shadow:none; }
+
+/* Working examples, composed from the public kit. */
+#modules { padding:clamp(28px,calc(18vh - 105px),76px) 0 max(26px,env(safe-area-inset-bottom)); }
+#modules > .xg-grid { gap:22px; align-items:start; }
+#modules > .xg-grid > .xg-stack { gap:20px; align-content:start; }
+#modules h3 { font-size:20px; font-weight:690; letter-spacing:-.03em; }
+.button-row { display:flex; flex-wrap:wrap; gap:8px; }
+.button-row button { flex:1 1 auto; }
+#modules .xg-quick-grid { align-items:center; padding-top:6px; }
+#modules .xg-quick-btn[aria-pressed=true] { color:var(--xg-accent); }
+#modules .xg-opacity-bar { padding:0; }
+#modules article .xg-topbar { min-height:32px; }
+#modules .xg-metric { margin:12px 0; }
+#modules .xg-spark { max-height:80px; }
+#modules .xg-grid > .xg-stack:last-child .xg-card { gap:16px; }
+#desk[data-xg-theme=dark] #modules .xg-segment { background:rgb(27 26 41 / .61); }
+#desk[data-xg-theme=dark][data-photo] #modules .xg-btn--ghost { background:#0e0c185e; }
+#desk[data-xg-theme=dark][data-photo] :is(.xg-quick-btn,.xg-row,.xg-stats,.xg-hero h2,output) { text-shadow:0 1px 4px #000a; }
+#modules .xg-quick-btn { color:var(--xg-page-ink); }
+@media (min-width:851px) and (max-height:835px) {
+  #desk { --top:max(16px,env(safe-area-inset-top)); }
+  #modules > .xg-grid > .xg-stack { gap:16px; }
+  #modules .xg-grid > .xg-stack:last-child .xg-card { padding-block:20px; gap:11px; }
+  #modules .xg-quick-tile { width:76px; }
+}
+@media (max-width:850px) {
+  #desk { --top:max(16px,env(safe-area-inset-top)); --side:max(18px,env(safe-area-inset-left)); }
+  #desk > header { max-width:none; height:48px; }
+  #desk h1 { font-size:24px; gap:7px; }
+  .mark { width:31px; height:31px; }
+  #desk .xg-nav { top:auto; bottom:max(14px,env(safe-area-inset-bottom)); width:min(244px,calc(100% - 32px)); }
+  #desk .xg-nav button { font-size:13px; gap:3px; height:52px; }
+  #desk .xg-nav .xg-icon { font-size:21px; }
+  #desk[data-page=modules] .xg-nav { top:64px; width:min(292px,100%); }
+  #desk[data-page=modules] .xg-nav button { flex-direction:row; height:44px; font-size:15px; gap:8px; }
+  #desk[data-page=modules] .xg-nav .xg-icon { font-size:18px; }
+  #desk .xg-actions { gap:9px; }
+  #desk[data-page=gallery] .xg-toast { bottom:calc(162px + env(safe-area-inset-bottom)); }
+  #wave { min-height:clamp(238px,33vh,314px); }
+  #modules { padding-top:92px; }
+  #modules > .xg-grid { gap:18px; }
+  #modules > .xg-grid > .xg-stack { display:contents; }
+  #modules .xg-grid > .xg-stack:first-child article { grid-row:3; }
+  .pan-tools { bottom:calc(94px + env(safe-area-inset-bottom)); gap:12px; font-size:13px; }
+  #viewport { --w:clamp(270px,76vw,410px); }
+  #collection { padding-block:90px 188px; }
+}
+@media (max-width:370px) {
+  #desk { --side:12px; }
+  .pan-tools { gap:8px; }
+  #modules .xg-hero { gap:8px; padding-inline:10px; }
+  #modules .xg-hero h2 { font-size:20px; }
+  #modules .xg-hero button { padding-inline:11px; }
+  .wave-caption > span { font-size:13px; }
+  .button-row button { padding-inline:10px; }
+  #sprite { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+@media (max-height:650px) and (min-width:851px) {
+  #desk { --top:12px; }
+  #modules { padding-top:24px; }
+}
+@media (forced-colors:active) {
+  #desk #wave,#collection button { text-shadow:none; }
+  #collection button { border:1px solid ButtonText; }
+  .mark { display:none; }
+}
