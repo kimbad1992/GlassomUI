@@ -5,6 +5,7 @@ import {createRequire} from 'node:module';
 import {resolve} from 'node:path';
 import {auditRoots} from './verify/ui.mjs';
 import {openTarget} from './verify/target.mjs';
+import {version} from './verify/bundles.mjs';
 
 const require = createRequire(resolve('package.json'));
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -33,11 +34,14 @@ async function auditViewport(browser, label, width, height) {
   await page.evaluate(() => document.fonts?.ready);
   await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
 
-  const roots = await page.evaluate(auditRoots, '4.0.0');
+  const roots = await page.evaluate(auditRoots, version);
   await page.close();
   if (!roots.length) errors.push('Missing [data-xg-root]. Check GlassomUI.mount().');
-  for (const root of roots)
+  for (const root of roots) {
+    if (process.env.REQUIRE_WEBGL === '1' && root.render === 'lens' && root.engine !== 'webgl2')
+      errors.push('root ' + (root.id || root.index) + ' requires WebGL 2 but uses ' + root.engine);
     for (const error of root.violations) errors.push('root ' + (root.id || root.index) + ' ' + error);
+  }
   return {label, width, height, roots, violations: errors};
 }
 
