@@ -13,7 +13,7 @@ import {overall} from './evidence.mjs';
 const require=createRequire(resolve('package.json'));
 const check=(ok,message)=>{if(!ok)throw Error(message)};
 const write=(dir,name,data)=>writeFileSync(join(dir,name),data,{flag:'wx'});
-const raster=['--force-color-profile=srgb','--disable-gpu-compositing',
+const defaultRaster=['--force-color-profile=srgb','--disable-gpu-compositing',
   '--disable-gpu-rasterization','--disable-accelerated-2d-canvas'];
 const unfound=reason=>({status:'unverified',reason});
 const fail=error=>({status:'fail',reason:error.message||String(error)});
@@ -124,7 +124,7 @@ async function exercise(browser,mode,job,capture){
 }
 
 async function design(browser,job){
-  const {config,out,baseline,settings}=job;
+  const {config,out,baseline,settings,raster}=job;
   const dir=join(out,'visual');
   mkdirSync(dir);
   const manifest={browser:browser.version(),os:process.platform,device:config.device,kind:config.kind||'web',
@@ -187,6 +187,11 @@ export async function verifyWeb(config,base,out) {
   check(config.ready&&typeof config.target==='string'&&config.target,'Supply target and ready');
   check(config.roots?.length&&config.roots.every(r=>typeof r.selector==='string'&&['prism','dew'].includes(r.style)),'Specify every root selector and requested style');
   check(Array.isArray(config.actions),'Supply an actions array');
+  check(config.fullRaster===undefined||typeof config.fullRaster==='boolean','fullRaster must be true or false');
+  // Isolate differences in the browser's incremental backdrop rasterization.
+  // Never change the live launch flags, or compare across capture modes.
+  const raster=config.fullRaster?
+    [...defaultRaster,'--disable-partial-raster','--disable-partial-swap']:defaultRaster;
   const settings={viewport:{width,height},deviceScaleFactor:dpr,locale,timezoneId};
   const expected=expectedAssets(config,out);
   const path=/^https?:\/\//i.test(config.target)?config.target:resolve(base,config.target);
@@ -197,7 +202,7 @@ export async function verifyWeb(config,base,out) {
   // reference by pointing at the new output directory, even via an alias.
   const requested=config.baseline&&resolve(base,config.baseline);
   const baseline=requested&&existsSync(join(requested,'manifest.json'))?requested:null;
-  const job={config,out,expected,timeout,settings,url:url.href,baseline};
+  const job={config,out,expected,timeout,settings,url:url.href,baseline,raster};
   const launch=args=>chromium.launch({executablePath:process.env.CHROMIUM_PATH,
     args:['--disable-background-networking',...args]});
   let live,visual;

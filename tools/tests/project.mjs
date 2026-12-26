@@ -99,6 +99,17 @@ assert.equal(checks.pixels.status,'unverified');
 assert.equal(checks.project.status,'pass');
 assert.equal(checks.motion.status,'pass');
 assert.equal(checks.project.actions[0].submission.count,21);
+const full={...test,fullRaster:true,baseline:'multiple/visual'};
+const mixedRaster=await verify('full-raster',full,'unverified');
+assert.equal(mixedRaster.pixels.status,'unverified');
+assert.match(mixedRaster.pixels.reason,/environment/);
+assert.equal(mixedRaster.motion.status,'pass');
+assert.ok(json(join(dir,'full-raster','visual','manifest.json')).flags.includes('--disable-partial-raster'));
+const repeated=await verify('full-repeat',{...full,baseline:'full-raster/visual'},'unverified');
+assert.equal(repeated.pixels.status,'pass');
+assert.equal(repeated.motion.status,'pass');
+const invalid=await verify('bad-raster',{...test,fullRaster:'false'},'fail');
+assert.match(invalid.setup.reason,/fullRaster/);
 const server=await openTarget(path);
 try{
   const ui=await run(process.execPath,[script('check-ui.mjs'),server.url],{cwd:dir});

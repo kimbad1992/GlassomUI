@@ -56,6 +56,9 @@ node /path/to/glassomui/scripts/verify-project.mjs --config project.json
 | `roots` | 마운트된 루트를 빠짐없이 CSS 선택자로 지정한다. 초기 `style`은 `prism` 또는 `dew`다. `engine`은 선택 사항이다. 실제 대체 경로를 허용하려면 `allowFallback: true`를 명시하고 엔진 요구와 충돌하지 않는지 확인한다. Dew가 Prism으로 대체된 결과는 별도 기록한다. |
 | 화면 | 기본 `width` 1280, `height` 800, `dpr` 1, `locale` ko-KR, `timezoneId` Asia/Seoul, `timeout` 10000ms. 정지 촬영은 `clock` 기본값 `2026-01-15T03:21:00Z`를 사용한다. 작은 화면과 소수 배율은 각기 새 설정과 출력 경로로 돌린다. |
 | `evidence` | 선택 입력이다. [기기 측정 형식](measurements.md)에 맞는 JSON 파일 경로다. |
+| `fullRaster` | 선택 입력이며 기본값은 `false`다. Chrome에서 흐림 효과 주변의 차이가 같은 빌드에서도 나타나면, 원본과 후보에 모두 `true`를 지정해 브라우저의 부분 갱신을 끄고 따로 확인한다. |
+
+부분 갱신의 영향은 기존 결과를 보존하고 원본부터 **새 출력 경로**에 촬영해 확인한다. 이 옵션은 정지 화면을 촬영하는 브라우저에만 적용한다. 서로 다른 설정으로 찍은 두 화면은 미검증으로 남긴다. 별도 촬영에서 픽셀이 일치해도 기본 설정에서 나온 차이의 위치, 재현 조건과 원본 재현 여부를 함께 기록한다.
 
 ### 조작과 전경 추적
 

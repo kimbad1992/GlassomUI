@@ -20,7 +20,11 @@ assert.deepEqual(rows(a).map(r=>r.id),rows(b).map(r=>r.id));
 assert.ok(rows(b).length);
 if(b.cases)assert.ok(b.cases.every(c=>c.ok));
 else for(const r of [a,b]){
+  assert.ok(a.gpu&&a.gpu===b.gpu,'Hardware renderer changed');
   assert.equal(r.captures.length,3*rows(r).length);
+  for(const run of [0,1,2])
+    assert.deepEqual(r.captures.filter(c=>c.run===run).map(c=>c.id),rows(r).map(c=>c.id));
+  assert.ok(r.captures.every(c=>c.gpu===r.gpu||c.id.includes('-cpu-')&&!c.gpu));
   assert.ok(r.captures.every(c=>!c.run||c.status==='pass'));
 }
 const report={browser:b.browser,images:[],changed:0,pixels:0,outside:0,unexplained:0};
