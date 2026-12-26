@@ -40,6 +40,33 @@ function ranges(a,b){
   return spans;
 }
 
+// Compare a single version digit without masking the other characters. The
+// badge stays visible under the toast and blurs under the dialog's 6px filter.
+function versionChanges(cases){
+  return cases.map(t=>{
+    const {first,next,dpr,kind,spans}=t;
+    assert.equal(first.version.length,next.version.length);
+    const changed=Array.from(first.version,(_,i)=>i).filter(i=>first.version[i]!==next.version[i]);
+    assert.equal(changed.length,1,'Supply two releases differing by one digit');
+    const boxes=(entry,pad=0)=>[entry.first,entry.next].map(sample=>{
+      const index=sample.text.indexOf(sample.version)+changed[0];
+      const [x,y,w,h]=sample.glyphs[index];
+      // Include device pixel rounding at the glyph bounds and, only for
+      // the background badge, three standard deviations of the blur.
+      return [Math.floor((x-pad)*dpr)-1,Math.floor((y-pad)*dpr)-1,
+        Math.ceil((x+w+pad)*dpr)+1,Math.ceil((y+h+pad)*dpr)+1];
+    });
+    const digit=boxes(t);
+    const badge=kind==='row'||kind==='toast'
+      ?boxes(cases.find(c=>c.kind==='badge'&&c.width===t.width&&c.dpr===dpr),kind==='row'?18:0):[];
+    const inside=(span,regions)=>regions.some(([x,y,x2,y2])=>
+      span.x>=x&&span.x2<=x2&&span.y>=y&&span.y2<=y2);
+    const count=regions=>spans.filter(s=>inside(s,regions)).reduce((sum,s)=>sum+s.count,0);
+    return {id:t.id,digit:count(digit),badge:count(badge),
+      outside:spans.filter(s=>!inside(s,digit)&&!inside(s,badge))};
+  });
+}
+
 async function collect(folder,app,width,height,dpr){
   const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:dpr,locale:'ko-KR',
     timezoneId:'Asia/Seoul',reducedMotion:'reduce',serviceWorkers:'block'});
@@ -101,6 +128,11 @@ try{
   }
   assert.deepEqual(report.errors,[]);
   assert.ok(report.cases.every(t=>t.labelMatch&&t.boxMatch),'Text or box changed beyond its version');
+  report.changes=versionChanges(report.cases);
+  for(const item of report.changes){
+    assert.ok(item.digit>0,'No changed digit in '+item.id);
+    assert.deepEqual(item.outside,[],'Unexpected pixels in '+item.id);
+  }
 }finally{
   save('report.json',JSON.stringify(report,null,2));
   await browser.close();
