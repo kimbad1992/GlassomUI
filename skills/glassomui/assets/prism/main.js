@@ -231,7 +231,8 @@ function popupRect(){
 function setupPainter(){
   if(renderer||flat.matches||lost)return;
   try{
-    context=canvas.getContext('webgl2',{alpha:false,depth:false,stencil:false,antialias:false,desynchronized:true,powerPreference:'default'});
+    // The glass and the DOM text above it must share a compositor update.
+    context=canvas.getContext('webgl2',{alpha:false,depth:false,stencil:false,antialias:false,powerPreference:'default'});
     if(context)renderer=glassGPU(canvas,context);
     else renderer=glassCPU(canvas);
   }catch(e){console.warn(e);lost=true;}
