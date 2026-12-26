@@ -50,6 +50,11 @@ async function open(width,height,{scale=1,cpu=false,reduce=false}={}){
   await p.evaluate(()=>document.fonts.ready);
   await settle(p);
   assert.equal(await p.getAttribute('#desk','data-xg-style'),'tactile');
+  if(await p.getAttribute('html','data-initial-view')==='scroll'){
+    assert.equal(await p.getAttribute('#desk','data-page'),'scroll');
+    await p.click('[data-view=modules]');
+    await settle(p);
+  }
   if(cpu||process.env.REQUIRE_WEBGL)assert.equal(await p.getAttribute('#desk','data-xg-engine'),cpu?'canvas2d':'webgl2');
   return p;
 }
@@ -86,6 +91,73 @@ async function catalog(p){
   const icons=await p.locator('#sprite use').evaluateAll(list=>list.map(el=>el.getAttribute('href'))
     .filter(ref=>ref.startsWith('#xg-')&&document.querySelector(ref)));
   assert.equal(new Set(icons).size,24,'Each icon needs its own embedded SVG symbol');
+}
+
+async function scrolling(p,click){
+  const q=s=>p.locator(s);
+  const stopped=async()=>assert.equal(await q('#auto-scroll').getAttribute('aria-pressed'),'false');
+  await click('[data-view=scroll]');
+  await p.waitForFunction(()=>document.querySelector('#desk').dataset.xgBackground==='photo');
+  await audit(p,'scroll');
+  assert.equal(await q('.scroll-tools').getAttribute(p.viewportSize().width>850?'data-xg-pane':'data-xg-float'),'pill');
+  assert.equal(await q('#prints button').count(),12);
+  assert(await p.evaluate(()=>document.documentElement.scrollHeight>2*innerHeight));
+  if(p.viewportSize().width===393){
+    const portrait=p.viewportSize();
+    await p.setViewportSize({width:812,height:375});
+    await audit(p,'landscape');
+    assert(await p.evaluate(()=>{
+      const rect=s=>document.querySelector(s).getBoundingClientRect();
+      const nav=rect('[data-xg-tabs].xg-nav'),lens=rect('#scroll-lens'),bar=rect('.scroll-tools');
+      return nav.bottom<=lens.top&&lens.bottom<=bar.top&&bar.bottom<=innerHeight;
+    }),'Landscape controls overlap the glass preview');
+    await p.setViewportSize(portrait);
+    await settle(p);
+  }
+  await p.emulateMedia({reducedMotion:'reduce'});
+  await p.waitForFunction(()=>document.querySelector('#auto-scroll').disabled);
+  await click('#prints button:first-child');
+  assert.equal(await q('#backdrop-name').textContent(),'Long Exposure');
+  assert.equal(await q('#prints button[aria-pressed=true]').count(),1);
+  await click('#scroll-home');
+  await p.emulateMedia({reducedMotion:'no-preference'});
+  await p.waitForFunction(()=>!document.querySelector('#auto-scroll').disabled);
+  await click('#auto-scroll');
+  await p.waitForFunction(()=>window.scrollY>50);
+  for(const speed of ['2×','4×']){
+    await click('#speed');
+    assert.equal(await q('#speed').textContent(),speed);
+    assert.equal(await q('#auto-scroll').getAttribute('aria-pressed'),'true');
+  }
+  if(p.viewportSize().width===393){
+    const cdp=await p.context().newCDPSession(p);
+    const touch=(type,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:y?[{x:188,y}]:[]});
+    const before=await p.evaluate(()=>scrollY);
+    await touch('touchStart',610);
+    for(let i=1;i<=10;i++)await touch('touchMove',610-24*i);
+    await touch('touchEnd');
+    await cdp.detach();
+    await p.waitForFunction(start=>scrollY>start+120,before);
+  }else await p.mouse.wheel(0,110);
+  await p.waitForFunction(()=>document.querySelector('#auto-scroll').ariaPressed==='false');
+  await p.waitForFunction(()=>document.querySelector('#scroll-progress').value>0);
+  await click('#auto-scroll');
+  await q('#auto-scroll').press('PageDown');
+  await stopped();
+  await p.evaluate(()=>window.scrollTo({top:document.documentElement.scrollHeight-innerHeight-120,behavior:'instant'}));
+  await click('#auto-scroll');
+  await p.waitForFunction(()=>document.querySelector('#scroll-progress').value===100&&
+    document.querySelector('#auto-scroll').ariaPressed==='false');
+  await click('#auto-scroll');
+  await p.waitForFunction(()=>document.querySelector('#scroll-progress').value<10);
+  await click('#scroll-home');
+  await stopped();
+  await p.waitForFunction(()=>window.scrollY===0);
+  await click('#auto-scroll');
+  await click('[data-view=modules]');
+  await stopped();
+  assert.equal(await q('#scene-name').textContent(),'Long Exposure');
+  assert.equal(await p.evaluate(()=>window.scrollY),0);
 }
 
 async function journey(width,height,scale,cpu=false){
@@ -180,6 +252,7 @@ async function journey(width,height,scale,cpu=false){
     await click('#reset');
     if(cpu)assert(await q('#wave').isDisabled(),'A static fallback should not promise an animated lens');
     else await click('#wave');
+    await scrolling(p,click);
     console.log('Tactile',width,height,await q('#desk').getAttribute('data-xg-engine'),stats);
   }finally{await p.close()}
 }
@@ -192,10 +265,15 @@ async function cadence(){
       const info=gl?.getExtension('WEBGL_debug_renderer_info');
       return info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):'Unreported renderer';
     }));
-    for(const name of ['idle','hover','rest','pan','opacity']){
+    for(const name of ['idle','hover','rest','pan','opacity','scroll']){
       if(name==='pan')await p.click('[data-view=gallery]');
       if(name==='opacity')await p.click('[data-view=modules]');
+      if(name==='scroll'){
+        await p.click('[data-view=scroll]');
+        await p.click('#speed');await p.click('#speed');
+      }
       await p.waitForTimeout(950);
+      if(name==='scroll')await p.click('#auto-scroll');
       const result=await p.evaluate(async name=>{
         const card=document.querySelector('#wave'),r=card.getBoundingClientRect();
         const view=document.querySelector('#viewport'),slider=document.querySelector('#opacity');

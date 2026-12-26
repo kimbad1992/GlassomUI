@@ -94,11 +94,15 @@ def offline_prism():
     return source("window.html.in").replace("@@CONTENTS@@", contents)
 
 
-def offline_demo(kind="demo", photos=None, style=None):
+def offline_demo(kind="demo", photos=None, style=None, view=None):
     base = ASSETS / kind
     prefix = "" if kind == "demo" else "../demo/"
     read = lambda path: path.read_text(encoding="utf-8")
     html = read(base / "index.html")
+    if view:
+        if kind != "tactile" or view not in ("modules", "gallery", "scroll"):
+            raise ValueError("Unsupported initial Tactile view")
+        html = html.replace("<html ", f'<html data-initial-view="{view}" ', 1)
     if style:
         if kind not in ("demo", "catalog") or style not in ("prism", "dew", "tactile"):
             raise ValueError("Unsupported initial glass style")
@@ -149,18 +153,21 @@ def main():
     parser.add_argument("destination", type=Path, help="새 HTML 파일 또는 비어 있는 대상 디렉터리")
     parser.add_argument("--photos", type=Path, help="gallery에 넣을 mountain.jpg, city.jpg, forest.jpg가 있는 디렉터리")
     parser.add_argument("--style", choices=["prism", "dew", "tactile"], help="demo와 catalog의 시작 스타일")
+    parser.add_argument("--view", choices=["modules", "gallery", "scroll"], help="tactile의 시작 화면")
     args = parser.parse_args()
     if args.photos and args.platform != "gallery":
         parser.error("--photos는 gallery에만 쓸 수 있습니다.")
     if args.style and args.platform not in ("demo", "catalog"):
         parser.error("--style은 demo와 catalog에만 쓸 수 있습니다.")
+    if args.view and args.platform != "tactile":
+        parser.error("--view는 tactile에만 쓸 수 있습니다.")
     dest = args.destination.expanduser().absolute()
     if dest.is_symlink() or dest.resolve().is_relative_to(ASSETS.parent):
         parser.error("스킬 원본 밖의 새 경로를 지정하세요. 심볼릭 링크는 대상이 될 수 없습니다.")
     if args.platform not in SOURCES:
         if dest.suffix.lower() != ".html":
             parser.error("예시는 .html 파일 경로를 지정하세요.")
-        body = offline_prism() if args.platform == "prism" else offline_demo(args.platform, args.photos, args.style)
+        body = offline_prism() if args.platform == "prism" else offline_demo(args.platform, args.photos, args.style, args.view)
         dest.parent.mkdir(parents=True, exist_ok=True)
         with dest.open("x", encoding="utf-8") as stream:
             stream.write(body)

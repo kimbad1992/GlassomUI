@@ -60,12 +60,15 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -111,6 +114,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -241,25 +246,77 @@ private class TactileWave {
     }
 }
 
-private fun Modifier.tactileInput(press: TactileWave, wake: TactileWave) = pointerInput(press, wake) {
+// A single moving lens observes the latest position. Changes only invalidate drawing.
+private class TactileFlow {
+    private val lens = GlassOptics.Ripple()
+    private var position by mutableStateOf(Offset.Zero)
+    private var strength by mutableFloatStateOf(0f)
+    var target = Offset.Zero
+    var job: Job? = null
+
+    suspend fun follow(start: Offset, width: Float, height: Float, scale: MotionDurationScale?) {
+        var fast = start
+        var slow = start
+        var last = 0L
+        try {
+            do {
+                val now = withFrameNanos { it }
+                val speed = scale?.scaleFactor ?: 1f
+                if (speed <= 0f) break
+                val dt = if (last == 0L) 16f else (now - last) / 1_000_000f
+                last = now
+                val step = dt.coerceIn(0f, 64f) / (42f * speed)
+                val decay = exp(-step)
+                // Exact integration of two low-pass filters, also used by the web renderer.
+                slow = target + (slow - target + (fast - target) * step) * decay
+                fast = target + (fast - target) * decay
+                val lag = fast - slow
+                val distance = hypot(lag.x * width, lag.y * height)
+                position = slow
+                strength += (distance / hypot(distance, 24f) - strength) * (1f - exp(-step * .6f))
+            } while (strength > .001f || (target - slow).getDistanceSquared() > 1e-9f)
+        } finally {
+            strength = 0f
+        }
+    }
+
+    fun read(): GlassOptics.Ripple? {
+        if (strength == 0f) return null
+        lens.x = position.x
+        lens.y = position.y
+        lens.progress = 1f - strength
+        return lens
+    }
+}
+
+private fun Modifier.tactileInput(press: TactileWave, wake: TactileFlow) = pointerInput(press, wake) {
     coroutineScope {
-        var lastMove = -100L
+        val scale = coroutineContext[MotionDurationScale]
         awaitPointerEventScope {
             while (true) {
                 // Observe before descendants handle the gesture. Never consume input or block scrolling.
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 val pointer = event.changes.firstOrNull() ?: continue
                 val down = event.type == PointerEventType.Press
-                if (!down && (event.type != PointerEventType.Move || pointer.uptimeMillis - lastMove < 96)) continue
+                if (!down && (event.type != PointerEventType.Move || pointer.position == pointer.previousPosition)) continue
                 if (size.width == 0 || size.height == 0) continue
                 val x = pointer.position.x / size.width
                 val y = pointer.position.y / size.height
                 if (x !in 0f..1f || y !in 0f..1f) continue
-                val wave = if (down) press else wake
-                if (!down) lastMove = pointer.uptimeMillis
-                val duration = if (down) (minOf(size.width, size.height) * 3.2f / density).toInt().coerceIn(380, 780) else 385
-                wave.job?.cancel()
-                wave.job = launch { wave.start(x, y, duration) }
+                if (down) {
+                    val duration = (minOf(size.width, size.height) * 3.2f / density).toInt().coerceIn(380, 780)
+                    press.job?.cancel()
+                    press.job = launch { press.start(x, y, duration) }
+                } else {
+                    wake.target = Offset(x, y)
+                    if (wake.job?.isActive != true) {
+                        val prev = pointer.previousPosition
+                        val start = Offset((prev.x / size.width).coerceIn(0f, 1f), (prev.y / size.height).coerceIn(0f, 1f))
+                        val w = size.width / density
+                        val h = size.height / density
+                        wake.job = launch { wake.follow(start, w, h, scale) }
+                    }
+                }
             }
         }
     }
@@ -436,7 +493,7 @@ fun Modifier.glassomPane(
         state.optics.supportsRefraction() && (role == GlassOptics.Role.PANE || role == GlassOptics.Role.DOCK) &&
         (depth == 0 || frostLevel == 1f)
     val press = if (interactive) remember { TactileWave() } else null
-    val wake = if (interactive) remember { TactileWave() } else null
+    val wake = if (interactive) remember { TactileFlow() } else null
 
     this
         .then(if (press != null && wake != null) Modifier.tactileInput(press, wake) else Modifier)

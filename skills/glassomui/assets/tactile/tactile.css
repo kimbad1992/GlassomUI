@@ -13,7 +13,7 @@ body { margin:0; }
 #desk h1 { display:flex; align-items:center; gap:10px; font-size:27px; letter-spacing:-.048em; font-weight:735; }
 .mark { width:36px; height:36px; }
 i[data-icon] { font:inherit; display:inline-flex; flex:none; }
-#desk .xg-nav { top:var(--top); width:242px; }
+#desk .xg-nav { top:var(--top); width:354px; }
 #desk[data-page=modules] .xg-nav { position:absolute; top:0; bottom:auto; }
 #desk .xg-nav .xg-icon { font-size:18px; }
 #desk .xg-nav button { font-size:15px; gap:7px; }
@@ -97,6 +97,53 @@ i[data-icon] { font:inherit; display:inline-flex; flex:none; }
 #desk[data-page=gallery][data-xg-render=solid] { background:transparent; }
 #desk[data-page=gallery][data-xg-render=solid] h1 { background:var(--xg-paper); color:var(--xg-ink); border-radius:24px; padding:6px 10px; text-shadow:none; }
 
+/* Native document scroll. Keep one pane still while the others cross the same scene. */
+#scroll-study {
+  display:grid; grid-template-columns:minmax(0, .89fr) minmax(0, 1.11fr);
+  align-items:start; gap:clamp(20px,3.2vw,52px); padding:clamp(34px,6vh,80px) 0 78px;
+}
+.scroll-stage { position:sticky; top:max(98px,15vh); display:grid; gap:20px; min-width:0; }
+#scroll-lens {
+  min-height:clamp(260px,44vh,460px); display:flex; flex-direction:column;
+  align-items:stretch; justify-content:space-between; gap:42px;
+}
+.scroll-kicker { display:flex; gap:9px; align-items:center; font-size:16px; font-weight:610; }
+.scroll-kicker .xg-icon { font-size:21px; }
+#scroll-lens h2 { font-size:clamp(38px,4.2vw,64px); font-weight:680; line-height:1.1; letter-spacing:-.052em; }
+#scroll-lens p { font-size:clamp(14px,1.1vw,17px); margin-top:10px; color:inherit; font-weight:520; }
+#desk[data-page=scroll][data-xg-render=lens] h1 { color:white; text-shadow:0 1px 4px #081221,0 1px 8px #051224cc; }
+#desk[data-page=scroll][data-xg-theme=dark] :is(#scroll-lens,.print-caption) { text-shadow:0 1px 6px #030615bc; }
+#desk[data-page=scroll][data-xg-theme=light] :is(#scroll-lens,.print-caption) { text-shadow:0 1px 5px #fffe; }
+.scroll-tools { display:flex; align-items:center; gap:10px; padding:7px; min-width:0; }
+.scroll-tools .xg-btn { min-height:44px; font-size:14px; padding-inline:17px; gap:7px; white-space:nowrap; }
+.scroll-tools [data-icon] { font-size:18px; }
+#auto-scroll { min-width:126px; }
+#speed { min-width:44px; min-height:44px; border-radius:24px; font-size:16px; font-weight:670; }
+#scroll-home { font-size:22px; width:44px; height:44px; }
+#scroll-progress { flex:1; width:0; height:6px; min-width:14px; border:0; appearance:none; border-radius:8px; overflow:hidden; color:var(--xg-progress); background:color-mix(in srgb,currentColor 20%,transparent); }
+#scroll-progress::-webkit-progress-bar { background:transparent; }
+#scroll-progress::-webkit-progress-value { background:var(--xg-progress); border-radius:8px; }
+#scroll-progress::-moz-progress-bar { background:var(--xg-progress); border-radius:8px; }
+#prints { gap:22px; }
+#prints .xg-card {
+  padding:14px; display:grid; grid-template-columns:minmax(0,39%) minmax(0,1fr); align-items:stretch;
+  gap:clamp(12px,1.6vw,24px); text-align:left; width:100%; scroll-margin-block:106px;
+}
+#prints canvas { display:block; width:100%; height:100%; aspect-ratio:1.2; object-fit:cover; border-radius:calc(var(--xg-radius) - 10px); }
+#prints .wide { grid-template-columns:minmax(0,1fr); gap:12px; }
+#prints .wide canvas { aspect-ratio:2.12; height:auto; }
+.print-caption { display:flex; gap:9px; align-items:center; justify-content:space-between; padding:10px 10px 10px 0; }
+.wide .print-caption { padding:4px 12px 10px; }
+.print-caption > span { display:grid; gap:5px; }
+.print-caption small { font-size:14px; font-weight:550; color:inherit; }
+.print-caption strong { font-size:clamp(21px,2.08vw,32px); line-height:1.09; letter-spacing:-.038em; font-weight:655; }
+.print-caption .xg-icon { flex:none; font-size:24px; }
+#prints [aria-pressed=true] .xg-icon { color:var(--xg-accent); }
+@media (min-width:851px) and (max-height:550px) {
+  .scroll-stage { top:80px; gap:10px; }
+  #scroll-lens { min-height:190px; gap:20px; }
+}
+
 /* Working examples, composed from the public kit. */
 #modules { padding:clamp(28px,calc(18vh - 105px),76px) 0 max(26px,env(safe-area-inset-bottom)); }
 #modules > .xg-grid { gap:22px; align-items:start; }
@@ -130,10 +177,10 @@ i[data-icon] { font:inherit; display:inline-flex; flex:none; }
   #desk > header { max-width:none; height:48px; }
   #desk h1 { font-size:24px; gap:7px; }
   .mark { width:31px; height:31px; }
-  #desk .xg-nav { top:auto; bottom:max(14px,env(safe-area-inset-bottom)); width:min(244px,calc(100% - 32px)); }
+  #desk .xg-nav { top:auto; bottom:max(14px,env(safe-area-inset-bottom)); width:min(326px,calc(100% - 32px)); }
   #desk .xg-nav button { font-size:13px; gap:3px; height:52px; }
   #desk .xg-nav .xg-icon { font-size:21px; }
-  #desk[data-page=modules] .xg-nav { top:64px; width:min(292px,100%); }
+  #desk[data-page=modules] .xg-nav { top:64px; width:min(346px,100%); }
   #desk[data-page=modules] .xg-nav button { flex-direction:row; height:44px; font-size:15px; gap:8px; }
   #desk[data-page=modules] .xg-nav .xg-icon { font-size:18px; }
   #desk .xg-actions { gap:9px; }
@@ -146,6 +193,15 @@ i[data-icon] { font:inherit; display:inline-flex; flex:none; }
   .pan-tools { bottom:calc(94px + env(safe-area-inset-bottom)); gap:12px; font-size:13px; }
   #viewport { --w:clamp(270px,76vw,410px); }
   #collection { padding-block:90px 188px; }
+  #scroll-study { grid-template-columns:minmax(0,1fr); gap:18px; padding:28px 0 calc(186px + env(safe-area-inset-bottom)); }
+  .scroll-stage { position:static; }
+  #scroll-lens { min-height:clamp(236px,32vh,340px); }
+  .scroll-tools { position:fixed; left:50%; translate:-50% 0; bottom:calc(92px + env(safe-area-inset-bottom)); width:min(410px,calc(100% - 32px)); z-index:6; gap:6px; }
+  #prints { gap:16px; }
+  #prints .xg-card { padding:11px; scroll-margin-block:24px 175px; }
+  .print-caption { padding:6px 4px 6px 0; }
+  .wide .print-caption { padding:4px 8px 8px; }
+  #desk[data-page=scroll] .xg-toast { bottom:calc(162px + env(safe-area-inset-bottom)); }
 }
 @media (max-width:370px) {
   #desk { --side:12px; }
@@ -156,10 +212,41 @@ i[data-icon] { font:inherit; display:inline-flex; flex:none; }
   .wave-caption > span { font-size:13px; }
   .button-row button { padding-inline:10px; }
   #sprite { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  #desk[data-page=modules] .xg-nav button { font-size:14px; gap:5px; }
+  .scroll-tools .xg-btn { font-size:13px; padding-inline:12px; }
+  #auto-scroll { min-width:110px; }
+  .print-caption { gap:3px; }
+  .print-caption strong { font-size:19px; }
+  .print-caption small { font-size:12px; }
 }
 @media (max-height:650px) and (min-width:851px) {
   #desk { --top:12px; }
   #modules { padding-top:24px; }
+}
+/* With little vertical space, keep the navigation above the lens and the player below it. */
+@media (max-width:850px) and (max-height:505px) {
+  #desk[data-page=scroll] { --top:max(12px,env(safe-area-inset-top)); }
+  #desk[data-page=scroll] .xg-nav { top:calc(var(--top) - 4px); bottom:auto; width:min(310px,calc(100% - 270px)); }
+  #desk[data-page=scroll] .xg-nav button { flex-direction:row; height:44px; gap:6px; font-size:14px; }
+  #desk[data-page=scroll] .xg-nav .xg-icon { font-size:18px; }
+  #scroll-study { padding-block:14px calc(100px + env(safe-area-inset-bottom)); }
+  #scroll-lens { min-height:clamp(140px,100dvh - 174px,236px); padding-block:16px; gap:12px; }
+  #scroll-lens h2 { font-size:34px; }
+  .scroll-tools { bottom:max(12px,env(safe-area-inset-bottom)); }
+  #prints .xg-card { scroll-margin-block:76px 96px; }
+  #desk[data-page=scroll] .xg-toast { bottom:calc(80px + env(safe-area-inset-bottom)); }
+}
+@media (max-width:600px) and (max-height:505px) {
+  #desk[data-page=scroll] h1 { opacity:0; }
+  #desk[data-page=scroll] .xg-nav { left:var(--side); transform:none; width:min(310px,calc(100% - 2 * var(--side) - 114px)); }
+}
+@media (max-width:455px) and (max-height:505px) {
+  #desk[data-page=scroll] .xg-nav button { flex-direction:column; font-size:12px; gap:2px; }
+}
+@media (min-width:851px) and (max-height:372px) {
+  #scroll-study { padding-top:14px; }
+  #scroll-lens { min-height:150px; padding-block:14px; gap:10px; }
+  #scroll-lens h2 { font-size:34px; }
 }
 @media (forced-colors:active) {
   #desk #wave,#collection button { text-shadow:none; }

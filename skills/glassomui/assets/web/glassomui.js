@@ -66,63 +66,96 @@ function mount(root, config={}) {
   const currentStyle=()=>dew?'dew':tactile?'tactile':'prism';
   const opacities={prism:50,dew:50,tactile:50};
   const items=new Map();
-  // 한 판에 클릭 한 번과 이동 궤적 두 점만 둔다. 직전 프레임의 좌표를 재사용해
-  // 포인터 이벤트에서는 레이아웃을 읽지 않고 스크롤 중에도 파동의 중심을 보존한다.
+  // 누른 위치에서만 파동을 만든다. 이동 이벤트는 판 안의 목표 위치만 갱신한다.
+  // 직전 프레임의 좌표를 재사용해 포인터 이벤트에서 레이아웃을 읽지 않는다.
   const ripples=new Map();
   let wakeTime=0;
+  function outerPane(target){
+    let node=target?.closest?.(paneSelector);
+    for(let parent;(parent=node?.parentElement?.closest(paneSelector));)node=parent;
+    return node;
+  }
+  function releaseLight(event){
+    if(!ripples.size||event.type==='pointerup'&&event.pointerType!=='touch')return;
+    const node=outerPane(event.target),p=ripples.get(node);
+    if(!p?.inside||event.type==='pointerout'&&node===outerPane(event.relatedTarget))return;
+    p.inside=false;p.time=performance.now();
+    if(p.time-p.frame>80)p.frame=p.time;
+    request();
+  }
   function followLight(event){
     if(!tactile||!renderer.hasGL||!enabledMotion()||state.contrast||opaque.matches)return;
     const key=event.type==='click',press=event.type==='pointerdown'||key;
-    if(key&&event.detail!==0||event.target.closest?.('[data-xg-opacity]'))return;
-    let node=event.target.closest?.(paneSelector);
-    for(let parent; (parent=node?.parentElement?.closest(paneSelector));)node=parent;
+    if(key?event.detail!==0:press&&event.button!==0)return;
+    if(event.target.closest?.('[data-xg-opacity]'))return;
+    const node=outerPane(event.target);
     const area=items.get(node)?.paneArea;
     if(!area?.width||!area.height)return;
     const x=key?.5:clamp((event.clientX-area.left)/area.width,0,1);
     const y=key?.5:clamp((event.clientY-area.top)/area.height,0,1);
     const time=performance.now();
     let p=ripples.get(node);
-    if(!p){
-      const life=clamp(Math.min(area.width,area.height)*3.2,380,780);
-      p={x,y,time,life,frame:time,dx:0,dy:0,gain:0,press:null,trail:null,last:null};
+    if(!p||!p.inside&&time-p.time>=800){
+      p={x,y,time,frame:time,fx:x,fy:y,sx:x,sy:y,vx:0,vy:0,gain:0,focus:0,inside:false,press:null};
       ripples.set(node,p);
-    }else if(!press&&p.x===x&&p.y===y)return;
-    if(press)p.press={x,y,time,life:p.life,force:1};
-    else if(!p.trail||time-p.trail.time>=96){
-      const speed=Math.hypot((x-p.x)*area.width,(y-p.y)*area.height)/Math.max(8,time-p.time);
-      p.last=p.trail;
-      p.trail={x,y,time,life:Math.min(385,p.life),force:.23+.28*Math.min(1,speed)};
-    }
-    p.x=x;p.y=y;p.time=time;
+    }else if(!press&&p.inside&&p.x===x&&p.y===y)return;
+    if(press)p.press={x,y,time,life:clamp(Math.min(area.width,area.height)*3.2,380,780)};
+    if(!key){p.x=x;p.y=y;p.inside=true}
+    if(time-p.frame>80)p.frame=time;
+    p.time=time;
     request();
   }
   function advanceLight(){
     wakeTime=performance.now();
+    let active=false;
     for(const [node,p] of ripples){
-      if(wakeTime-p.time>=p.life||!items.get(node)?.paneNear){
+      const pane=items.get(node);
+      const still=wakeTime-p.time>=800;
+      if(!pane?.paneNear||still&&!p.inside){
         ripples.delete(node);
         continue;
       }
-      // 부드러운 벡터 보간. 중앙을 통과할 때에도 광원 각도가 반 바퀴 튀지 않는다.
-      const k=1-Math.exp(-(wakeTime-p.frame)/62);
-      const dx=p.x-.5,dy=p.y-.5,dist=Math.hypot(dx,dy,.14);
-      p.dx+=(dx/dist-p.dx)*k;p.dy+=(dy/dist-p.dy)*k;
-      p.gain+=(1-p.gain)*k;p.frame=wakeTime;
+      if(p.press&&wakeTime-p.press.time>=p.press.life)p.press=null;
+      if(still){
+        // Keep the settled lens aligned with the resting pointer with no animation loop.
+        p.fx=p.sx=p.x;p.fy=p.sy=p.y;p.focus=1;p.vx=p.vy=p.gain=0;
+        continue;
+      }
+      // 응답 시간이 다른 두 위치의 차이가 이동 방향과 속도를 준다. 이벤트마다
+      // 진폭을 더하지 않으므로 입력 빈도와 무관하고 정지하면 저절로 가라앉는다.
+      // 두 단을 함께 적분한다. 위치와 기울기가 끊기지 않도록 프레임 간격을 시간으로 쓴다.
+      const dt=clamp(wakeTime-p.frame,0,64),step=dt/42,decay=Math.exp(-step);
+      p.sx=p.x+(p.sx-p.x+(p.fx-p.x)*step)*decay;
+      p.sy=p.y+(p.sy-p.y+(p.fy-p.y)*step)*decay;
+      p.fx=p.x+(p.fx-p.x)*decay;p.fy=p.y+(p.fy-p.y)*decay;
+      const dx=(p.fx-p.sx)*pane.paneArea.width,dy=(p.fy-p.sy)*pane.paneArea.height;
+      const inv=1/Math.hypot(dx,dy,24);
+      p.vx=dx*inv;p.vy=dy*inv;
+      p.gain+=(Math.hypot(p.vx,p.vy)-p.gain)*(1-Math.exp(-dt/88));
+      const target=p.inside?1:0;
+      p.focus+=(target-p.focus)*(1-Math.exp(-dt/128));
+      p.frame=wakeTime;
+      if(p.press||p.gain>.001||Math.abs(p.x-p.sx)+Math.abs(p.y-p.sy)>.00001||
+         node.dataset.xgFinish==='spectrum'&&Math.abs(p.focus-target)>.002)active=true;
     }
-    return ripples.size>0;
+    return active;
   }
   function beamAt(el,area){
     const finish=el.dataset.xgFinish,mode=finish==='spectrum'?1:finish==='clear'?-1:0;
     const angle=mode===1?-2.21:area.width*.011+area.height*.005;
     const beam=[Math.cos(angle),Math.sin(angle),mode,0],p=ripples.get(el);
     if(!p)return beam;
-    const fade=1-smooth(clamp((wakeTime-p.time-100)/(p.life-100),0,1));
-    beam[3]=p.gain*fade;
-    beam[0]=beam[0]*(1-beam[3])+p.dx*fade;
-    beam[1]=beam[1]*(1-beam[3])+p.dy*fade;
-    for(const hit of [p.press,p.trail,p.last]){
-      if(hit&&wakeTime-hit.time<hit.life)beam.push(hit.x,hit.y,(wakeTime-hit.time)/hit.life,hit.force);
-    }
+    const tap=p.press,u=tap?(wakeTime-tap.time)/tap.life:1;
+    const presence=mode===1?smooth(p.focus):0;
+    if(!tap&&presence===0&&p.gain<=.001&&Math.abs(p.vx)+Math.abs(p.vy)<.001)return beam;
+    const glint=.56*smooth(clamp(u/.12,0,1))*(1-smooth(clamp((u-.12)/.78,0,1)));
+    const dx=p.sx-.5,dy=p.sy-.5,d=Math.hypot(dx,dy,.21);
+    const tx=(tap?.x??.5)-.5,ty=(tap?.y??.5)-.5,t=Math.hypot(tx,ty,.21);
+    const point=mode===1?presence:.28*p.gain*(1-glint),spark=glint*(1-presence);
+    beam[3]=point+spark;
+    beam[0]=beam[0]*(1-beam[3])+dx/d*point+tx/t*spark;
+    beam[1]=beam[1]*(1-beam[3])+dy/d*point+ty/t*spark;
+    beam.push(tap?.x??0,tap?.y??0,u,tap?1:0,p.sx,p.sy,p.vx,p.vy);
     return beam;
   }
 
@@ -1429,11 +1462,11 @@ const RasterLens=(()=>{
    const spot=ramp(.23,1,facing),back=ramp(.55,1,-facing);
    const glint=peak((d-.66)/Math.max(1/ratio,1.15)),lip=peak((d-.36*bevel)/Math.max(1.4,.2*bevel));
    const light=clamp(-nx*(.78-.34*v)-.55*ny*(.48+u),0,1);
-   const shine=(.055+.23*light+.13*back)*glint+(.035+.1*light)*f+
-     lip*(.035+light*light*(mode===-1?.75:.21))*(foil?.3:1);
+   const shine=(mode===-1?1:.76)*((.055+.23*light+.13*back)*glint+(.035+.1*light)*f+
+     lip*(.035+light*light*(mode===-1?.75:.21))*(foil?.3:1));
    const hue=1.987+.47*(.768*u-.64*v)/len+.065*arc+.04*wave*f;
-   const energy=mode===-1?0:power*(foil?1:.29)*(.12+.93*spot+.4*back);
-   const glow=energy*(.9*glint+skin*skin*skin*(foil?1.27:.52));
+   const energy=mode===-1?0:power*(foil?.28:.19)*(.12+.93*spot+.4*back);
+   const glow=energy*(.62*glint+skin*skin*skin*(foil?.65:.43));
    for(let k=0;k<3;k++){
      const t=hue-k/3,color=ramp(1,2,Math.abs((t-Math.floor(t))*6-3));
      const bg=mid[k]+mist*(envOut[k]-mid[k]);
@@ -2017,18 +2050,18 @@ function damage(before,after,w,h,sx,sy){
    outCol=vec4(rgb,coverage);
  }`;
  // ── Tactile ──
- // 판별로 빛의 방향, 마감(-1 맑음, 0 기본, 1 스펙트럼), 강도와 최대 세 파동을 전송한다.
+ // 판별로 빛의 방향, 마감(-1 맑음, 0 기본, 1 스펙트럼), 강도, 마지막 누르기와 연속 이동을 전송한다.
  // 스펙트럼 또는 파동이 있는 판만 내부까지 굴절하고 나머지 중앙은 flat을 공유한다.
  const tactileVert=`#version 300 es
- uniform vec4 area[${PLATES}],focus[${PLATES}],impacts[${PLATES*3}],frame;
+ uniform vec4 area[${PLATES}],focus[${PLATES}],motion[${PLATES*2}],frame;
  uniform vec2 shape[${PLATES}];
  uniform float pixel;
- flat out vec4 rect,beam,hit0,hit1,hit2;
+ flat out vec4 rect,beam,press,flow;
  flat out float radius;
  void main(){
    rect=area[gl_InstanceID];beam=focus[gl_InstanceID];radius=shape[gl_InstanceID].x;
-   int k=gl_InstanceID*3;
-   hit0=impacts[k];hit1=impacts[k+1];hit2=impacts[k+2];
+   int k=gl_InstanceID*2;
+   press=motion[k];flow=motion[k+1];
    int i=gl_VertexID,corner=(i/2)%4;
    vec2 unit=vec2(corner==1 || corner==2 ? 1. : 0.,corner>=2 ? 1. : 0.);
    vec2 px=rect.xy+unit*rect.zw+(1.-2.*unit)*(i%2==0 ? -pixel : shape[gl_InstanceID].y);
@@ -2036,7 +2069,7 @@ function damage(before,after,w,h,sx,sy){
  }`;
  const tactileFrag=`#version 300 es
  precision highp float;
- flat in vec4 rect,beam,hit0,hit1,hit2;
+ flat in vec4 rect,beam,press,flow;
  flat in float radius;
  uniform vec4 frame,coat;
  uniform vec3 grid;
@@ -2054,14 +2087,20 @@ function damage(before,after,w,h,sx,sy){
  vec3 swell(vec4 hit,vec2 a,vec2 h,float scale){
    vec2 delta=a-(2.*hit.xy-1.)*h;
    float r=length(delta);
-   float u=hit.z,life=hit.w>.9?1.:.69;
-   float fade=max(0.,1.-u/life);
-   float strength=smoothstep(0.,.072,u)*fade*fade*hit.w;
+   float u=hit.z,fade=1.-u;
+   float strength=smoothstep(0.,.072,u)*fade*fade;
    float phase=(r-u*scale*2.7)/(.24*scale+5.);
    float slope=sin(2.7*phase)*bell(phase*.82);
    float crest=bell((phase-.46)*4.)-.62*bell((phase+.45)*4.);
-   float ring=hit.w>.9?bell((r-u*scale*.59)/1.65)*(1.-smoothstep(.08,.39,u)):0.;
-   return vec3(delta/(r+4.)*slope*strength*.26*scale,crest*strength*.27+.32*ring);
+   float ring=bell((r-u*scale*.59)/1.65)*smoothstep(0.,.028,u)*(1.-smoothstep(.08,.39,u));
+   return vec3(delta/(r+4.)*slope*strength*.26*scale,crest*strength*.23+.26*ring);
+ }
+ // The gradient of one broad, tilted Gaussian moves with the cursor. No timer
+ // or radial phase here. Reversing direction continuously reverses the slope.
+ vec3 drift(vec4 drag,vec2 a,vec2 h,float scale){
+   vec2 q=(a-(2.*drag.xy-1.)*h)/(.62*scale+6.);
+   float along=dot(q,drag.zw),weight=exp2(-dot(q,q));
+   return vec3((drag.zw-1.3863*q*along)*(.055*scale),.048*along)*weight;
  }
  void main(){
    vec2 px=frame.xy+vec2(gl_FragCoord.x,grid.z-gl_FragCoord.y)*grid.xy;
@@ -2085,40 +2124,60 @@ function damage(before,after,w,h,sx,sy){
    float skin=1.-smoothstep(0.,reach,d);
    float wave=sin(dot(v,vec2(8.1,6.7))+4.*v.x*v.y+2.*f+dot(beam.xy,v)*1.3);
    vec2 bend=n*ray+t*ray*(.24*along+.17*arc)+v*skin*1.8*(1.-f);
-   // The wider spectral sample has a secondary caustic inside the clear bevel.
-   // It follows the light, with no time input and no deformation of the foreground.
-   vec2 curl=vec2(0.);
-   if(foil>.0){
-     // Broad, continuous curvature through the interior, independent of the nearest edge.
-     vec2 axis=beam.xy*(.41+.28*beam.w);
-     vec2 tilt=v*.97-axis;
-     curl=sin(v.yx*vec2(6.8,8.4)+v*3.2+axis*2.4+sin(v*5.3+axis));
-     float dome=1./(1.+dot(tilt,tilt)*3.2);
-     bend+=min(29.,small*.21)*(curl*(.27+skin*.5)+tilt*dome*(1.45+beam.w)+v*skin*.5);
-   }
+   // Interpolate surface slopes, not the position of the light source. Entering
+   // from the far side must not send a flash across the whole pane.
    float scale=clamp(small,14.,152.);
+   vec2 curl=vec2(0.),tilt=vec2(0.);
+   float dome=0.;
+   if(foil>.0){
+     vec2 anchor=2.*flow.xy-1.;
+     tilt=(v-anchor)*vec2(1.18,1.);
+     vec2 axis=anchor*.59+.06*flow.zw;
+     vec2 fold=v-axis;
+     vec2 rest=sin(v.yx*vec2(6.2,5.9)+v*vec2(2.8,-1.9)+sin(v*4.9));
+     curl=sin(fold.yx*vec2(5.2,5.7)+fold*vec2(2.45,-2.15)+
+              sin(v*vec2(4.6,3.8)-axis.yx*2.)*.92+vec2(.44,-.75));
+     dome=1./(1.+1.65*dot(tilt,tilt));
+     vec2 base=rest*(.063+.043*skin)+v*(.26/(1.+1.68*dot(v,v)));
+     vec2 lens=curl*(.088+.04*skin)+tilt*dome*.53+.045*anchor+.026*rest;
+     bend+=scale*mix(base,lens,beam.w);
+   }
    vec3 pressure=vec3(0.);
-   if(hit0.w>0.)pressure+=swell(hit0,a,h,scale);
-   if(hit1.w>0.)pressure+=swell(hit1,a,h,scale);
-   if(hit2.w>0.)pressure+=swell(hit2,a,h,scale);
+   if(press.w>0.)pressure+=swell(press,a,h,scale);
+   if(dot(flow.zw,flow.zw)>0.)pressure+=drift(flow,a,h,scale);
    bend+=pressure.xy;
    vec2 uv=(px-bend)/size;
    float lod=min(2.6,f*f*2.5);
    vec3 scene=textureLod(photo,uv,lod).rgb;
-   if(power>0. && (f>.01||foil>0.||hit0.w>0.)){
-     vec2 shift=clamp(.09*bend+.08*n*ray,vec2(-3.2),vec2(3.2))/size;
+   if(power>0. && (f>.01||foil>0.||press.w>0.)){
+     vec2 shift=clamp((.09-.038*foil*(1.-f))*bend+.08*n*ray,vec2(-3.2),vec2(3.2))/size;
      vec2 split=vec2(textureLod(photo,uv-shift,lod).r,textureLod(photo,uv+shift,lod).b);
      scene.rb=mix(scene.rb,split,power*(.67+.33*foil));
    }
    if(fog>0.)scene=mix(scene,textureLod(soft,uv,0.).rgb,fog);
    if(frostBoost>.001)scene=mix(scene,textureLod(soft,uv,2.15).rgb,frostBoost*.94);
    vec3 rgb=scene*coat.a+coat.rgb;
-   if(hit0.w>0.)rgb+=pressure.z*power*mix(vec3(1.),band(.93+dot(v,vec2(.2,-.28))),.45*power);
-   if(foil>0.&&beam.w>0.){
-     // 곡면의 경사에 맞춰 반사광을 가장자리에서 판 안쪽까지 잇는다.
-     float line=dot(v-beam.xy*.69,vec2(1.,.32))+.14*curl.y+.005*bend.x;
-     float flash=bell(line*3.4)*beam.w*(.78+.22*curl.x);
-     rgb+=power*flash*(.68*rgb+.13*vec3(.96,.9,1.))*(1.-.7*rgb);
+   if(press.w>0.)rgb+=pressure.z*power*mix(vec3(1.),band(.93+dot(v,vec2(.2,-.28))),.45*power);
+   else rgb+=pressure.z*power;
+   if(foil>0.&&power>0.){
+     // The refracted surface also defines the angle of the reflected spectrum.
+     vec2 slope=bend/scale;
+     vec2 opt=tilt+1.18*slope+.08*curl;
+     float tangent=dot(opt,vec2(.92,-.39));
+     float normal=dot(opt,vec2(.39,.92))-.23*tangent*tangent+.16*curl.y;
+     float crest=normal+.18;
+     float spread=bell(tangent*.96);
+     vec3 tint=band(.68-.38*tangent-.18*normal+.24*slope.y+.29*beam.x);
+     float broad=bell(crest*2.35),fine=bell(crest*14.);
+     float caustic=spread*(.34*broad+.27*fine+.10*bell((crest-.58)*6.));
+     float angle=v.y+.29*v.x+.37+.82*slope.y;
+     float haze=(.12*bell(3.1*angle)+.076*bell(14.*angle))*bell((v.x+.27)*1.25);
+     float energy=power*smoothstep(0.,.15*scale,d);
+     vec3 light=mix(tint,vec3(1.),.06+.38*fine);
+     vec3 film=haze*band(.71+.43*v.x+.36*slope.x)+light*caustic*beam.w;
+     float cover=haze+caustic*beam.w;
+     rgb*=1.-energy*(cover-film)*.48;
+     rgb+=energy*(film*(1.-rgb)+.46*dome*beam.w*rgb*(1.-rgb));
    }
    if(d<reach){
      vec2 dir=v*inversesqrt(max(.001,dot(v,v)));
@@ -2127,7 +2186,7 @@ function damage(before,after,w,h,sx,sy){
      float tone=.968+.446*sweep+.05*arc+.039*wave*f;
      vec3 color=band(tone);
      float wide=smoothstep(70.,126.,small);
-     float hot=power*(1.-media)*mix(.30+.50*beam.w,.77+.23*wide,foil);
+     float hot=power*(1.-media)*mix(.19+.32*beam.w,.18+.10*wide,foil);
      float glint=bell((d-.66)/max(.58*pixel,.61));
      float lip=bell((d-bevel*(.36+.06*along))/max(.72,.098*bevel));
      float light=clamp(-n.x*(.78-.34*v.y)-.55*n.y*(.48+v.x),0.,1.);
@@ -2135,17 +2194,15 @@ function damage(before,after,w,h,sx,sy){
      // 두꺼운 왼쪽 반사와 오른쪽 위의 짧은 하이라이트. 사진 타일은 색 번짐 없이 이 광택만 남긴다.
      float shine=(.055+.23*light+.13*back)*glint+(.035+.1*light)*f;
      shine+=lip*(.035+light*light*(.21+.54*media))*(1.-.7*foil);
-     rgb=rgb*(1.-.17*bell((d-.68*bevel)/max(1.,.19*bevel))*skin)+shine;
+     rgb=rgb*(1.-mix(.11,.17,media)*bell((d-.68*bevel)/max(1.,.19*bevel))*skin)+shine*mix(.76,1.,media);
      // 빛이 닿는 좁은 곳만 분광한다. 넓은 안쪽 빛은 초점 거리 끝에서 매끄럽게 사라진다.
      float ridge=bell((d-bevel*(.21+.16*wave+.14*arc))/max(.72,.072*bevel));
-     float focus=1.48+.62*wave+dot(curl,vec2(.72,.58))+pressure.z*3.;
-     float caustic=bell((d-bevel*focus)/max(1.,bevel*.125))*skin*wide*foil;
      float energy=hot*(.055+1.09*spot*spot+.19*back+.1*beam.w);
-     float brightness=energy*(.87*glint+.64*ridge+.58*caustic+glow*(.45+.76*foil));
+     float brightness=energy*(.59*glint+.52*ridge+glow*(.43+.26*foil));
      // A transmissive colour filter keeps the spectrum visible on pearl-white surfaces.
      rgb*=1.-(1.-color)*min(.80,.70*brightness);
      rgb+=color*brightness*(1.-.40*rgb);
-     rgb+=vec3(1.,.96,1.)*energy*energy*(glint*.38+ridge*.14+caustic*.23);
+     rgb+=vec3(1.,.96,1.)*energy*energy*(glint*.34+ridge*.12);
    }
    outCol=vec4(rgb,1.-smoothstep(-.8*pixel,.8*pixel,sd));
  }`;
@@ -2676,7 +2733,7 @@ function damage(before,after,w,h,sx,sy){
      tactile(){
        const material=['area','frame','grid','size','photo','soft','frostBoost','fog','coat'];
        return {base:link(flat,[...material,'bg','bare'],sh(gl.VERTEX_SHADER,tiles)),
-         loc:link(tactileFrag,[...material,'shape','focus','impacts','pixel','power','open'],sh(gl.VERTEX_SHADER,tactileVert)),
+         loc:link(tactileFrag,[...material,'shape','focus','motion','pixel','power','open'],sh(gl.VERTEX_SHADER,tactileVert)),
          lens:link(bubble,[...drop,'power','knob'],sh(gl.VERTEX_SHADER,quad))};
      },
      prism(){
@@ -2744,7 +2801,7 @@ function damage(before,after,w,h,sx,sy){
  // 평평한 가운데와 휘어진 둘레를 나눠 그린다. 서로 겹치지 않는 판은 한 번의 호출로 묶고, 겹치면 문서의 순서를 지킨다.
  function plates(list,pixel){
    for(let from=0;from<list.length;){
-     const flats=[],sizes=[],areas=[],shapes=[],batch=[],beams=[],impacts=[];
+     const flats=[],sizes=[],areas=[],shapes=[],batch=[],beams=[],motion=[];
      for(let p;(p=list[from])&&batch.length<PLATES&&
        !batch.some(q=>p.x<q.x+q.width&&q.x<p.x+p.width&&p.y<q.y+q.height&&q.y<p.y+p.height);from++){
        const {x,y,width,height,rad,open}=p,short=Math.min(width,height)/2;
@@ -2756,7 +2813,7 @@ function damage(before,after,w,h,sx,sy){
        if(tactile){
          const b=p.beam;
          beams.push(b[0],b[1],b[2],b[3]);
-         for(let i=4;i<16;i++)impacts.push(b[i]??0);
+         for(let i=4;i<12;i++)motion.push(b[i]??0);
        }
        batch.push(p);
        areas.push(x,y,width,height);shapes.push(rad,inset);
@@ -2781,7 +2838,7 @@ function damage(before,after,w,h,sx,sy){
      gl.useProgram(loc.program);
      gl.uniform4fv(loc.area,areas);
      if(dew)gl.uniform3fv(loc.shape,shapes);else gl.uniform2fv(loc.shape,shapes);
-     if(tactile){gl.uniform4fv(loc.focus,beams);gl.uniform4fv(loc.impacts,impacts)}
+     if(tactile){gl.uniform4fv(loc.focus,beams);gl.uniform4fv(loc.motion,motion)}
      gl.enable(gl.BLEND);
      gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,10,batch.length);
      gl.disable(gl.BLEND);
@@ -3496,6 +3553,7 @@ function register(node) {
 }
 const signature=el=>['pane','float','switch','tabs','opacity'].map(key=>el.getAttribute('data-xg-'+key)??'!').join('|');
 function unregister(entry) {
+  ripples.delete(entry.node);
   entry.slide?.cancel();entry.stop?.abort();
   sizeObserver.unobserve(entry.node);
   erase(entry.node,variables);
@@ -3791,6 +3849,8 @@ try {
   listen(global,'scroll',()=>{cancelWave?.();scrolled=true;request()},{capture:true,passive:true});
   if(hasCanvas){
     for(const name of ['pointermove','pointerdown','click'])listen(root,name,followLight,{passive:true});
+    for(const name of ['pointerout','pointerup','pointercancel'])listen(root,name,releaseLight,{passive:true});
+    listen(global,'blur',()=>{if(ripples.size){ripples.clear();request()}});
     for(const name of ['pointerover','pointerout','pointerdown','pointerup','pointercancel','focusin','focusout','click','input','change',
       'transitionrun','transitionend','transitioncancel','animationstart','animationend','animationcancel'])listen(root,name,wake,{passive:true});
     for(const name of ['load','toggle'])listen(root,name,wake,{capture:true});

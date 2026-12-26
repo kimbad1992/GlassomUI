@@ -26,7 +26,7 @@ public final class GlassOptics {
     public enum SurfacePath { NONE, SOLID_UNREADY, SOLID_REDUCED, BITMAP, AGSL }
     public enum Material { PRISM, DEW, TACTILE }
 
-    /** Reusable pane-relative coordinates and elapsed fraction. A completed ripple is at rest. */
+    /** Pane-relative coordinates. Progress is elapsed fraction for a press, or 1 minus movement strength for a wake. */
     public static final class Ripple {
         public float x = .5f, y = .5f, progress = 1f;
     }
@@ -98,7 +98,7 @@ public final class GlassOptics {
                 reduceTransparency, darkInk, dew ? Material.DEW : Material.PRISM, null, null);
     }
 
-    /** Tactile accepts a press and a shorter cursor wake, both optional. */
+    /** Tactile accepts one propagating press and one continuously positioned lens, both optional. */
     public void draw(Canvas canvas, RectF bounds, float radiusPx, int opacity, float frostLevel,
                      int tintColor, float tintAlpha, Role role, boolean highContrast,
                      boolean reduceTransparency, boolean darkInk, Material material, Ripple press, Ripple wake) {
@@ -826,16 +826,16 @@ public final class GlassOptics {
                 float3 rgb = clamp(abs(fract(t + float3(0.0, 0.66667, 0.33333)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
                 return rgb * rgb * (3.0 - 2.0 * rgb);
             }
-            float3 swell(float3 hit, float strength, float2 p, float2 sz, float scale) {
+            float3 swell(float3 hit, float2 p, float2 sz, float scale) {
                 float2 delta = p - hit.xy * sz;
                 float dist = length(delta);
                 float u = hit.z;
-                float amp = strength * (1.0 - u) * (1.0 - u) * smoothstep(0.0, 0.072, u);
+                float amp = (1.0 - u) * (1.0 - u) * smoothstep(0.0, 0.072, u);
                 float phase = (dist - u * scale * 2.7) / (0.24 * scale + 5.0);
                 float slope = sin(2.7 * phase) * bell(phase * 0.82);
                 float crest = bell((phase - 0.46) * 4.0) - 0.62 * bell((phase + 0.45) * 4.0);
-                float ring = strength > 0.9 ? bell((dist - u * scale * 0.59) / 1.65) * (1.0 - smoothstep(0.08, 0.39, u)) : 0.0;
-                return float3(delta / (dist + 4.0) * slope * amp * 0.26 * scale, crest * amp * 0.27 + 0.32 * ring);
+                float ring = bell((dist - u * scale * 0.59) / 1.65) * smoothstep(0.0, 0.028, u) * (1.0 - smoothstep(0.08, 0.39, u));
+                return float3(delta / (dist + 4.0) * slope * amp * 0.26 * scale, crest * amp * 0.23 + 0.26 * ring);
             }
             half4 main(float2 position) {
                 // Keep scene lookup in root pixels. Shape and wave calculations are in dp.
@@ -861,18 +861,25 @@ public final class GlassOptics {
                 float skin = 1.0 - smoothstep(0.0, reach, d);
                 float scale = clamp(small, 14.0, 152.0);
                 float3 pressure = float3(0.0);
-                if (press.z < 1.0) pressure += swell(press, 1.0, p, sz, scale);
-                if (wake.z < 1.0) pressure += swell(wake, 0.44, p, sz, scale);
-                float3 hit = press.z < 0.33 ? press : wake;
-                float gain = smoothstep(0.0, 0.1, hit.z) * (1.0 - smoothstep(0.12, 1.0, hit.z));
-                float2 light = hit.xy - 0.5;
-                float2 beam = mix(float2(-0.596, -0.803), light * inversesqrt(dot(light, light) + 0.0196), gain);
+                if (press.z < 1.0) pressure += swell(press, p, sz, scale);
+                if (wake.z < 1.0) {
+                    float2 local = (p - wake.xy * sz) / (0.62 * scale + 6.0);
+                    pressure += float3(local * (0.11 * scale), -0.045 * local.y)
+                              * (exp2(-dot(local, local)) * (1.0 - wake.z));
+                }
+                float tap = 0.56 * smoothstep(0.0, 0.12, press.z) * (1.0 - smoothstep(0.12, 0.90, press.z));
+                float trail = (1.0 - tap) * 0.28 * (1.0 - wake.z);
+                float gain = tap + trail;
+                float2 touch = press.xy - 0.5, pointer = wake.xy - 0.5;
+                float2 beam = float2(-0.596, -0.803) * (1.0 - gain)
+                            + touch * inversesqrt(dot(touch, touch) + 0.0441) * tap
+                            + pointer * inversesqrt(dot(pointer, pointer) + 0.0441) * trail;
                 float2 bend = n * ray + tangent * ray * (0.24 * dot(v, tangent) + 0.17 * n.x * n.y);
                 bend += v * skin * 1.8 * (1.0 - f) + pressure.xy;
                 float2 src = position - bend * density;
                 float3 rgb = sharp.eval(src).rgb;
                 float power = (1.0 - contrast) * (1.0 - veil);
-                if (power > 0.0 && (f > 0.01 || gain > 0.0)) {
+                if (power > 0.0 && (f > 0.01 || press.z < 1.0)) {
                     float2 shift = clamp(0.09 * bend + 0.08 * n * ray, -3.2, 3.2) * density;
                     rgb.r = mix(rgb.r, float(sharp.eval(src - shift).r), power * 0.67);
                     rgb.b = mix(rgb.b, float(sharp.eval(src + shift).b), power * 0.67);
@@ -895,11 +902,11 @@ public final class GlassOptics {
                     float sheen = clamp(-n.x * (0.78 - 0.34 * v.y) - 0.55 * n.y * (0.48 + v.x), 0.0, 1.0);
                     float shine = (0.055 + 0.23 * sheen + 0.13 * back) * glint + (0.035 + 0.1 * sheen) * f;
                     shine += lip * (0.035 + sheen * sheen * 0.21);
-                    rgb = rgb * (1.0 - 0.17 * bell((d - 0.68 * bevel) / max(1.0, 0.19 * bevel)) * skin) + shine;
+                    rgb = rgb * (1.0 - 0.11 * bell((d - 0.68 * bevel) / max(1.0, 0.19 * bevel)) * skin) + 0.76 * shine;
                     float ridge = bell((d - bevel * (0.21 + 0.16 * wave + 0.14 * n.x * n.y)) / max(0.72, 0.072 * bevel));
                     float glow = exp2(-(5.5 - 1.55 * gain) * d / reach) * skin;
-                    float energy = power * (0.30 + 0.50 * gain) * (0.055 + 1.09 * spot * spot + 0.19 * back + 0.1 * gain);
-                    float brightness = energy * (0.87 * glint + 0.64 * ridge + 0.45 * glow);
+                    float energy = power * (0.19 + 0.32 * gain) * (0.055 + 1.09 * spot * spot + 0.19 * back + 0.1 * gain);
+                    float brightness = energy * (0.59 * glint + 0.52 * ridge + 0.43 * glow);
                     float3 color = spectral(0.968 + 0.446 * sweep + 0.05 * n.x * n.y + 0.039 * wave * f);
                     rgb *= 1.0 - (1.0 - color) * min(0.8, 0.7 * brightness);
                     rgb += color * brightness * (1.0 - 0.40 * rgb);

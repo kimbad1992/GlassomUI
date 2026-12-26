@@ -5,6 +5,9 @@
   const desk = $('#desk'), wave = $('#wave');
   const viewport = $('#viewport'), collection = $('#collection');
   const photos = all('#sources img');
+  let decoded;
+  // A hidden image can have a naturalWidth before WebKit can draw its pixels.
+  const decodePhotos = () => decoded ??= Promise.allSettled(photos.map(im => im.decode()));
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   const solid = matchMedia('(prefers-reduced-transparency: reduce), (forced-colors: active)');
   const defaults = {theme:'dark', motion:true, contrast:false, finish:'spectrum', opacity:22};
@@ -91,6 +94,18 @@
     g.globalAlpha=1;
   }
 
+  function placePill(pane,floating) {
+    const attr=floating?'data-xg-float':'data-xg-pane';
+    if(pane.hasAttribute(attr))return;
+    pane.removeAttribute(floating?'data-xg-pane':'data-xg-float');
+    pane.setAttribute(attr,'pill');
+  }
+  // Only the narrow layout needs to cover moving photos. On desktop a shared
+  // surface avoids copying the toolbar out of WebGL on every frame of a press.
+  const narrow=matchMedia('(max-width:850px)');
+  const placeTools=()=>placePill($('.scroll-tools'),narrow.matches);
+  placeTools();
+  narrow.addEventListener('change',placeTools);
   const ui = GlassomUI.mount(desk,{style:'tactile',theme:prefs.theme,opacity:prefs.opacity,background:backdrop});
   function toast(text) {
     const el = $('.xg-toast');
@@ -101,6 +116,7 @@
   function setFinish(value) {
     prefs.finish = value;
     wave.dataset.xgFinish = value;
+    $('#scroll-lens').dataset.xgFinish = value;
     $('#finish-label').textContent = finishes[value];
     for (const b of all('[data-finish]')) b.ariaPressed = String(value===b.dataset.finish);
     ui.refresh();
@@ -120,6 +136,14 @@
     $('#icons').close();
     toast('미리보기 아이콘을 바꿨습니다');
   };
+  function selectPhoto(i) {
+    const source=photoSource(i);
+    if (!source) { toast('사진을 열 수 없습니다'); return false; }
+    selectedImage=source;
+    photo=i; desk.toggleAttribute('data-photo',true);
+    $('#clear-photo').hidden=false;
+    return true;
+  }
   const buttons = studies.map(([title,label],i) => {
     const tile = document.createElement('button');
     tile.type = 'button'; tile.dataset.xgPane=''; tile.dataset.xgFinish='clear';
@@ -127,11 +151,8 @@
     tile.innerHTML='<span><span>TC–'+String(i+1).padStart(2,'0')+'</span><span>TACTILE</span></span>'+
       '<span><span><strong>'+title+'</strong><small>'+label+'</small></span>'+icon('arrow-up-right')+'</span>';
     tile.onclick = () => {
-      const source=photoSource(i);
-      if (!source) { toast('사진을 열 수 없습니다'); return; }
-      selectedImage=source;
-      photo = i; desk.toggleAttribute('data-photo',true);
-      $('#clear-photo').hidden=false; go('modules'); wave.focus({preventScroll:true});
+      if (!selectPhoto(i)) return;
+      go('modules'); wave.focus({preventScroll:true});
     };
     collection.append(tile);
     return tile;
@@ -176,7 +197,7 @@
     if (!gallery) {
       gallery = GlassomUI.mount(collection,{local:true, style:'tactile', theme:prefs.theme,
         background:mosaic, opacity:5, motion:false, contrast:prefs.contrast});
-      Promise.allSettled(photos.map(im => im.decode())).then(results => {
+      decodePhotos().then(results => {
         if (results.some(x=>x.status==='rejected')) toast('일부 사진을 열 수 없습니다');
         solidPreviews(); gallery.invalidate();
         new MutationObserver(solidPreviews).observe(collection,{attributes:true,attributeFilter:['data-xg-render']});
@@ -191,7 +212,7 @@
   function clearPhoto() {
     photo = null; selectedImage = null; desk.removeAttribute('data-photo');
     $('#clear-photo').hidden = true; $('#scene-name').textContent='빛의 물결';
-    ui.update({background:backdrop});
+    updateScene();
   }
   $('#clear-photo').onclick = () => { clearPhoto(); toast('기본 배경으로 돌아왔습니다'); };
   // Native touch scrolling. Mouse drag moves the already drawn local canvas and its labels together.
@@ -220,32 +241,136 @@
       e.preventDefault(); center(current+step); buttons[current].focus({preventScroll:true});
     } else if (e.key==='Escape') go('modules');
   });
+  const scrollPage=$('#scroll-study'), prints=$('#prints'), play=$('#auto-scroll'), progress=$('#scroll-progress');
+  const scrollDefault=studies.findIndex(s=>s[2]===-1);
+  let running=0, speed=1, limit=0, printsReady=false;
+  function updateScene() {
+    let background=page==='gallery'?backdrop:selectedImage||backdrop;
+    if(page==='scroll'){
+      const current=photo??scrollDefault;
+      $('#backdrop-name').textContent=studies[current][0];
+      for(const [i,card] of [...prints.children].entries()){
+        if(card.ariaPressed===String(i===current))continue;
+        card.ariaPressed=String(i===current);
+        card.querySelector('.print-caption > i').innerHTML=icon(i===current?'check':'arrow-up-right');
+      }
+      if(!printsReady&&!selectedImage)return;
+      background=selectedImage||photoSource(current)||backdrop;
+    }
+    ui.update({background});
+  }
+  function preparePrints() {
+    if(prints.childElementCount)return;
+    // Rasterize the small photographs once. Only the visible glass panes use the shared surface.
+    const tiles=studies.map(([title,label],i)=>{
+      const card=document.createElement('button'),wide=i%3===0||i===studies.length-1;
+      card.type='button';card.className='xg-card'+(wide?' wide':'');
+      card.dataset.xgPane='';
+      card.setAttribute('aria-label',title+' · '+label+' 배경 선택');
+      const image=document.createElement('canvas');
+      image.width=wide?940:420;image.height=wide?444:350;
+      image.setAttribute('aria-hidden','true');
+      card.append(image);
+      card.insertAdjacentHTML('beforeend','<span class="print-caption"><span><small>'+
+        String(i+1).padStart(2,'0')+'　'+label+'</small><strong>'+title+'</strong></span><i aria-hidden="true"></i></span>');
+      card.onclick=()=>{
+        pauseScroll();
+        if(selectPhoto(i)){updateScene();toast(title+' 배경을 적용했습니다');}
+      };
+      prints.append(card);
+      return image;
+    });
+    decodePhotos().then(()=>{
+      printsReady=true;
+      tiles.forEach((image,i)=>{
+        const g=image.getContext('2d');
+        if(g)drawPhoto(g,i,0,0,image.width,image.height);
+      });
+      if(page==='scroll'&&photo===null)updateScene();
+    });
+  }
+  function measureScroll() {
+    if(page!=='scroll')return;
+    limit=Math.max(0,document.documentElement.scrollHeight-innerHeight);
+    showProgress();
+  }
+  function showProgress() {
+    if(page!=='scroll')return;
+    const percent=limit?Math.round(100*Math.min(1,Math.max(0,scrollY/limit))):0;
+    if(progress.value!==percent)progress.value=percent;
+  }
+  function showPlayer(on) {
+    play.ariaPressed=String(on);
+    play.querySelector('span').textContent=on?'일시 정지':'자동 스크롤';
+    play.querySelector('i').innerHTML=icon(on?'pause':'play');
+  }
+  function pauseScroll() {
+    if(!running)return;
+    cancelAnimationFrame(running); running=0; showPlayer(false);
+  }
+  play.onclick=()=>{
+    if(running){pauseScroll();return;}
+    measureScroll();
+    if(limit<=0)return;
+    let y=scrollY>=limit-1?0:scrollY, last=performance.now();
+    function step(now){
+      y+=Math.min(60,Math.max(0,now-last))*.13*speed;
+      last=now;
+      window.scrollTo({top:Math.min(y,limit),behavior:'instant'});
+      if(y>=limit){pauseScroll();return;}
+      running=requestAnimationFrame(step);
+    }
+    showPlayer(true);running=requestAnimationFrame(step);
+  };
+  $('#speed').onclick=e=>{
+    speed=speed===4?1:speed*2;
+    e.currentTarget.textContent=speed+'×';
+    e.currentTarget.ariaLabel='스크롤 속도 '+speed+'배';
+  };
+  $('#scroll-home').onclick=()=>{
+    pauseScroll();window.scrollTo({top:0,behavior:ui.motion?'smooth':'instant'});
+  };
+  const scrollKeys=['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' ','Escape'];
+  for(const name of ['wheel','pointerdown','touchmove','keydown'])window.addEventListener(name,e=>{
+    if(!running)return;
+    if(name==='keydown'&&!scrollKeys.includes(e.key))return;
+    const control=e.target.closest?.('#speed,#auto-scroll');
+    if(control&&(name==='pointerdown'||name==='keydown'&&e.key===' '))return;
+    pauseScroll();
+  },{passive:true,capture:true});
+  window.addEventListener('scroll',showProgress,{passive:true});
+  window.addEventListener('resize',measureScroll,{passive:true});
+  new ResizeObserver(measureScroll).observe(scrollPage);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseScroll()});
+  window.addEventListener('blur',pauseScroll);
   function go(next,writeHash=true) {
-    if (next!=='gallery') next='modules';
+    pauseScroll();
+    if (next!=='gallery'&&next!=='scroll') next='modules';
     $('#scene-name').textContent=photo===null?'빛의 물결':studies[photo][0];
     page = next; desk.dataset.page = next;
+    if(page==='scroll')preparePrints();
     // Keep the header on the shared render target when it scrolls with the dashboard.
-    for (const pane of all('header .xg-actions button,header nav')) {
-      pane.removeAttribute(next==='gallery'?'data-xg-pane':'data-xg-float');
-      pane.setAttribute(next==='gallery'?'data-xg-float':'data-xg-pane','pill');
-    }
+    for (const pane of all('header .xg-actions button,header nav'))
+      placePill(pane,next==='gallery'||next==='scroll'&&pane.matches('nav'));
     for (const b of all('[data-view]')) {
       const active = b.dataset.view===page;
       if (active) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current');
-      $('#'+b.dataset.view).hidden = !active;
+      const target=b.dataset.view==='scroll'?scrollPage:$('#'+b.dataset.view);
+      target.hidden = !active;
     }
     if (writeHash&&location.hash!=='#'+page) history.replaceState(null,'','#'+page);
     viewport.hidden = page!=='gallery';
     if (!viewport.hidden) openGallery();
-    window.scrollTo(0,0);
+    window.scrollTo({top:0,behavior:'instant'});
     if (page==='modules') updateMeter();
-    ui.update({background:page==='modules'&&selectedImage?selectedImage:backdrop});
+    updateScene();
     ui.refresh();
   }
   for (const b of all('[data-open],[data-view]')) b.onclick = () => go(b.dataset.view||b.dataset.open);
-  window.addEventListener('hashchange',() => go(location.hash.slice(1),false));
+  const openView=()=>go(location.hash.slice(1)||document.documentElement.dataset.initialView,false);
+  window.addEventListener('hashchange',openView);
 
-  for (const b of all('[data-settings]')) b.onclick = () => { $('#settings').showModal(); ui.refresh(); };
+  for (const b of all('[data-settings]')) b.onclick = () => { pauseScroll(); $('#settings').showModal(); ui.refresh(); };
   $('#show-icons').onclick = () => {
     $('#search').value=''; filterIcons(); $('#icons').showModal(); ui.refresh();
   };
@@ -263,6 +388,8 @@
     if (e.target.matches('input[type=range]')) { prefs.opacity=ui.opacity; if (page==='modules') updateMeter(); }
   });
   function sync() {
+    if(reduce.matches)pauseScroll();
+    play.disabled=reduce.matches;
     const dark = prefs.theme==='dark';
     const waves = ui.style==='tactile' && ui.engine==='webgl2' && desk.dataset.xgRender==='lens';
     $('#theme').ariaLabel = dark?'라이트 모드':'다크 모드';
@@ -301,5 +428,5 @@
   for (const query of [reduce,solid]) query.addEventListener('change',sync);
   new MutationObserver(sync).observe(desk,{attributes:true,attributeFilter:['data-xg-style','data-xg-engine','data-xg-render']});
   sync(); setFinish(prefs.finish);
-  go(location.hash.slice(1),false);
+  openView();
 })();

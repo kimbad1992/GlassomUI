@@ -58,6 +58,7 @@ python3 scripts/sync_tokens.py --check
 python3 scripts/export.py catalog ../GlassomUI-Catalog.html
 python3 scripts/export.py prism ../GlassomUI-Prism.html
 python3 scripts/export.py tactile ../GlassomUI-Tactile.html
+python3 scripts/export.py tactile ../GlassomUI-Scroll.html --view scroll
 python3 scripts/export.py catalog ../Tactile-Catalog.html --style tactile
 python3 scripts/export.py demo ../glassomui-demo.html
 python3 scripts/export.py gallery ../STILL.html
@@ -66,7 +67,7 @@ python3 scripts/export.py templates ../my-app/templates
 ```
 
 - **카탈로그 확인:** `GlassomUI-Catalog.html`을 열어 모든 공식 토큰, 4도형, `.xg-*` 컴포넌트, 브랜드 슬롯 전환, 24종 아이콘을 한눈에 확인한다.
-- **Tactile 시안**은 마우스 이동, 누르기와 터치에 따라 배경이 휘는지 확인한다. 강조할 판 하나에 `data-xg-finish="spectrum"`을 붙인다. 사진에는 `clear`, 정보 패널에는 기본 마감을 쓴다. 시스템의 동작 줄이기, 고대비, 투명도 줄이기를 우선한다.
+- **Tactile 시안**은 마우스를 움직일 때 판 전체가 연속해서 휘고 누를 때만 물결이 한 번 퍼지는지 확인한다. 강조할 판 하나에 `data-xg-finish="spectrum"`을 붙인다. 사진에는 `clear`, 정보 패널에는 기본 마감을 쓴다. **스크롤** 탭에서 직접 스크롤하거나 1·2·4배속으로 재생해 배경과 유리의 정렬을 확인한다. 시스템의 동작 줄이기, 고대비, 투명도 줄이기를 우선한다.
 - **자동 검증 게이트:**
   - `node scripts/check-ui.mjs <target.html>` — 웹 디자인 시스템 토큰 로드, 금지 스타일 부재, 44px 터치 영역, 반경 규격, 데스크톱/모바일 오버플로 `0` 검사.
   - `node scripts/check-native.mjs <src-dir>` — Android(Kotlin/Java) · Apple(SwiftUI) 네이티브 소스에서 엔진·토큰 연동 여부, 가짜 그라데이션·불투명 흰 시트·흰 테두리 링·44dp/pt 미만 칩 자동 검사.

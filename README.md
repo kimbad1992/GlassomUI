@@ -10,25 +10,26 @@
 
 ## Tactile 미리보기
 
-**빛의 물결** 위에서 마우스를 움직이면 지나간 자리에 짧은 물결이 남습니다. 클릭하거나 터치하면 누른 지점에서 더 넓은 파동이 퍼집니다. 갤러리에서 사진을 골라 보면 굴절되는 배경과 고정된 전경을 쉽게 구분할 수 있습니다.
+**빛의 물결** 위에서 마우스를 움직이면 유리 전체의 굴곡과 색 분산이 포인터를 부드럽게 따라갑니다. 누르면 그 자리에서 파동이 한 번 퍼집니다. **스크롤**에서는 12장의 사진을 직접 넘기거나 1·2·4배속으로 자동 스크롤하며 고정된 유리와 움직이는 카드의 굴절을 비교할 수 있습니다.
 
-![Tactile 유리판을 누른 장면과 스펙트럼 마감 조절부](skills/glassomui/references/images/tactile.webp)
+![포인터 위치에 따라 휘는 Tactile 유리와 스펙트럼 마감 조절부](skills/glassomui/references/images/tactile.webp)
 
 저장소 루트에서 다음 명령을 실행하면 각각 하나의 오프라인 HTML이 만들어집니다. 새 파일 경로를 지정하세요. 위 v4.0.0 릴리스의 파일에는 Tactile이 포함되지 않습니다.
 
 ```sh
 python3 skills/glassomui/scripts/export.py tactile GlassomUI-Tactile.html
+python3 skills/glassomui/scripts/export.py tactile GlassomUI-Scroll.html --view scroll
 python3 skills/glassomui/scripts/export.py catalog Tactile-Catalog.html --style tactile
 python3 skills/glassomui/scripts/export.py demo Tactile-Demo.html --style tactile
 ```
 
-[마감과 입력 반응 설정](skills/glassomui/references/tactile.md) · [사진 갤러리 미리보기](skills/glassomui/references/images/tactile-gallery.webp)
+[마감과 입력 반응 설정](skills/glassomui/references/tactile.md) · [사진 갤러리](skills/glassomui/references/images/tactile-gallery.webp) · [스크롤 시안](skills/glassomui/references/images/tactile-scroll.webp)
 
 ## 같은 화면에 세 가지 유리
 
 | 살펴볼 곳 | Prism · 기본값 | Dew | Tactile |
 | --- | --- | --- | --- |
-| 카드 너머의 풍경 | 가운데까지 볼록하게 굴절되고 밝은 부분이 테두리를 따라 번집니다. | 중심은 평평하고 가장자리에서 장면이 접힙니다. 색 분산이 없습니다. | 포인터 아래의 배경이 물결치고 모서리 반사광이 이동합니다. |
+| 카드 너머의 풍경 | 가운데까지 볼록하게 굴절되고 밝은 부분이 테두리를 따라 번집니다. | 중심은 평평하고 가장자리에서 장면이 접힙니다. 색 분산이 없습니다. | 배경이 움직임을 따라 잔잔하게 휩니다. 스펙트럼에서는 유리 안쪽까지 빛이 갈라집니다. |
 | 슬라이더와 스위치 | 투명한 손잡이 안에서 레일이 확대됩니다. | 흰 손잡이를 사용합니다. 웹에서는 누르거나 움직일 때 유리로 바뀝니다. | 볼록한 조작부와 세 줄 홈이 있는 슬라이더를 사용합니다. |
 | 하단 메뉴 | 배경 사진을 비춥니다. | 배경 사진을 비춥니다. Chromium에서는 메뉴 아래로 스크롤되는 내용도 비칩니다. | 선택 영역이 들어 올려지며 유리판에 빛이 번집니다. |
 | 어울리는 화면 | 사진, 대시보드, 조작부의 움직임이 중요한 화면 | 긴 목록, 읽을 내용이 많은 카드와 설정 화면 | 사진 탐색, 조절 패널, 직접 만지는 시각화 |

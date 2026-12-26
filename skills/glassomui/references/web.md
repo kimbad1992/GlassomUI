@@ -11,6 +11,7 @@ python3 scripts/export.py catalog ../GlassomUI-Catalog.html
 python3 scripts/export.py demo ../glassomui-demo.html
 python3 scripts/export.py prism ../GlassomUI-Prism.html
 python3 scripts/export.py tactile ../GlassomUI-Tactile.html
+python3 scripts/export.py tactile ../GlassomUI-Scroll.html --view scroll
 python3 scripts/export.py catalog ../Tactile-Catalog.html --style tactile
 python3 scripts/export.py templates ../glass-example
 python3 scripts/export.py web ../glass-example/glass

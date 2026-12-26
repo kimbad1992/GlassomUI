@@ -1109,10 +1109,41 @@ async function tactileOptics(mode='') {
     ui.update({motion:true,contrast:true});const contrast=sample();
     hit('pointerdown');const steady=same(contrast,sample(120));
     ui.update({contrast:false});pane.dataset.xgFinish='spectrum';ui.refresh();
-    const finish=changed(rest,sample());
+    const neutral=sample(),finish=changed(rest,neutral);
+    const zones=Array(6).fill(0),peaks=[];
+    let released=true;
+    if(engine==='webgl2'){
+      // A parked pointer should steer the whole lens, including the side opposite it.
+      hit('pointermove',165,170);const left=sample(1000);
+      hit('pointermove',435,230);const right=sample(1000);
+      for(let y=112;y<288;y++)for(let x=100;x<500;x++){
+        const i=(y*600+x)*4;
+        if((left[i]-left[i+2])*(right[i]-right[i+2])<-4000)
+          zones[Math.floor((x-100)*3/400)+3*Number(y>=200)]++;
+      }
+      hit('pointerout',580,220);released=same(neutral,sample(1000));
+
+      // A uniform scene isolates repeated flashes from actual background displacement.
+      pane.dataset.xgFinish='soft';
+      ui.update({background:(g,w,h)=>{g.fillStyle='#555';g.fillRect(0,0,w,h)}});
+      ui.refresh();sample();
+      const canvas=root.querySelector('.xg-surface');
+      for(let i=0;i<80;i++){
+        const x=140+3*i;
+        hit('pointermove',x);time+=10;ui.render();
+        if(i<40)continue;
+        read.drawImage(canvas,x-24,184,48,32,0,0,48,32);
+        const rgb=read.getImageData(0,0,48,32).data;
+        let peak=0;
+        for(let k=0;k<rgb.length;k+=4)
+          peak=Math.max(peak,Math.abs(rgb[k]-85),Math.abs(rgb[k+1]-85),Math.abs(rgb[k+2]-85));
+        peaks.push(peak);
+      }
+    }
     performance.now=original;
     ui.destroy();
-    return {engine,style,early,late,moved,calm,reduced,steady,finish};
+    return {engine,style,early,late,moved,calm,reduced,steady,finish,zones,released,
+      peakRange:peaks.length?[Math.min(...peaks),Math.max(...peaks)]:[]};
   });
   await p.close();
   console.log('Tactile',JSON.stringify(data));
@@ -1124,6 +1155,10 @@ async function tactileOptics(mode='') {
     assert(early.near>500&&late.far>500&&late.far>early.far,'The wavefront must propagate from the point of contact');
     assert(moved.near>100,'Moving the pointer without clicking must refract the scene');
     assert(data.finish.near>500,'The spectrum finish must curve the interior');
+    assert(data.zones.every(n=>n>1000),'A pointer change must refract all six interior regions');
+    assert(data.released,'The spectrum must settle back to its original shape on pointer exit');
+    const [lo,hi]=data.peakRange;
+    assert(hi-lo<=2&&hi<6,'Continuous movement must not trigger repeated pulses');
   }else assert.equal(early.near+late.far+moved.near,0,'The static fallback must not animate');
 }
 

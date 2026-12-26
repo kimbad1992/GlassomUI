@@ -34,6 +34,7 @@
     <nav class="xg-nav" data-xg-float="pill" data-xg-tabs aria-label="시안">
       <button data-view="modules" aria-current="page"><i data-icon="grid"></i>모듈</button>
       <button data-view="gallery"><i data-icon="photo"></i>갤러리</button>
+      <button data-view="scroll"><svg class="xg-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 6 4-4 4 4M8 18l4 4 4-4M12 2v20"/></svg>스크롤</button>
     </nav>
     <div class="xg-actions">
       <button class="xg-icon-btn" data-xg-float="pill" data-xg-action id="theme" aria-label="라이트 모드"><i data-icon="sun"></i></button>
@@ -48,6 +49,25 @@
         <span>사진을 선택해 배경으로 쓰세요</span>
         <button class="xg-icon-btn" id="next" data-xg-action aria-label="다음 사진"><i data-icon="chevron-right"></i></button>
       </div>
+    </section>
+
+    <section id="scroll-study" hidden class="xg-container" aria-label="세로 스크롤 시안">
+      <div class="scroll-stage">
+        <article class="xg-card" id="scroll-lens" data-xg-pane data-xg-finish="spectrum">
+          <div class="scroll-kicker"><i data-icon="photo"></i><span id="backdrop-name">New York</span></div>
+          <div>
+            <h2>빛의 산책</h2>
+            <p>사진을 눌러 유리 뒤의 풍경을 바꿔 보세요.</p>
+          </div>
+        </article>
+        <div class="scroll-tools" role="group" aria-label="스크롤 재생" data-xg-pane="pill">
+          <button class="xg-btn xg-btn--ink" id="auto-scroll" data-xg-action aria-pressed="false"><i data-icon="play"></i><span>자동 스크롤</span></button>
+          <progress id="scroll-progress" aria-label="스크롤 진행률" value="0" max="100"></progress>
+          <button id="speed" data-xg-action aria-label="스크롤 속도 1배">1×</button>
+          <button class="xg-icon-btn" id="scroll-home" data-xg-action aria-label="맨 위로"><svg class="xg-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14M12 20V8m-6 6 6-6 6 6"/></svg></button>
+        </div>
+      </div>
+      <div class="xg-stack" id="prints" role="group" aria-label="배경 사진 12장"></div>
     </section>
 
     <section id="modules" class="xg-container xg-stack" aria-label="공식 모듈">

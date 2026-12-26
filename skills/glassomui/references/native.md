@@ -112,7 +112,7 @@ if (!dew) scene.drawReadabilityTint(canvas, bounds, 0, opacity, highContrast);
 // 이후 라벨과 포커스 표시를 그린다.
 ```
 
-Views에서 Tactile을 쓸 때는 마지막 `dew` 인수를 `GlassOptics.Material.TACTILE, press, wake`로 바꾼다. 두 파동은 선택 사항이다. 입력이 없으면 둘 다 `null`을 넘긴다. `GlassOptics.Ripple`의 `x`, `y`에 판 안의 상대 좌표를, `progress`에 0~1의 시간 비율을 넣는다. 동작을 줄일 때는 `progress`를 1로 둔다. Tactile의 셰이더가 표면색을 계산하므로 별도의 `drawReadabilityTint` 호출은 생략한다.
+Views에서 Tactile을 쓸 때는 마지막 `dew` 인수를 `GlassOptics.Material.TACTILE, press, wake`로 바꾼다. 입력이 없으면 두 효과 모두 `null`을 넘긴다. `GlassOptics.Ripple`의 `x`, `y`에는 판 안의 상대 좌표를 넣는다. `press.progress`는 한 번 누른 뒤 흐른 시간의 비율(0~1)이다. 이동할 때는 `wake`의 좌표를 부드럽게 갱신하고 `wake.progress`에 1에서 움직임의 세기(0~1)를 뺀 값을 넣는다. 동작을 줄일 때는 두 값 모두 1로 둔다. Tactile의 셰이더가 표면색을 계산하므로 별도의 `drawReadabilityTint` 호출은 생략한다.
 
 - **자동 정합성 검사:** Android 소스 반영 후 반드시 `node scripts/check-native.mjs <android-src-dir>`를 실행해 가짜 그라데이션·불투명 흰 시트·흰 테두리 링·44dp 미만 칩이 0건인지 확인한다.
 - **`GlassomTokens.java` 토큰 이름:** 카드 반경은 `RadiusDp.CARD = 28f` / `RadiusDp.CARD_COMPACT = 24f`(모바일), 시트 `RadiusDp.SHEET = 32f`, 타이포는 `TypographySp.DISPLAY` · `TITLE` · `SUBTITLE` · `BODY` · `CAPTION` · `KPI`, 팔레트는 `Dark.*` / `Light.*`를 사용한다.
