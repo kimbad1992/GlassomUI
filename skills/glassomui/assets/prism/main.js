@@ -268,7 +268,10 @@ function setupPainter(){
     else return;
   }
   try{
-    const options={alpha:false,depth:false,stencil:false,antialias:false,powerPreference:'default'};
+    // WebKit can expose the previous backing image when a drag ends.
+    const retain=/AppleWebKit\//.test(navigator.userAgent)&&!/Chrom(e|ium)\//.test(navigator.userAgent);
+    const options={alpha:false,depth:false,stencil:false,antialias:false,
+      preserveDrawingBuffer:retain,powerPreference:'default'};
     context=canvas.getContext('webgl2',{...options,desynchronized:fractional});
     if(!context){renderer=glassCPU(canvas);return}
     if(fractional&&context.getContextAttributes()?.desynchronized){

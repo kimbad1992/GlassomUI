@@ -2404,7 +2404,11 @@ function damage(before,after,w,h,sx,sy){
  }
  function init(){
    const canvas=surfaceCanvas;
-   gl=canvas.getContext('webgl2',{antialias:false,depth:false,stencil:false,alpha:false,powerPreference:'default'});
+   // WebKit can present the previous backing image after a single draw.
+   // Keep the last complete scene without scheduling a duplicate frame.
+   const retain=/AppleWebKit\//.test(navigator.userAgent)&&!/Chrom(e|ium)\//.test(navigator.userAgent);
+   gl=canvas.getContext('webgl2',{antialias:false,depth:false,stencil:false,alpha:false,
+     preserveDrawingBuffer:retain,powerPreference:'default'});
    if(!gl){ctx2=canvas.getContext('2d',{alpha:false});return}
    const sh=(type,src)=>{
      const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);
