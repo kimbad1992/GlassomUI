@@ -42,6 +42,15 @@ export function classify(poses,frames){
   return {...details,status:'pass'};
 }
 
+// Compare an exact reference pair after recording. Preserve the source files.
+function difference(dir,pose,file,name){
+  const {diff,pixels,maxDelta,first,reason,expected,actual}=compare(
+    readFileSync(join(dir,pose)),readFileSync(join(dir,file)),true);
+  if(!diff)return {pose,file,pixels,reason,expected,actual};
+  save(dir,name,diff);
+  return {pose,file,pixels,maxDelta,first,diff:name};
+}
+
 // Diagnose the first bad frame only. Reference choice never changes the
 // verdict. Do not translate, align, crop or mask any of the input pixels.
 function diagnose(dir,file,count){
@@ -55,14 +64,12 @@ function diagnose(dir,file,count){
     if(pixels===1)break;
   }
   if(!closest)return {file,reason:'No reference of the same size'};
-  const {diff,first,maxDelta}=compare(readFileSync(join(dir,closest.pose)),actual,true);
-  save(dir,'diff.png',diff);
-  return {file,...closest,first,maxDelta,diff:'diff.png'};
+  return difference(dir,closest.pose,file,'diff.png');
 }
 
 function recorder(dir,index){
   const poses=[],frames=[],pending=[],keys=new Map();
-  const result={action:index,poses,frames};
+  const result={action:index,poses,frames},endpoints=[];
   let cdp,streaming=false,bytes=0,truncated=false,failedAck=false;
   const capture=async()=>Buffer.from((await cdp.send('Page.captureScreenshot',{format:'png'})).data,'base64');
   const reference=async()=>{
@@ -103,7 +110,9 @@ function recorder(dir,index){
     const png=await capture();
     if(keys.get(fingerprint(png))!==poses.at(id)?.pose){
       result.environmentChanged=true;
-      save(dir,id?'last.png':'first.png',png);
+      const file=id?'last.png':'first.png';
+      save(dir,file,png);
+      endpoints.push({file,step:id?poses.length-1:0});
     }
   };
   return {
@@ -142,6 +151,14 @@ function recorder(dir,index){
         frames.push(frame);
       }
       pending.length=0;
+      // Diagnose at most one unstable held pair and the two endpoints.
+      // These samples have no valid motion verdict, even for a one-byte delta.
+      const step=poses.findIndex(p=>!p.stable);
+      const changes=step<0?endpoints:[{step,file:'unstable-'+step+'.png'},...endpoints];
+      if(changes.length)result.instability=changes.map(({step,file})=>{
+        const pose='pose-'+poses[step].pose+'.png';
+        return {step,...difference(dir,pose,file,'diff-'+file)};
+      });
       const match=classify(poses,frames);
       if(result.environmentChanged)Object.assign(match,missing('Held endpoints differ between replays'));
       else if((truncated||failedAck)&&match.status==='pass')Object.assign(match,missing('Incomplete composite capture'));

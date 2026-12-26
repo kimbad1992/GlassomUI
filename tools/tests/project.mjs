@@ -266,6 +266,15 @@ const varying=await verify('changing-scene',{...test,target:clock,
   actions:[{...drag,steps:3,reverse:false,motion:{...drag.motion,composite:true}}]},'unverified');
 assert.equal(varying.motion.status,'pass');
 assert.equal(varying.composite.status,'unverified');
+const changing=varying.composite.drags[0];
+assert.ok(changing.instability.length>=1&&changing.instability.length<=3);
+assert.ok(changing.instability.some(d=>d.file.startsWith('unstable-')));
+for(const d of changing.instability){
+  assert.equal(d.pose,'pose-'+changing.poses[d.step].pose+'.png');
+  assert.ok(d.pixels>0&&d.maxDelta>0&&d.first.length===2);
+  assert.equal(d.diff,'diff-'+d.file);
+  assert.ok(readFileSync(join(dir,'changing-scene','composites','0',d.diff)).length>0);
+}
 const lagging=await verify('lagging',{...group,target:stack('lagging',[[208,98],[124,141]],
   'Object.assign(card.querySelector("strong").style,{position:"relative",left:(down-e.clientX)/2+"px"});')},'fail');
 assert.equal(lagging.project.status,'pass');

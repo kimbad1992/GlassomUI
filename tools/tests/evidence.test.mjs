@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {encode, compare, decode} from '../../skills/glassomui/scripts/verify/pixels.mjs';
-import {compositeActions,classify} from '../../skills/glassomui/scripts/verify/composite.mjs';
+import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {dirname,join,resolve} from 'node:path';
+import {compositeActions,classify,verifyComposites} from '../../skills/glassomui/scripts/verify/composite.mjs';
 import {overall, latency, presentation, synchrony, physicalEvidence, stats} from '../../skills/glassomui/scripts/verify/evidence.mjs';
 
 test('only explicitly selected drag pairs enable a separate composite replay', () => {
@@ -22,6 +25,48 @@ test('held and moving pixels must agree through the entire reversal', () => {
   const ref=frames(expected);ref[2].stable=false;
   assert.equal(classify(ref,frames([0,-1,1,2])).status,'unverified');
   for(const ids of [[0,1,0],[0,1,2,2,3]])assert.equal(classify(frames(ids),frames(ids)).status,'unverified');
+});
+
+test('unstable captures keep the exact held reference, including a repeated endpoint', async t => {
+  const out=mkdtempSync(join(tmpdir(),'glassom-replay-'));
+  t.after(()=>{
+    if(dirname(out)===resolve(tmpdir()))rmSync(out,{recursive:true,force:true});
+  });
+  const sample=(value,width=2)=>{
+    const data=Buffer.alloc(width*4);
+    data[4]=value;
+    return encode({width,height:1,data}).toString('base64');
+  };
+  const captures=[0,0, 4,5, 8,8, 12,12, 0,0, 1].map(v=>sample(v));
+  captures.push(sample(0,3));
+  const cdp={
+    async send(command){
+      if(command==='Page.captureScreenshot')return {data:captures.shift()};
+    },
+    on(){},off(){},async detach(){}
+  };
+  const page={context:()=>({newCDPSession:()=>cdp})};
+  const result=await verifyComposites(out,[0],async recorders=>{
+    const replay=recorders.get(0);
+    await replay.begin(page);
+    for(let i=0;i<4;i++)await replay.step();
+    await replay.end();
+    return {status:'pass'};
+  });
+  assert.equal(captures.length,0);
+  assert.equal(result.status,'unverified',result.reason);
+  const {instability}=result.drags[0];
+  assert.deepEqual(instability.map(d=>[d.step,d.pose,d.file]),[
+    [1,'pose-1.png','unstable-1.png'],[0,'pose-0.png','first.png'],[4,'pose-0.png','last.png']]);
+  for(const delta of instability.slice(0,2)){
+    assert.deepEqual([delta.first,delta.pixels,delta.maxDelta],[[1,0],1,1]);
+    const diff=decode(readFileSync(join(out,'composites','0',delta.diff)));
+    assert.equal(diff.data[3],0);
+    assert.equal(diff.data[7],255);
+  }
+  assert.equal(instability[2].diff,undefined);
+  assert.deepEqual(instability[2].expected,[2,1]);
+  assert.deepEqual(instability[2].actual,[3,1]);
 });
 
 test('one pixel, every channel, even transparent RGB', () => {
