@@ -109,6 +109,24 @@ if(process.env.ALL_OPACITIES==='1'){
     opacity,contrast:opacity%3===0,theme:opacity%2?'light':'dark'
   }});
 }
+// The same warped light can be reused by consecutive identical panes, but
+// every blended byte at an antialiased edge must still be rounded in order.
+{
+  const pane={left:'38.5px',top:'16.375px',width:'262.625px',height:'166.25px',
+    borderRadius:'38.75px',translate:'-.375px .5px'};
+  const other={...pane,translate:'-.375px .75px'};
+  const square={...pane,borderRadius:'2px'};
+  const sequence=[[pane,pane,pane],[pane,pane,other],[other,pane,pane],
+    [pane,other,pane],[pane,square,square],[square,pane,square],[square,square,pane]];
+  for(const opacity of [0,1,22,50,100]){
+    const options={opacity,contrast:opacity%2===0,theme:opacity===1?'light':'dark'};
+    for(const panes of sequence)steps.push({panes,options});
+  }
+  if(process.env.ALL_OPACITIES==='1'){
+    for(let opacity=0;opacity<=100;opacity++)steps.push({panes:sequence[0],
+      options:{opacity,contrast:opacity%2===1,theme:opacity%3===0?'light':'dark'}});
+  }
+}
 // Aligned rims, a subpixel split and a moving stack. Half-pixel corner
 // radii exercise the transition to the rectangular core at low DPR.
 for(const [index,borderRadius] of ['0.5px','0.875px','1px','1.125px','29px','25%','50%'].entries()){

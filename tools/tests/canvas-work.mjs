@@ -101,6 +101,18 @@ try{
   }
   assert.deepEqual(report.errors,[]);
   assert.ok(report.cases.every(c=>c.moves.every(m=>m.match.status==='pass')),'Canvas pixels changed');
+  // Optional when comparing independent baselines. A shared traversal for
+  // identical panes should never increase work at another tested position.
+  if(process.env.CHECK_COINCIDENT==='1')for(const group of report.cases){
+    for(const key of ['rays','rims','samples']){
+      assert.ok(group.after[key]<=group.before[key],group.mode+' increased '+key);
+      if(group.mode==='aligned')assert.ok(group.after[key]<group.before[key],'Did not share '+key);
+    }
+    if(group.mode==='aligned'&&group.count===3){
+      const pair=report.cases.find(r=>r.dpr===group.dpr&&r.count===2&&r.mode==='aligned');
+      assert.deepEqual(group.after,pair.after,'An identical third pane traced extra rays');
+    }
+  }
 }finally{
   save('report.json',JSON.stringify(report,null,2));
   await browser.close();

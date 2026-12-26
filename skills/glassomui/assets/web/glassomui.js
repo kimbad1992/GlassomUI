@@ -1374,7 +1374,7 @@ const RasterLens=(()=>{
    layer.dataset.at=key;
    assign(layer,'data-xg-painted','');
  }
- function tile(r,radius,ratio,veil,power,clip,dst,guard){
+ function tile(r,radius,ratio,veil,power,clip,dst,guard,copies=1){
    const x0=r.left*ratio,y0=r.top*ratio,wide=r.width*ratio,tall=r.height*ratio;
    const x1=dst?dst.left:Math.max(clip?.x??0,Math.floor(x0)-1);
    const x2=dst?x1+dst.image.width:Math.min(clip?.x2??W,Math.ceil(x0+wide)+1);
@@ -1487,6 +1487,15 @@ const RasterLens=(()=>{
            guard.x2=Math.max(guard.x2,x+1);guard.y2=Math.max(guard.y2,y+1);
          }
          output[dest+c]+=coverage*(lit-output[dest+c]);
+         // A stack with coincident edges still blends every translucent
+         // byte in order, including the Uint8ClampedArray rounding step.
+         if(copies>1){
+           for(let layer=1;layer<copies;layer++){
+             const before=output[dest+c];
+             output[dest+c]+=coverage*(lit-before);
+             if(output[dest+c]===before)break;
+           }
+         }
        }
      }
    }
@@ -2928,7 +2937,16 @@ function damage(before,after,w,h,sx,sy){
        if(clip&&(r.left*res>=clip.x2+2||r.right*res<=clip.x-2||r.top*res>=clip.y2+2||r.bottom*res<=clip.y-2))continue;
        // At zero veil a flat center can leave the underlying pixels in place.
        // When building a cache, never subtract the moving foreground pane.
-       const draw=area=>RasterLens.tile(r,rad,res,veil,power,area,null,guard);
+       // Consecutive coincident shapes share a ray. Never merge separate
+       // sheets, a changed radius, fractional offsets or an intervening pane.
+       const first=i;
+       while(i+1<to){
+         const next=body[i+1],a=next.r;
+         if(next.rad!==rad||a.left!==r.left||a.top!==r.top||a.width!==r.width||a.height!==r.height)break;
+         i++;
+       }
+       const copies=i-first+1;
+       const draw=area=>RasterLens.tile(r,rad,res,veil,power,area,null,guard,copies);
        const cover=veil>0&&i+1<to?body[i+1]:null;
        const next=cover?.r;
        if(next&&r.left<next.right&&r.right>next.left&&r.top<next.bottom&&r.bottom>next.top){
