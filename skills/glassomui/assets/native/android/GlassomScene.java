@@ -158,6 +158,31 @@ public final class GlassomScene {
     public boolean isLightMode() { return lightMode; }
     public boolean isReady() { return sharpShader != null && mistShader != null; }
 
+    // Keep the public scene identity. Only the Compose owner calls this on the
+    // UI thread. Older display lists can still reference the previous bitmaps,
+    // so let those expire with their shaders instead of recycling them here.
+    void takePrepared(GlassomScene next) {
+        if (!next.isReady() || next == this || next.density != density)
+            throw new IllegalArgumentException("Expected a completed scene at this density");
+        width = next.width;
+        height = next.height;
+        lightMode = next.lightMode;
+        backdropBitmap = next.backdropBitmap;
+        mistBitmap = next.mistBitmap;
+        frostedBitmap = next.frostedBitmap;
+        lightBitmap = next.lightBitmap;
+        sharpShader = next.sharpShader;
+        mistShader = next.mistShader;
+        frostedShader = next.frostedShader;
+        lightShader = next.lightShader;
+        next.detach();
+    }
+
+    void detach() {
+        sharpShader = mistShader = frostedShader = lightShader = null;
+        backdropBitmap = mistBitmap = frostedBitmap = lightBitmap = null;
+    }
+
     public void release() {
         sharpShader = null;
         mistShader = null;
