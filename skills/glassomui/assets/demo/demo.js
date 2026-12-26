@@ -264,8 +264,8 @@ function position(u=x,v=y){
   const safeY=Math.min(.5,(drifter.offsetHeight/2+12)/H);
   x=Math.max(safeX,Math.min(1-safeX,u));
   y=Math.max(safeY,Math.min(1-safeY,v));
+  // 위치만 바뀐다. 렌더러가 같은 화면에 반영하므로 구성 요소를 다시 등록할 필요가 없다.
   drifter.style.left=x*100+'%';drifter.style.top=y*100+'%';
-  glass.refresh();
 }
 function endMovement(){
   cancelAnimationFrame(moving);moving=0;
@@ -286,7 +286,6 @@ function glide(){
     const dx=Math.max(0,(landscape.clientWidth-drifter.offsetWidth)/2-22)/landscape.clientWidth;
     position(initialX+(0.5+dx*Math.sin(u)-initialX)*amount,
              initialY+(.52+.229*Math.sin(2*u+.5)-initialY)*amount);
-    glass.render(); // 위치와 배경 굴절을 같은 프레임에 채운다.
     moving=requestAnimationFrame(draw);
   };
   icon($('#float'),'pause');attr($('#float'),'aria-label','유리 이동 일시 정지');
