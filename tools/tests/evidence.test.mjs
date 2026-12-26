@@ -1,0 +1,92 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {encode, compare, decode} from '../../skills/glassomui/scripts/verify/pixels.mjs';
+import {overall, latency, presentation, synchrony, physicalEvidence, stats} from '../../skills/glassomui/scripts/verify/evidence.mjs';
+
+test('one pixel, every channel, even transparent RGB', () => {
+  const data = Buffer.alloc(24, 0);
+  const reference = encode({width: 3, height: 2, data});
+  assert.equal(compare(reference, reference).pixels, 0);
+  assert.equal(compare(reference, encode({width: 2, height: 3, data})).status, 'fail');
+  for (let i = 0; i < 4; i++) {
+    const changed = Buffer.from(data);
+    changed[16+i]++;
+    const result = compare(reference, encode({width: 3, height: 2, data: changed}), true);
+    assert.equal(result.status, 'fail');
+    assert.equal(result.pixels, 1);
+    assert.equal(result.maxDelta, 1);
+    assert.deepEqual(result.first, [1, 1]);
+    assert.equal(decode(result.diff).data[19], 255);
+  }
+  assert.throws(() => compare(reference, reference.subarray(0, 25)));
+});
+
+const path = [0, 10, 18, -6, 2, 2, 0, 0];
+const motion = (a, b) => path.map((_, id) => {
+  const x = path[Math.max(0, id - a)], y = path[Math.max(0, id - b)];
+  return {id, glass: [x, x/2], foreground: [y + 30, y/2 + 80]};
+});
+test('motion, reversal, pause and release', () => {
+  assert.equal(synchrony(motion(0, 0)).status, 'pass');
+  for (const [a, b, behind] of [[1, 0, 'glass'], [0, 1, 'foreground'], [0, 2, 'foreground']]) {
+    const result = synchrony(motion(a, b));
+    assert.equal(result.status, 'fail');
+    assert.equal(result.behind, behind);
+    assert.equal(result.frames, a + b);
+  }
+  const dropped = motion(0, 0);
+  dropped.splice(2, 1);
+  assert.equal(synchrony(dropped).status, 'unverified');
+  assert.equal(synchrony([]).status, 'unverified');
+  assert.equal(synchrony(motion(10, 10)).status, 'unverified');
+  assert.equal(synchrony(motion(0, 10)).status, 'fail');
+});
+
+const time = (endMs, uncertaintyMs = 0, source = 'sensor') =>
+  ({synchronized: true, source, samples: [{id: 1, startMs: 0, endMs, uncertaintyMs}]});
+test('5 ms bounds include measurement uncertainty, invalid/missing evidence cannot pass', () => {
+  for (const [ms, error, status] of [[4.99,0,'pass'], [5,0,'pass'], [5.01,0,'fail'],
+    [4.99,.02,'unverified'], [5.01,.02,'unverified'], [5.04,.02,'fail']]) {
+    assert.equal(latency('input', time(ms, error)).status, status);
+    assert.equal(latency('render', time(ms, error, 'frame-trace')).status, status);
+  }
+  for (const bad of [null, {}, time(-1), time(1, -1), time(Infinity), time(1, 0, 'rAF'),
+    {...time(3), synchronized: false}, {...time(3), samples: []}])
+    assert.equal(latency('input', bad).status, 'unverified');
+  const trace = time(3);
+  trace.samples.push({id: 2, startMs: 2, endMs: 12, uncertaintyMs: .1}, {});
+  assert.equal(latency('input', trace).status, 'fail');
+  assert.equal(latency('input', trace).over5ms, 1);
+  assert.equal(overall([synchrony(motion(1, 1)), latency('input', time(10))]), 'fail');
+  assert.equal(overall([]), 'unverified');
+  assert.equal(overall([{status: 'pass'}, {status: 'unverified'}]), 'unverified');
+  assert.equal(stats(path).max, 18);
+});
+
+const screen = {source: 'display-trace', maxHz: 240, allowedHz: 240, scheduleKnown: true,
+  slots: [0,1,2,3].map(id => ({id, state: 'presented', presentedMs: id*1000/240}))};
+test('actual miss, lost observation, idle and variable refresh', () => {
+  assert.equal(presentation(screen).status, 'pass');
+  assert.equal(presentation(screen).budgetMs, 1000/240);
+  assert.equal(presentation({...screen, allowedHz: 120}).status, 'fail');
+  assert.equal(presentation({...screen, scheduleKnown: false}).status, 'unverified');
+  for (const [state, status] of [['missed','fail'], ['lost','unverified'], ['idle','pass']]) {
+    const trace = structuredClone(screen);
+    trace.slots[1].state = state;
+    assert.equal(presentation(trace).status, status);
+  }
+  const missing = structuredClone(screen);
+  missing.slots.splice(2, 1);
+  assert.equal(presentation(missing).lost, 1);
+  assert.equal(presentation(missing).status, 'unverified');
+});
+
+test('foreign build or missing scenario cannot supply evidence', () => {
+  const identity = {device: 'lab', build: 'test1', scenario: 'drag'};
+  const proof = {...identity, input: time(4), render: time(3, 0, 'frame-trace'), display: screen,
+    sync: {source: 'high-speed-camera', frames: motion(0, 0)}};
+  assert.equal(overall(Object.values(physicalEvidence(proof, identity))), 'pass');
+  for (const id of [{...identity, build: 'other'}, {}, null]) {
+    assert.equal(overall(Object.values(physicalEvidence(proof, id))), 'unverified');
+  }
+});
