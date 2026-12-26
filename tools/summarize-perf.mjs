@@ -6,12 +6,12 @@ import {readFileSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import assert from 'node:assert/strict';
-import {stats} from '../skills/glassomui/scripts/verify/evidence.mjs';
+import {stats,durationStats} from '../skills/glassomui/scripts/verify/evidence.mjs';
 
 const read=(dir,key)=>JSON.parse(readFileSync(join(dir,key+'.json'),'utf8'));
 const sum=values=>values.reduce((n,x)=>n+x,0);
 const gaps=times=>times.slice(1).map((t,i)=>t-times[i]);
-const duration=values=>({...stats(values),over5ms:values.filter(v=>v>5).length});
+const duration=durationStats;
 const totalOf=(rows,get)=>sum(rows.map(get));
 const collect=(rows,get)=>rows.flatMap(row=>get(row)??[]).filter(Number.isFinite);
 const counter=(rows,key)=>Object.fromEntries([...new Set(rows.flatMap(r=>Object.keys(r[key]||{})))].sort()
@@ -62,16 +62,42 @@ function compareSchedule(r) {
     browser:continuous?summarize(shown(r.raw)):null};
 }
 
+// A callback can repeat the same scroll offset, slider value or transform.
+// These are DOM observations and requests, separate from CDP display stamps.
+function transitions(values,n){
+  assert.ok(Array.isArray(values)&&values.length===n,'Missing or extra position samples');
+  let changed=0,repeated=0,run=0,longestRepeat=0;
+  for(let i=0;i<n;i++){
+    assert.ok(Number.isFinite(values[i])||typeof values[i]==='string','Invalid position sample');
+    if(!i)continue;
+    if(values[i]!==values[i-1]){changed++;run=0}
+    else{repeated++;longestRepeat=Math.max(++run,longestRepeat)}
+  }
+  return {changed,repeated,longestRepeat};
+}
+
 export function groupStats(rows) {
   const costs=Object.fromEntries([...new Set(rows.flatMap(r=>Object.keys(r.raw.costs||{})))].sort()
     .map(k=>[k,duration(collect(rows,r=>r.raw.costs[k]))]));
   const timers=rows.map(r=>r.raw.timer).filter(Boolean);
   const browser=cadence(rows,'browserDisplay',shown);
   const raf=cadence(rows,'raf',raw=>raw.stamps);
-  const {device,phase,style,count,sheet,stack,manual,build}=rows[0];
+  const {device,phase,style,count,sheet,stack,alignment,manual,build}=rows[0];
   assert.ok(rows.every(r=>r.manual===manual),'Mixed manual and automatic rendering');
-  const group={device,phase,style,count,sheet,stack,manual,build,runs:rows.length,
+  assert.ok(rows.every(r=>r.alignment===alignment),'Mixed overlap layouts');
+  const group={device,phase,style,count,sheet,stack,alignment,manual,build,runs:rows.length,
     raf,browser,overlap:totalOf(rows,r=>r.overlap||0)};
+  if(rows.some(r=>r.raw.host)){
+    assert.ok(rows.every(r=>r.raw.host),'Missing host observation');
+    group.host=rows.map(({raw:{host},repeat})=>{
+      const {startUtcMs,endUtcMs,cpuBusyPct,unavailable}=host;
+      const gpu=host.gpu&&[...new Set(host.gpu.map(g=>g.device))].map(device=>{
+        const samples=host.gpu.filter(g=>g.device===device);
+        return {device,busyPct:stats(samples.map(g=>g.busyPct)),celsius:stats(samples.map(g=>g.celsius))};
+      });
+      return {repeat,startUtcMs,endUtcMs,cpuBusyPct,gpu,unavailable};
+    });
+  }
   if(rows.some(r=>r.raw.reference)){
     assert.ok(rows.every(r=>Array.isArray(r.raw.reference)),'Missing reference pulses');
     group.schedule=rows.map(compareSchedule);
@@ -79,6 +105,15 @@ export function groupStats(rows) {
   if(phase){
     group.readyMs=stats(collect(rows,r=>r.readyMs));
     group.distinct=stats(collect(rows,r=>r.positions));
+    if(raf&&rows.some(r=>r.raw.positionSamples)){
+      group.positions=rows.map(({raw,repeat,positions})=>{
+        const observed=transitions(raw.positionSamples,raw.stamps.length);
+        assert.equal(new Set(raw.positionSamples).size,positions,'Distinct position count changed');
+        if(phase!=='scroll')return {repeat,observed};
+        const requested=transitions(raw.scrollRequests,raw.stamps.length);
+        return {repeat,observed,requested};
+      });
+    }
     group.dispatchMs=duration(collect(rows,r=>r.raw.dispatch));
     group.firstDispatchMs=duration(collect(rows,r=>r.raw.dispatch[0]));
     if(phase==='open'){
@@ -97,7 +132,7 @@ export function groupStats(rows) {
 }
 
 export function aggregate(dir){
-  const {browser,devices,rounds,profile,gpu,results,styles,scenarios,stack,duration,transitions}=read(dir,'report');
+  const {browser,devices,rounds,profile,gpu,results,styles,scenarios,stack,alignment,duration,transitions}=read(dir,'report');
   assert.ok(Number.isInteger(rounds)&&rounds>0);
   const groups=new Map(),skipped=[],environments=new Set();
   const expected=rounds*devices.length*(scenarios?scenarios.length*2:styles.length*(stack?3:4));
@@ -109,6 +144,8 @@ export function aggregate(dir){
     const raw=read(dir,id.join('-'));
     assert.equal(raw.repeat,repeat);
     assert.equal(raw.device,device);
+    assert.equal(raw.alignment,alignment,'Different overlap layout in raw trace');
+    assert.equal(row.alignment,alignment,'Different overlap layout in row');
     assert.deepEqual(raw.browserDisplay,row.browserDisplay);
     const identity=phase?[device,phase,build]:[device,style,count,sheet,!!stack];
     assert.deepEqual(identity,phase?[raw.device,raw.phase,raw.build]:
@@ -126,7 +163,7 @@ export function aggregate(dir){
     assert.deepEqual(rows.map(r=>r.repeat),Array.from({length:rounds},(_,i)=>i),'Missing or duplicate repeat');
     summaries.push(groupStats(rows));
   }
-  return {browser,profile,gpu,duration,transitions,rounds,skipped,
+  return {browser,profile,gpu,duration,transitions,rounds,alignment,skipped,
     environments:[...environments].map(s=>JSON.parse(s)),groups:summaries};
 }
 

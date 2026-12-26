@@ -22,6 +22,8 @@ test('group native CDP stamps per page, outside markers and close pulses stay se
   assert.equal(result.overlap,2);
   assert.equal(result.firstDispatchMs.count,2);
   assert.equal(result.openMs.over5ms,2);
+  assert.equal(result.openMs.limitMs,10);
+  assert.equal(result.openMs.over10ms,0);
   assert.equal(result.closeMs.over5ms,0);
   assert.equal(result.dispatchMs.max,6);
   const damaged=sample(0);
@@ -49,7 +51,7 @@ test('measure quiet browser pulses per run and keep intentional idle out of gaps
 test('profile costs, disjoint observations and extra idle work stay visible',()=>{
   const make=repeat=>({repeat,style:'prism',device:'phone',count:3,sheet:false,stack:true,
     raf:cadence([0,10,20]),browserDisplay:cadence([]),calls:{drawArrays:6},idle:repeat?{drawArrays:1}:{},
-    raw:{stamps:[0,10,20],trace:{shown:[]},costs:{frame:[.25,6],...(repeat?{}:{gpuMs:[1,2]})},
+    raw:{stamps:[0,10,20],trace:{shown:[]},costs:{frame:[.25,repeat?10:10.01],...(repeat?{}:{gpuMs:[1,2]})},
       timer:{lost:repeat?2:0,disjoint:!!repeat,gpuMs:repeat?[]:[1,2]}}});
   const result=groupStats([make(0),make(1)]);
   assert.equal(result.browser,null);
@@ -59,7 +61,41 @@ test('profile costs, disjoint observations and extra idle work stay visible',()=
   assert.equal(result.idle.drawArrays,1);
   assert.equal(result.calls.drawArrays,12);
   assert.equal(result.costs.frame.over5ms,2);
+  assert.equal(result.costs.frame.over10ms,1);
   assert.equal(result.costs.gpuMs.count,2);
+  const aligned={...make(0),alignment:'aligned'};
+  assert.equal(groupStats([aligned]).alignment,'aligned');
+  assert.throws(()=>groupStats([aligned,{...make(1),alignment:'near'}]),/Mixed overlap/);
+  const host={cpuBusyPct:12,gpu:[{device:0,busyPct:95,celsius:50},{device:0,busyPct:3,celsius:49},
+    {device:1,busyPct:26,celsius:null}]};
+  const sample=make(0);sample.raw.host=host;
+  const observed=groupStats([sample]);
+  assert.equal(observed.host[0].cpuBusyPct,12);
+  assert.equal(observed.host[0].gpu[0].busyPct.max,95);
+  assert.equal(observed.host[0].gpu[1].busyPct.count,1);
+  assert.equal(observed.host[0].gpu[1].celsius.count,0);
+  assert.throws(()=>groupStats([sample,make(1)]),/Missing host/);
+});
+
+test('count repeated movement commands and observed positions within each run',()=>{
+  const a=sample(0),b=sample(1);
+  for(const row of [a,b]){
+    row.phase='scroll';row.positions=2;
+    row.raw.positionSamples=[0,0,1.25];
+    row.raw.scrollRequests=[0,1,2];
+  }
+  const result=groupStats([a,b]);
+  assert.equal(result.positions.length,2);
+  assert.deepEqual(result.positions[1],{repeat:1,observed:{changed:1,repeated:1,longestRepeat:1},
+    requested:{changed:2,repeated:0,longestRepeat:0}});
+  b.raw.positionSamples[0]=1.25;
+  assert.equal(groupStats([a,b]).positions[1].observed.changed,2);
+  b.raw.positionSamples[1]=null;
+  assert.throws(()=>groupStats([a,b]),/Invalid position/);
+  delete b.raw.positionSamples;
+  assert.throws(()=>groupStats([a,b]),/Missing or extra position/);
+  a.raw.scrollRequests.length=1;
+  assert.throws(()=>groupStats([a]),/Missing or extra position/);
 });
 
 function drag(i,ts){
@@ -82,6 +118,7 @@ test('match local tracks reused across drags, preserve the presentation wait',()
   assert.equal(good.lost,0);
   assert.equal(good.rows[1].mark,51200);
   assert.equal(good.metrics.generationToPresentation.over5ms,2);
+  assert.equal(good.metrics.generationToPresentation.over10ms,0);
   assert.equal(good.metrics.mainToSwapEnd.max,2);
   assert.equal(good.metrics.mainEndToSubmit.max,.5);
   assert.equal(good.metrics.submitToSwapEnd.max,1);

@@ -1,8 +1,18 @@
 import {join} from 'node:path';
 
+// Share the same geometry between live timings and still comparisons.
+// Repositioning an already-mounted control is a separate regression case.
+const alignedStyle={top:'20%',left:'18%',borderRadius:'29px'};
+export async function alignPanes(page) {
+  await page.evaluate(style=>{
+    for(const el of host.querySelectorAll('article'))Object.assign(el.style,style);
+    ui.refresh();
+  },alignedStyle);
+}
+
 // No demo IDs or CSS. The depth varies independently from the number of
 // controls. Cards are siblings, a sheet is a sibling with its own wash.
-export async function layers(page, kit, {style='prism',cpu=false,count=3,sheet=false,controls=true,source}={}) {
+export async function layers(page, kit, {style='prism',cpu=false,count=3,sheet=false,controls=true,source,aligned=false}={}) {
   await page.setContent(`<!doctype html><html lang="ko"><meta charset="utf-8">
   <style>
     body{margin:0;font:16px/1.25 sans-serif}
@@ -17,7 +27,7 @@ export async function layers(page, kit, {style='prism',cpu=false,count=3,sheet=f
   </style><main></main></html>`);
   await page.addStyleTag({path:join(kit,'assets/web/glassomui-all.css')});
   await page.addScriptTag(source ? {content:source} : {path:join(kit,'assets/web/glassomui.js')});
-  await page.evaluate(({style,cpu,count,sheet,controls})=>{
+  await page.evaluate(({style,cpu,count,sheet,controls,geometry})=>{
     if(cpu){
       const context=HTMLCanvasElement.prototype.getContext;
       HTMLCanvasElement.prototype.getContext=function(type,...args){
@@ -30,6 +40,7 @@ export async function layers(page, kit, {style='prism',cpu=false,count=3,sheet=f
     for(const name of cards){
       const node=document.createElement('article');
       node.className=name;
+      if(geometry)Object.assign(node.style,geometry);
       if(sheet&&name==='top'){
         node.dataset.xgFloat='';node.dataset.xgLayer='frosted';
       }else node.dataset.xgPane='';
@@ -49,7 +60,7 @@ export async function layers(page, kit, {style='prism',cpu=false,count=3,sheet=f
       }};
     window.attach=()=>{window.ui=GlassomUI.mount(host,cfg)};
     attach();
-  },{style,cpu,count,sheet,controls});
+  },{style,cpu,count,sheet,controls,geometry:aligned?alignedStyle:null});
 }
 
 export const settle = page => page.evaluate(async()=>{

@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // node tools/benchmark-layers.mjs <skill-dir> <new-output> [original-skill-dir]
 // Pass a reference for interleaved runs, saved in before/ and after/.
+// STACK=1 moves all panes independently. STACK=aligned and STACK=near
+// keep their edges coincident or within a few CSS pixels of each other.
 // PROFILE=1 counts calls, PROFILE=gpu also inserts asynchronous GPU timers.
 // The unprofiled timed section has no hooks. No pixel capture during timing.
 // Use the same explicit Canvas 2D submit in paired tests. The original
@@ -11,13 +13,16 @@ import {join, resolve} from 'node:path';
 import assert from 'node:assert/strict';
 import {layers,settle} from './tests/layers.mjs';
 import {fitSurface} from './tests/viewport.mjs';
+import {observeHost} from './host-samples.mjs';
 import {cadence,traceDisplay,profileCalls,instrument,summarize,referencePulses} from './perf-probe.mjs';
 
 const [candidate,output,original]=process.argv.slice(2);
 const {chromium}=createRequire(resolve('package.json'))(process.env.PLAYWRIGHT_MODULE||'playwright');
 const rounds=Number(process.env.ROUNDS||5),duration=Number(process.env.PHASE_MS||10000);
 const gpu=process.env.PROFILE==='gpu',profile=process.env.PROFILE==='1'||gpu;
-const stack=process.env.STACK==='1';
+const mode=process.env.STACK||'0';
+assert.ok(['0','1','aligned','near'].includes(mode),'Expected STACK=0, 1, aligned or near');
+const stack=mode!=='0',alignment=stack&&mode!=='1'?mode:undefined;
 const styles=(process.env.STYLES||'prism,dew,canvas2d').split(',');
 const devices=(process.env.DEVICES||'desktop,phone').split(',');
 const sizes={desktop:[1280,800,1],phone:[393,660,2.625]};
@@ -38,7 +43,7 @@ async function measure(device,style,count,sheet,repeat,{kit,tag,source,save,resu
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   const cpu=style==='canvas2d';
-  await layers(page,kit,{style:cpu?'prism':style,cpu,sheet,count,source});
+  await layers(page,kit,{style:cpu?'prism':style,cpu,sheet,count,source,aligned:!!alignment});
   await settle(page);
   if(profile)await page.evaluate(profileCalls,gpu);
   const info=await page.evaluate(()=>{
@@ -53,7 +58,8 @@ async function measure(device,style,count,sheet,repeat,{kit,tag,source,save,resu
   const reference=await page.evaluate(referencePulses);
   const stop=profile?null:await traceDisplay(page);
   const manual=cpu&&!!original;
-  const data=await page.evaluate(async({duration,profile,stack,cpu,manual})=>{
+  const finish=monitor?.begin();
+  const data=await page.evaluate(async({duration,profile,stack,alignment,cpu,manual})=>{
     const stamps=[];
     const cards=[front,...(stack?[firstCard,middle].filter(Boolean):[])];
     const position=()=>cards.map(card=>{
@@ -64,8 +70,14 @@ async function measure(device,style,count,sheet,repeat,{kit,tag,source,save,resu
       const start=performance.now();
       function move(t){
         const u=(t-start)/620;
-        front.style.translate=(-innerWidth*.14*(1-Math.abs(u%2-1)))+'px '+(innerHeight*.07*Math.sin(Math.PI*u))+'px';
-        if(stack){
+        const x=-innerWidth*.14*(1-Math.abs(u%2-1)),y=innerHeight*.07*Math.sin(Math.PI*u);
+        front.style.translate=x+'px '+y+'px';
+        if(alignment){
+          for(let i=1;i<cards.length;i++){
+            const gap=alignment==='near'?i*(2.25+1.75*Math.sin(u*3.7)):0;
+            cards[i].style.translate=(x-gap)+'px '+(y+gap*.625)+'px';
+          }
+        }else if(stack){
           if(firstCard)firstCard.style.translate=innerWidth*.11*Math.sin(u*3.7)+'px '+innerHeight*.12*Math.cos(u*2.5)+'px';
           if(middle)middle.style.translate=innerWidth*.08*Math.cos(u*4.5)+'px '+innerHeight*.13*Math.sin(u*3.2)+'px';
         }
@@ -77,7 +89,14 @@ async function measure(device,style,count,sheet,repeat,{kit,tag,source,save,resu
     });
     // Verify both the DOM and the renderer. A moving caption over stale
     // glass can otherwise be mistaken for a full-rate renderer.
-    const initial=position();
+    // Transformed DOMRect heights can differ by a float ULP because the
+    // browser subtracts translated edges. Verify the actual CSS sizes before
+    // and after movement independently from the displayed positions.
+    const sizes=()=>cards.map(card=>{
+      const css=getComputedStyle(card);
+      return [css.width,css.height];
+    });
+    const initial=position(),layout=alignment?sizes():null;
     const proto=(cpu?CanvasRenderingContext2D:WebGL2RenderingContext).prototype;
     const method=cpu?'putImageData':'drawArraysInstanced',draw=proto[method];
     const submitted=new Set();
@@ -93,6 +112,15 @@ async function measure(device,style,count,sheet,repeat,{kit,tag,source,save,resu
     if(submitted.size<Math.max(2,stamps.length-1))
       throw Error('Missing renderer submissions during warm-up '+JSON.stringify(warmup));
     const moved=position();
+    if(alignment){
+      const agrees=(rows,limit)=>rows.every(([x,y])=>Math.abs(x-rows[0][0])<=limit&&Math.abs(y-rows[0][1])<=limit);
+      const after=sizes();
+      const stable=[...layout,...after].every(([w,h])=>w===layout[0][0]&&h===layout[0][1]);
+      if(!stable||!agrees(initial,0)||!agrees(moved,alignment==='near'?8:0)||
+        alignment==='near'&&agrees(moved,0))
+        throw Error('Stack did not match '+alignment+' '+JSON.stringify({initial,moved,layout,after}));
+      warmup.layout=layout;
+    }
     if(moved.some(([x,y,w,h],i)=>!w||!h||Math.hypot(x-initial[i][0],y-initial[i][1])<1))
       throw Error('An expected layer did not move during warm-up');
     stamps.length=0;
@@ -103,7 +131,8 @@ async function measure(device,style,count,sheet,repeat,{kit,tag,source,save,resu
     const costs=window.costs,calls=window.calls;
     window.costs=null;window.calls=null;
     return {stamps,costs,calls,initial,moved,warmup};
-  },{duration,profile,stack,cpu,manual});
+  },{duration,profile,stack,alignment,cpu,manual});
+  if(finish)data.host=finish();
   const trace=stop?await stop():{shown:[]};
   if(stop)assert.equal(trace.marks.length,2);
   if(gpu&&!cpu){
@@ -120,7 +149,7 @@ async function measure(device,style,count,sheet,repeat,{kit,tag,source,save,resu
   await page.close();
   assert.deepEqual(errors,[]);
   const costs=summarize(data.costs);
-  const result={device,style,count,sheet,stack,manual,repeat,info,surfaceSize,raf:cadence(data.stamps),
+  const result={device,style,count,sheet,stack,alignment,manual,repeat,info,surfaceSize,raf:cadence(data.stamps),
     browserDisplay:cadence(trace.shown),overlap:trace.overlap,calls:data.calls,idle,costs};
   const id=[device,style,count,sheet?'sheet':'panes',repeat].join('-');
   save(id,{...result,raw:{...data,trace,reference}});
@@ -134,14 +163,17 @@ async function measure(device,style,count,sheet,repeat,{kit,tag,source,save,resu
     assert.ok(draws>=data.stamps.length-1,'No draw for a moving layer');
   }
 }
+let monitor;
 try{
+  monitor=observeHost();
   const tests=stack?[[2,false],[3,false],[3,true]]:[[1,false],[2,false],[3,false],[3,true]];
   for(let i=0;i<rounds;i++)for(const device of devices)for(const style of styles)
     for(const [count,sheet] of (i%2?[...tests].reverse():tests))
       for(const version of (i%2?[...builds].reverse():builds))
         await measure(device,style,count,sheet,i,version);
 }finally{
+  monitor?.close();
   for(const {tag,results,save} of builds)
-    save('report',{browser:browser.version(),tag,devices,styles,rounds,duration,profile,gpu,stack,results});
+    save('report',{browser:browser.version(),tag,devices,styles,rounds,duration,profile,gpu,stack,alignment,results});
   await browser.close();
 }

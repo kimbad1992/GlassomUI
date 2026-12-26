@@ -18,7 +18,10 @@ assert.ok(['chromium','firefox','webkit'].includes(engine));
 const args=engine==='chromium'?
   ['--disable-gpu-compositing','--disable-accelerated-2d-canvas','--disable-gpu-rasterization','--force-color-profile=srgb']:[];
 const browser=await pw[engine].launch(engine==='chromium'?{executablePath:process.env.CHROMIUM_PATH,args}:{});
-const report={engine,browser:browser.version(),args,errors:[],cases:[]};
+const mode=process.env.STACK||'0';
+assert.ok(['0','1','aligned','near'].includes(mode),'Expected STACK=0, 1, aligned or near');
+const dense=mode==='aligned'||mode==='near';
+const report={engine,browser:browser.version(),args,mode,errors:[],cases:[]};
 const save=(file,content)=>writeFileSync(join(output,file),content,{flag:'wx'});
 
 async function exercise(style,cpu,sheet,dpr) {
@@ -27,7 +30,7 @@ async function exercise(style,cpu,sheet,dpr) {
   const page=await browser.newPage(settings);
   const group=[cpu?'canvas2d':style,sheet?'sheet':'cards',dpr].join('-');
   page.on('pageerror',e=>report.errors.push([group,e.message]));
-  await layers(page,kit,{style,cpu,sheet});
+  await layers(page,kit,{style,cpu,sheet,aligned:dense});
   const changes={
     single:()=>{firstCard.hidden=true;middle.hidden=true},
     double:()=>middle.hidden=false,
@@ -57,19 +60,29 @@ async function exercise(style,cpu,sheet,dpr) {
   };
   if(!cpu)changes.style=()=>ui.update({style:cfg.style=cfg.style==='prism'?'dew':'prism'});
   if(sheet)changes.layer=()=>{front.dataset.xgLayer='clear'};
-  if(process.env.STACK==='1'){
+  if(mode!=='0'){
     for(const key of Object.keys(changes))delete changes[key];
-    for(let i=0;i<12;i++)changes['stack-'+i]=()=>page.evaluate(i=>{
+    const prefix=dense?'stack-'+mode+'-':'stack-';
+    for(let i=0;i<12;i++)changes[prefix+i]=(target=page)=>target.evaluate(({i,mode})=>{
       const u=[0,1,2,3,4,-1,-2,1,0,-3,3,0][i];
-      firstCard.style.translate=13.75*u+'px '+8.5*u+'px';
-      middle.style.translate=7.5*u+'px '+(-12.25*u)+'px';
-      front.style.translate=(-19.25*u)+'px '+3.5*u+'px';
+      if(mode==='1'){
+        firstCard.style.translate=13.75*u+'px '+8.5*u+'px';
+        middle.style.translate=7.5*u+'px '+(-12.25*u)+'px';
+        front.style.translate=(-19.25*u)+'px '+3.5*u+'px';
+      }else{
+        firstCard.hidden=i<3;
+        const gap=mode==='aligned'?0:[.125,.25,.5,1,2.5,4,-.125,-2,-1,3.25,.5,.25][i];
+        for(const [j,el] of [front,middle,firstCard].entries()){
+          const x=-29.5*u-gap*j,y=-21.75*u+gap*j*.625;
+          el.style.translate=x+'px '+y+'px';
+        }
+      }
       if(i===4)host.insertBefore(middle,firstCard);
       if(i===6)host.insertBefore(firstCard,middle);
       middle.hidden=i===7;
       if(i===9)front.querySelector('button').setAttribute('aria-checked','false');
       if(i===11)front.querySelector('button').setAttribute('aria-checked','true');
-    },i);
+    },{i,mode});
   }
   await settle(page);
   const snap=async()=>page.screenshot({type:'png',scale:'device',caret:'initial'});
@@ -96,6 +109,29 @@ async function exercise(style,cpu,sheet,dpr) {
     assert.equal(current.render,'lens');
     assert.equal(current.surfaces,1);assert.equal(current.knobs,1);
     if(name==='scroll')assert.equal(current.scroll,36);
+    let rects;
+    if(dense){
+      // Fractional translations can affect subtraction of the rectangle's
+      // floating point edges, even when the CSS dimensions are identical.
+      // Preserve the raw bounds, check layout and scale separately from
+      // position and keep the full image comparison exact.
+      rects=await page.evaluate(()=>[front,middle,firstCard].filter(el=>!el.hidden)
+        .map(el=>{
+          const {x,y,width,height}=el.getBoundingClientRect();
+          const css=getComputedStyle(el);
+          const layout=[css.width,css.height,css.boxSizing,css.transform,css.scale];
+          return {x,y,width,height,layout};
+        }));
+      const step=Number(name.split('-').at(-1));
+      assert.equal(rects.length,step<3||step===7?2:3);
+      const [top]=rects;
+      for(const r of rects.slice(1)){
+        assert.ok(r.width>0&&r.height>0);
+        assert.deepEqual(r.layout,top.layout);
+        assert.equal(r.x===top.x&&r.y===top.y,mode==='aligned');
+        assert.ok(Math.max(Math.abs(r.x-top.x),Math.abs(r.y-top.y))<=8);
+      }
+    }
     const checked=await control.getAttribute('aria-checked');
     await page.evaluate(()=>{ui.destroy();attach()});
     await settle(page);
@@ -119,15 +155,30 @@ async function exercise(style,cpu,sheet,dpr) {
       const copy=await browser.newPage(settings);
       copy.on('pageerror',e=>report.errors.push([id,e.message]));
       try{
-        await layers(copy,kit,{style,cpu,sheet});
-        const positions=await page.evaluate(()=>[firstCard,middle,front].map(el=>el.style.translate));
-        await copy.evaluate(({positions,prior})=>{
-          [firstCard,middle,front].forEach((el,i)=>el.style.translate=positions[i]);
-          front.querySelector('button').setAttribute('aria-checked',prior);
-        },{positions,prior});
+        await layers(copy,kit,{style,cpu,sheet,aligned:dense});
+        if(dense){
+          // A switch and its pane change in the same task. Start the
+          // independent replay at the previous pose with that switch state.
+          const step=Number(name.split('-').at(-1));
+          await changes['stack-'+mode+'-'+(step-1)](copy);
+          await copy.evaluate(prior=>{
+            ui.destroy();
+            front.querySelector('button').setAttribute('aria-checked',prior);
+            attach();
+          },prior);
+          await settle(copy);
+          await change(copy);
+        }else{
+          const positions=await page.evaluate(()=>[firstCard,middle,front].map(el=>el.style.translate));
+          await copy.evaluate(({positions,prior})=>{
+            [firstCard,middle,front].forEach((el,i)=>el.style.translate=positions[i]);
+            front.querySelector('button').setAttribute('aria-checked',prior);
+          },{positions,prior});
+          await settle(copy);
+          await copy.locator('.top button').evaluate((el,v)=>el.setAttribute('aria-checked',v),checked);
+        }
         await settle(copy);
-        await copy.locator('.top button').evaluate((el,v)=>el.setAttribute('aria-checked',v),checked);
-        await settle(copy);
+        assert.equal(await copy.locator('.top button').getAttribute('aria-checked'),checked);
         replay=await copy.screenshot({type:'png',scale:'device',caret:'initial'});
         save(id+'-replayed.png',replay);
         if(rest.status==='fail')console.log(id,'cold vs toggled',rest.pixels,rest.maxDelta);
@@ -137,7 +188,7 @@ async function exercise(style,cpu,sheet,dpr) {
     const design=reference?test('design',readFileSync(join(reference,id+'-fresh.png')),fresh):null;
     const state=JSON.stringify(current)===JSON.stringify(clean);
     const ok=state&&update.status==='pass'&&(!design||design.status==='pass');
-    report.cases.push({id,ok,current,clean,update,rest,design,geometry:await page.evaluate(curves)});
+    report.cases.push({id,ok,current,clean,update,rest,design,rects,geometry:await page.evaluate(curves)});
     if(!ok)console.log(id,update.pixels,design?.pixels,state?'':'state differs');
   }
   await page.evaluate(()=>ui.destroy());

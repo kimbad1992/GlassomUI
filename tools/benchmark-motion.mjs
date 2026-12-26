@@ -9,6 +9,7 @@ import {join, resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {stats} from '../skills/glassomui/scripts/verify/evidence.mjs';
 import {fitSurface} from './tests/viewport.mjs';
+import {observeHost} from './host-samples.mjs';
 
 const [original, candidate, out] = process.argv.slice(2);
 const {chromium} = createRequire(resolve('package.json'))(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -70,10 +71,13 @@ async function sample(build, device, phase, repeat) {
     await page.mouse.down();
   }
   const stop=profile?null:await traceDisplay(page);
+  const finish=monitor?.begin();
   const data=await page.evaluate(async({phase,duration,point,transitions,profile})=>{
     const $=s=>document.querySelector(s);
     const delay=ms=>new Promise(r=>setTimeout(r,ms));
-    const stamps=[],dispatch=[],positions=new Set(),actions=[];
+    // Sample the same coordinates as before, without adding post-write
+    // layout reads. Positions can legitimately repeat across callbacks.
+    const stamps=[],dispatch=[],positionSamples=[],scrollRequests=[],actions=[];
     const distance=Math.min(630,document.scrollingElement.scrollHeight-innerHeight);
     if(phase==='scroll'&&distance<24)return {skip:'No scroll range'};
     const target=phase==='home'?$('.pg-grip'):phase==='manual'?$('#landscape'):$(phase==='sheet'?'#sheet-haze':'#glass');
@@ -111,19 +115,19 @@ async function sample(build, device, phase, repeat) {
           const dy=Math.sin(u*Math.PI)*Math.min(75,innerHeight*.09);
           // Read the applied inline position, without forcing style or layout.
           // This catches hosts ignoring synthetic events or clamping all moves.
-          positions.add(phase==='home'?deck.style.getPropertyValue('--card-x')+'/'+deck.style.getPropertyValue('--card-y'):
+          positionSamples.push(phase==='home'?deck.style.getPropertyValue('--card-x')+'/'+deck.style.getPropertyValue('--card-y'):
             drifter.style.left+'/'+drifter.style.top);
           fire(()=>target.dispatchEvent(new PointerEvent('pointermove',{pointerId:1,buttons:1,bubbles:true,
             pointerType:'mouse',isPrimary:true,clientX:point.x+dx,clientY:point.y+dy})));
         }else if(phase==='scroll'){
           const y=Math.round(f*distance);
-          positions.add(scrollY);fire(()=>scrollTo(0,y));
+          positionSamples.push(scrollY);scrollRequests.push(y);fire(()=>scrollTo(0,y));
         }else if(phase==='auto'){
-          positions.add(drifter.style.top);
+          positionSamples.push(drifter.style.top);
         }else{
           const value=Math.round(5+90*f);
           fire(()=>{target.value=value;target.dispatchEvent(new Event('input',{bubbles:true}))});
-          positions.add(mirror.value);
+          positionSamples.push(mirror.value);
         }
         if(elapsed<duration)requestAnimationFrame(tick);else done();
       }
@@ -134,8 +138,10 @@ async function sample(build, device, phase, repeat) {
     const costs=window.costs, calls=window.calls;
     window.costs=null;window.calls=null;
     if(phase==='auto')$('#float').click();
-    return {stamps,elapsed,dispatch,positions:positions.size,actions,costs,calls};
+    return {stamps,elapsed,dispatch,positionSamples,positions:new Set(positionSamples).size,
+      scrollRequests:phase==='scroll'?scrollRequests:undefined,actions,costs,calls};
   },{phase,duration,point,transitions,profile});
+  if(finish)data.host=finish();
   if(point)await page.mouse.up();
   const {display,marks,shown,overlap,timeline}=stop?await stop():{shown:[]};
   if(gpu&&!data.skip){
@@ -162,7 +168,9 @@ async function sample(build, device, phase, repeat) {
 }
 
 const results=[];
+let monitor;
 try{
+  monitor=observeHost();
   for(let i=0;i<rounds;i++)for(const device of devices)for(const phase of scenarios)
     for(const build of i%2?['after','before']:['before','after']){
       const r=await sample(build,device,phase,i);
@@ -171,6 +179,7 @@ try{
         r.costs.layout?.count,r.costs.frame?.p95??r.costs.paint?.p95,r.idle]);
     }
 }finally{
+  monitor?.close();
   save('report',{browser:browser.version(),rounds,duration,transitions,profile,gpu,devices,scenarios,results});
   await browser.close();
 }
