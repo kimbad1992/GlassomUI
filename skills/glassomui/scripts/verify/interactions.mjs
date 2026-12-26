@@ -42,6 +42,23 @@ async function condition(page,expect){
   throw Error('Specify a visible state, text, value, or attribute and equals');
 }
 
+async function readSubmission(page){
+  const {ambiguous,frames}=await page.evaluate(()=>window.__glassomVerification.stop());
+  // DOM layout is quantized. This bound applies to submission positions
+  // only. Lossless screenshot comparisons still require exact RGBA.
+  const result=synchrony(frames,1/32);
+  const waits=frames.flatMap(f=>f.submittedMs>=f.inputMs&&f.submittedMs<=f.time?[f.submittedMs-f.inputMs]:[]);
+  const aligned=frames.filter(f=>f.glass&&Math.hypot(f.glass[0]-f.pane[0],f.glass[1]-f.pane[1])>1/32);
+  const sample={...result,offPane:aligned.map(f=>f.id),
+    reason:ambiguous?'No unique top-level shader pane matches the selected element':result.reason,
+    submissionWaitMs:stats(waits),samples:frames};
+  if(aligned.length&&result.status==='pass'){
+    sample.status='unverified';
+    sample.reason='Submitted rectangle does not identify the selected pane';
+  }
+  return sample;
+}
+
 async function drag(page,target,action,live,timeout,recorder) {
   const {delta,steps=12,motion,reverse=true}=action;
   check(point(delta)&&Math.hypot(...delta)>0&&Number.isInteger(steps)&&steps>=3&&steps<=240,'Invalid drag path');
@@ -71,27 +88,65 @@ async function drag(page,target,action,live,timeout,recorder) {
     const end=await pane.boundingBox();
     check(end,'Requested pane disappeared');
     if(reverse)for(let i=steps-1;i>=0;i--)await move(i);
-    if(live&&motion){
-      const {ambiguous,frames}=await page.evaluate(()=>window.__glassomVerification.stop());
-      // DOM layout is quantized. This bound applies to submission positions
-      // only. Lossless screenshot comparisons still require exact RGBA.
-      const result=synchrony(frames,1/32);
-      const waits=frames.flatMap(f=>f.submittedMs>=f.inputMs&&f.submittedMs<=f.time?[f.submittedMs-f.inputMs]:[]);
-      const aligned=frames.filter(f=>f.glass&&Math.hypot(f.glass[0]-f.pane[0],f.glass[1]-f.pane[1])>1/32);
-      sample={...result,offPane:aligned.map(f=>f.id),
-        reason:ambiguous?'No unique top-level shader pane matches the selected element':result.reason,
-        submissionWaitMs:stats(waits),samples:frames};
-      if(aligned.length&&result.status==='pass'){
-        sample.status='unverified';
-        sample.reason='Submitted rectangle does not identify the selected pane';
-      }
-    }
+    if(live&&motion)sample=await readSubmission(page);
     const distance=Math.hypot(end.x-start.x,end.y-start.y);
     if(motion||!action.expect)check(distance>=1,'Drag did not move the requested pane');
     return {distance,submission:sample};
   }finally{
     try{if(recorder)await recorder.end(page)}
     finally{await page.mouse.up()}
+  }
+}
+
+// Use actual wheel input. The discrete path is useful for comparing live
+// composites against stationary poses in another browser context. Wait for
+// the selected scroller itself, not for an unrelated ancestor to move.
+async function wheel(page,target,action,live,timeout,recorder) {
+  const {at,delta,steps=6,reverse=true,motion}=action;
+  const {width,height}=page.viewportSize();
+  check(point(at)&&at[0]>=0&&at[0]<width&&at[1]>=0&&at[1]<height,'Supply a wheel point inside the viewport');
+  check(point(delta)&&Number.isInteger(steps)&&steps>=3&&steps<=120&&typeof reverse==='boolean'&&
+    delta.filter(Boolean).length===1&&delta.every(n=>Number.isSafeInteger(n/steps)),
+    'Use one wheel axis, integer CSS pixels per step and 3 to 120 steps');
+  const horizontal=delta[0]!==0,key=horizontal?'scrollLeft':'scrollTop';
+  const source=await target.evaluateHandle(el=>
+    el===document.body||el===document.documentElement?document.scrollingElement:el);
+  const watch=live&&motion;
+  try{
+    const [from,extent,hit]=await source.evaluate((el,{at,key,horizontal})=>[el[key],
+      horizontal?el.scrollWidth-el.clientWidth:el.scrollHeight-el.clientHeight,
+      el.contains(document.elementFromPoint(...at))],{at,key,horizontal});
+    check(hit,'Wheel point is outside the target');
+    const total=horizontal?delta[0]:delta[1],to=from+total;
+    check(Math.abs(to)<=extent&&Math.abs(total)<=extent,'Wheel path exceeds scroll range');
+    await page.mouse.move(...at);
+    await settle(page,timeout);
+    const pane=motion&&locator(page,motion.pane);
+    const start=motion&&await pane.boundingBox();
+    if(motion)check(start,'Requested pane is not visible');
+    if(watch)await page.evaluate(({motion,source})=>window.__glassomVerification.start(motion,source),{motion,source});
+    if(recorder)await recorder.begin(page);
+    const move=async(i,sign)=>{
+      await page.mouse.wheel(delta[0]*sign/steps,delta[1]*sign/steps);
+      const value=from+total/steps*i;
+      const reached=await page.waitForFunction(({source,key,value})=>source[key]===value,
+        {source,key,value},{timeout}).catch(()=>null);
+      check(reached,'Wheel target did not reach '+key+' '+value+' CSS px');
+      await reached.dispose();
+      if(watch)await page.evaluate(ms=>window.__glassomVerification.sample(ms),timeout);
+      if(recorder)await recorder.step(page);
+    };
+    for(let i=1;i<=steps;i++)await move(i,1);
+    if(motion){
+      const end=await pane.boundingBox();
+      check(end&&Math.hypot(end.x-start.x,end.y-start.y)>=1,'Wheel did not move the requested pane');
+    }
+    if(reverse)for(let i=steps-1;i>=0;i--)await move(i,-1);
+    const submission=watch?await readSubmission(page):undefined;
+    return {from,to,axis:horizontal?'x':'y',steps,reverse,submission};
+  }finally{
+    try{if(recorder)await recorder.end(page)}
+    finally{await source.dispose()}
   }
 }
 
@@ -106,6 +161,7 @@ export async function act(page,action,live,timeout,recorder){
   }
   let details={};
   if(type==='drag')details=await drag(page,target,action,live,timeout,recorder);
+  else if(type==='wheel')details=await wheel(page,target,action,live,timeout,recorder);
   else if(type==='scroll'){
     const dy=action.dy;
     check(Number.isFinite(dy)&&dy!==0,'Supply a vertical scroll distance');

@@ -1,4 +1,4 @@
-// Optional live composite check for a deterministic, discrete drag. Replaying
+// Optional live composite check for discrete drags and wheel steps. Replaying
 // in separate browser contexts leaves the ordinary input sample uninstrumented
 // by screenshots. The stream is a sample of browser composites, not scanout.
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
@@ -18,8 +18,8 @@ export function compositeActions(actions){
   const indices=[];
   for(const [i,{type,motion}] of actions.entries()){
     if(motion?.composite===undefined)continue;
-    if(type!=='drag'||!motion.pane||!motion.foreground||typeof motion.composite!=='boolean')
-      throw Error('Use motion.composite true or false with a drag, pane and foreground');
+    if(!['drag','wheel'].includes(type)||!motion.pane||!motion.foreground||typeof motion.composite!=='boolean')
+      throw Error('Use motion.composite true or false with a drag or wheel action, pane and foreground');
     if(motion.composite)indices.push(i);
   }
   return indices;
@@ -36,7 +36,7 @@ export function classify(poses,frames){
     return {...details,...missing('Held positions did not settle')};
   if(new Set(expected).size<4||collapse(expected).length!==expected.length)
     return {...details,...missing('Need at least four distinct positions and visible motion on every step')};
-  if(mismatches)return {...details,status:'fail',reason:'Unexpected pixels during the discrete drag'};
+  if(mismatches)return {...details,status:'fail',reason:'Unexpected pixels during discrete motion'};
   if(observed.length!==expected.length||observed.some((v,i)=>v!==expected[i]))
     return {...details,...missing('Incomplete or out-of-order composite sequence')};
   return {...details,status:'pass'};
@@ -156,7 +156,7 @@ function recorder(dir,index){
 
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
-export async function verifyComposites(out,indices,exercise){
+export async function verifyComposites(out,indices,exercise,actions=[]){
   const recorders=new Map(),dir=join(out,'composites');
   try{
     mkdirSync(dir);
@@ -169,8 +169,10 @@ export async function verifyComposites(out,indices,exercise){
       const replay=await exercise(new Map([...recorders].map(([i,r])=>[i,r[pass]])));
       if(replay.status!=='pass')return {status:replay.status,reason:pass+' replay: '+replay.reason};
     }
-    const drags=[...recorders.values()].map(r=>r.finish());
-    const status=overall(drags);
-    return {status,reason:drags.find(d=>d.status===status)?.reason,drags};
+    const samples=[...recorders.values()].map(r=>r.finish());
+    const status=overall(samples);
+    const wheel=s=>actions[s.action]?.type==='wheel';
+    const drags=samples.filter(s=>!wheel(s)),wheels=samples.filter(wheel);
+    return {status,reason:samples.find(s=>s.status===status)?.reason,drags,...(wheels.length?{wheels}:{})};
   }catch(error){return {status:'fail',reason:error.message}}
 }

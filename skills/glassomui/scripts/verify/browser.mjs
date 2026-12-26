@@ -224,7 +224,7 @@ export async function verifyWeb(config,base,out) {
     const extra={};
     if(requestedComposites.length){
       extra.composite=project.status==='pass'?
-        await verifyComposites(out,requestedComposites,replay=>exercise(live,'live',job,null,replay)):
+        await verifyComposites(out,requestedComposites,replay=>exercise(live,'live',job,null,replay),config.actions):
         unfound('Complete the live project check before composite replay');
     }
     await live.close();live=null;

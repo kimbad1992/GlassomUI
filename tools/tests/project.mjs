@@ -129,6 +129,48 @@ const bad=(name,html,extra={})=>{
   writeFileSync(target,html);
   return verify(name,{...test,target,...extra},'fail');
 };
+// A document wheel uses the exported app. The nested fixture also checks
+// a horizontal path and a transient pixel invisible to the final-state check.
+const wheel={type:'wheel',target:'html',at:[4,160],delta:[0,36],steps:6,
+  motion:{pane:'article',foreground:'article h2',composite:true}};
+const docScroll=await verify('wheel-document',{...host,width:390,height:500,
+  target:join(app,'list-filter.html'),actions:[wheel]},'unverified');
+assert.equal(docScroll.motion.status,'pass');
+assert.equal(docScroll.composite.status,'pass',docScroll.composite.reason);
+assert.equal(docScroll.composite.wheels[0].observed.length,13);
+const nestedWheel={...wheel,target:'aside section',at:[610,135],
+  motion:{pane:'aside article',foreground:'aside strong',composite:true}};
+const scroller=fixture.replace('<aside><section><article data-xg-pane>활동 기록',
+  '<aside><section data-xg-scroll style="scrollbar-width:none"><article data-xg-pane><strong>활동 기록</strong>')
+  .replace('</style>','section::after{content:"";display:block;width:1200px;height:1px}</style>');
+const inner=join(app,'스크롤.html');
+writeFileSync(inner,scroller);
+const wheelConfig={...test,target:inner,actions:[nestedWheel,{...nestedWheel,delta:[18,0]}]};
+const nestedCheck=await verify('wheel-nested',wheelConfig,'unverified');
+assert.equal(nestedCheck.motion.status,'pass');
+assert.equal(nestedCheck.composite.status,'pass',nestedCheck.composite.reason);
+assert.deepEqual(nestedCheck.composite.wheels.map(w=>w.observed.length),[13,13]);
+assert.equal(nestedCheck.motion.samples,26);
+const brokenWheel=await bad('wheel-wrong',scroller.replace('</script>',`
+ const edge=document.createElement('div');
+ edge.style.cssText='position:fixed;top:0;left:0;z-index:10;width:1px;height:1px;pointer-events:none;background:red';
+ document.querySelector('section').addEventListener('scroll',()=>{
+   document.body.append(edge);
+   requestAnimationFrame(()=>requestAnimationFrame(()=>edge.remove()));
+ });
+</script>`),{actions:[nestedWheel]});
+assert.equal(brokenWheel.motion.status,'pass');
+assert.equal(brokenWheel.composite.status,'fail');
+assert.equal(brokenWheel.composite.wheels[0].difference.pixels,1);
+assert.deepEqual(brokenWheel.composite.wheels[0].difference.first,[0,0]);
+for(const [name,change,reason] of [
+  ['outside',{at:[-1,1]},/inside the viewport/],['blocked',{at:[20,120]},/outside the target/],
+  ['fractional',{delta:[0,5]},/integer CSS/],['overflow',{delta:[0,6000]},/scroll range/]
+]){
+  const invalidWheel=await verify('wheel-'+name,{...wheelConfig,actions:[{...nestedWheel,...change}]},'fail');
+  assert.match(invalidWheel.project.reason,reason);
+}
+
 const login=await bad('login','<input type="password">',{timeout:1800});
 assert.match(login.project.reason,/Login/);
 const wrong=await bad('wrong-page','<h1>Not ready</h1>',{timeout:1800});

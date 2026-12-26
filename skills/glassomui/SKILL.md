@@ -28,6 +28,7 @@ node scripts/check-ui.mjs ../my-app/starter-minimal.html
 - `GlassomUI.mount(root, {style:'prism'})`의 웹 기본 불투명도는 50이다. 데모는 Prism 22, Dew 50으로 시작한다. 스타일별 값을 따로 기억한다. WebGL 2가 없으면 Canvas 2D에서 Prism을 사용한다. 실제 `ui.style`, `ui.engine`, `data-xg-render`를 확인한다.
 - 한 화면에 별개 루트가 여러 개면 서로 형제 관계로 둔다. 겹칠 카드는 실제 그릴 순서로 배치한다. CSS로 형제 카드의 앞뒤를 바꾸는 앱에는 필요할 때만 부모에 `data-xg-stack="z-index"`를 지정한다. 독립적인 시트는 루트 안에서 카드 옆에 `data-xg-float`로 둔다. 같은 카드 안에 유리와 흰 테두리를 반복해서 쌓지 않는다.
 - 드래그할 때 판과 글자를 담은 노드의 위치를 함께 갱신한다. DOM 변경, 스크롤, CSS 전환은 자동 감지한다. 앱이 제어하는 Web Animations는 시작·재생 재개·키프레임 교체 직후 `refresh()`로 알린다. `refresh()`는 다음 프레임, `render()`는 즉시 그리기, `invalidate()`는 배경 내용이 바뀔 때 쓴다. 복사 직전에만 필요한 즉시 그리기를 매 프레임 중복 호출하지 않는다.
+- 스크롤할 때만 글자와 유리가 어긋나면 [스크롤되는 영역](references/web.md#문서와-내부-목록을-스크롤할-때)을 먼저 확인한다. 고정 캔버스를 둔 루트는 `data-xg-scroll="viewport"`, 내부 스크롤 요소는 `data-xg-scroll="self"`로 지정한다. 적용 전후를 [휠 검사](references/verification.md#휠-입력으로-확인하기)와 기기별 표시 간격으로 비교한다.
 
 ## 네이티브와 독립 렌더러
 

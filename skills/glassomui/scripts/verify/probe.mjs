@@ -110,7 +110,7 @@ export function installProbe(live) {
     frames.push({id:frames.length,time:performance.now(),submittedMs:match?.time,
       inputMs:follow.inputMs,glass,pane:[r.left,r.top],foreground:seen?[f.left,f.top]:null});
   }
-  function start({pane,foreground}) {
+  function start({pane,foreground},scroller) {
     const node=unique(pane),label=unique(foreground);
     const root=node.closest('[data-xg-root],#prism-glassom');
     if(!root||node===label||!node.contains(label))throw Error('Supply separate pane and foreground elements in one root');
@@ -120,7 +120,7 @@ export function installProbe(live) {
       !node.matches('[data-xg-pane]')||node.matches('[data-xg-float]')||
       !!node.parentElement.closest('[data-xg-pane],[data-xg-float]');
     const others=root.id==='prism-glassom'?null:peers(root,node,size);
-    follow={pane:node,label,root,ambiguous,others,frames:[]};
+    follow={pane:node,label,root,ambiguous,others,scroller,frames:[]};
     record();
   }
   function arm(){
@@ -139,13 +139,18 @@ export function installProbe(live) {
       });
     });
   }
-  addEventListener('pointermove',event=>{if(event.buttons)arm()},true);
+  addEventListener('pointermove',event=>{if(event.buttons&&!follow?.scroller)arm()},true);
+  addEventListener('scroll',event=>{
+    if(follow?.scroller&&follow.scroller===(event.target===document?document.scrollingElement:event.target))arm();
+  },{capture:true,passive:true});
   async function sample(timeout){
-    if(!follow.pending)throw Error('Expected a pointer move with the button held');
+    // An asynchronous wheel offset may be visible before its scroll event.
+    if(follow.scroller&&!follow.pending)await new Promise(r=>requestAnimationFrame(r));
+    if(!follow.pending)throw Error(follow.scroller?'Expected a scroll event':'Expected a pointer move with the button held');
     let timer;
     try{
       await Promise.race([follow.pending,new Promise((_,reject)=>{
-        timer=setTimeout(()=>reject(Error('No animation frame after pointer input')),timeout);
+        timer=setTimeout(()=>reject(Error('No animation frame after input')),timeout);
       })]);
       if(follow.error)throw follow.error;
     }finally{clearTimeout(timer);follow.pending=null}
