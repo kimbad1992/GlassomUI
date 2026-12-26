@@ -1235,7 +1235,23 @@ const RasterLens=(()=>{
    const ix=x|0,iy=y|0,fx=x-ix,fy=y-iy;
    const a=4*(iy*W+ix),b=ix===W-1?a:a+4,d=iy===H-1?a:a+4*W,e=d+b-a;
    const tl=(1-fx)*(1-fy)/255,tr=fx*(1-fy)/255,bl=(1-fx)*fy/255,br=fx*fy/255;
-   for(let i=0;i<3;i++)out[i]=src[a+i]*tl+src[b+i]*tr+src[d+i]*bl+src[e+i]*br;
+   out[0]=src[a]*tl+src[b]*tr+src[d]*bl+src[e]*br;
+   out[1]=src[a+1]*tl+src[b+1]*tr+src[d+1]*bl+src[e+1]*br;
+   out[2]=src[a+2]*tl+src[b+2]*tr+src[d+2]*bl+src[e+2]*br;
+ }
+ const rimC=[0,0,0];
+ function scoreOf(c){
+   const sat=Math.max(c[0],c[1],c[2])-Math.min(c[0],c[1],c[2]);
+   const diff=Math.max(Math.abs(c[0]-mid[0]),Math.abs(c[1]-mid[1]),Math.abs(c[2]-mid[2]));
+   return sat*.85+luma(c)*.72+diff*1.65;
+ }
+ function sampleContour(out,qx,qy,field,cx,cy,ratio){
+   const {coreX,coreY}=field;
+   const ccx=clamp(qx,-coreX,coreX),ccy=clamp(qy,-coreY,coreY);
+   const vx=qx-ccx,vy=qy-ccy;
+   const vl=vx===0?Math.abs(vy):vy===0?Math.abs(vx):Math.hypot(vx,vy);
+   const rx=vl>.001?ccx+vx*(field.r/vl):qx,ry=vl>.001?ccy+vy*(field.r/vl):qy;
+   sample(environment,out,cx+rx*ratio,cy+ry*ratio);
  }
   // Contour-sliding 2-stage TIR rim waveguide + delicate 1-pass chromatic dispersion (matches WebGL2).
   function probeRim(resObj,rgb,opt,field,d,ratio,power,veil,x,y,cx,cy,ox,oy,u,v,nx,ny,axDir,ayDir){
@@ -1243,33 +1259,18 @@ const RasterLens=(()=>{
    const signOut=(rnX*nx+rnY*ny)<0?-1:1;
    const oX=rnX*signOut,oY=rnY*signOut,tX=-oY,tY=oX;
    const wrapCurve=ramp(.06,.85,opt.turn);
-   const rC=Math.max(18,field.r);
-   const coreX=Math.max(0,field.w-field.r),coreY=Math.max(0,field.h-field.r);
-   const probeR=clamp(.42*field.r+8,10,34)*ratio;
+   const {rC,probeR,compactScale}=field;
    const arc1=clamp((.38+.42*wrapCurve)*rC,18,44);
    const arc2=clamp((.85+.85*wrapCurve)*rC,42,158);
    const drop1=Math.min(rC*.30,wrapCurve*arc1*.22);
    const drop2=Math.min(rC*.46,wrapCurve*arc2*.30);
    const axLoc=ox/ratio,ayLoc=oy/ratio;
-   function sampleContour(out,stepX,stepY){
-     const qx=axLoc+stepX,qy=ayLoc+stepY;
-     const ccx=clamp(qx,-coreX,coreX),ccy=clamp(qy,-coreY,coreY);
-     const vx=qx-ccx,vy=qy-ccy,vl=Math.hypot(vx,vy);
-     const rx=vl>.001?ccx+vx*(field.r/vl):qx,ry=vl>.001?ccy+vy*(field.r/vl):qy;
-     sample(environment,out,cx+rx*ratio,cy+ry*ratio);
-   }
    sample(environment,envOut,x+oX*probeR,y+oY*probeR);
-   sampleContour(envL1,tX*arc1+oX*(3-drop1),tY*arc1+oY*(3-drop1));
-   sampleContour(envR1,-tX*arc1+oX*(3-drop1),-tY*arc1+oY*(3-drop1));
-   sampleContour(envL2,tX*arc2+oX*(3-drop2),tY*arc2+oY*(3-drop2));
-   sampleContour(envR2,-tX*arc2+oX*(3-drop2),-tY*arc2+oY*(3-drop2));
+   sampleContour(envL1,axLoc+(tX*arc1+oX*(3-drop1)),ayLoc+(tY*arc1+oY*(3-drop1)),field,cx,cy,ratio);
+   sampleContour(envR1,axLoc+(-tX*arc1+oX*(3-drop1)),ayLoc+(-tY*arc1+oY*(3-drop1)),field,cx,cy,ratio);
+   sampleContour(envL2,axLoc+(tX*arc2+oX*(3-drop2)),ayLoc+(tY*arc2+oY*(3-drop2)),field,cx,cy,ratio);
+   sampleContour(envR2,axLoc+(-tX*arc2+oX*(3-drop2)),ayLoc+(-tY*arc2+oY*(3-drop2)),field,cx,cy,ratio);
    const sx=x-opt.x*ratio,sy=y-opt.y*ratio;
-   sample(sharp,mid,sx,sy);
-   const scoreOf=c=>{
-     const sat=Math.max(c[0],c[1],c[2])-Math.min(c[0],c[1],c[2]);
-     const diff=Math.max(Math.abs(c[0]-mid[0]),Math.abs(c[1]-mid[1]),Math.abs(c[2]-mid[2]));
-     return sat*.85+luma(c)*.72+diff*1.65;
-   };
    const eL1=scoreOf(envL1)**3,eL2=scoreOf(envL2)**3,wL2=(eL2+.001)/(eL1+eL2+.002);
    const eR1=scoreOf(envR1)**3,eR2=scoreOf(envR2)**3,wR2=(eR2+.001)/(eR1+eR2+.002);
    for(let c=0;c<3;c++){
@@ -1289,7 +1290,6 @@ const RasterLens=(()=>{
    const sOut=scoreOf(envOut),sL=scoreOf(envL),sR=scoreOf(envR);
    const sideW=(sL**3+.001)/(sL**3+sR**3+.002);
    const waveW=clamp(.52+.40*wrapCurve+.34*(Math.max(sL,sR)-sOut),.38,.96);
-   const rimC=[0,0,0];
    for(let c=0;c<3;c++){
      const side=envR[c]+(envL[c]-envR[c])*sideW;
      rimC[c]=envOut[c]+(side-envOut[c])*waveW;
@@ -1301,7 +1301,6 @@ const RasterLens=(()=>{
      chromaContrast=Math.max(chromaContrast,Math.abs(rimTint[c]-mid[c]));
    }
    const focus=ramp(.014,.22,Math.max(lumRange,chromaContrast*.98));
-   const compactScale=ramp(16,56,Math.min(field.w,field.h));
    const rimScale=.30+.70*compactScale;
    const smallGlow=.24+.76*compactScale;
    const pastelGuard=1-ramp(.64,.94,lMid)*.72;
@@ -1367,6 +1366,9 @@ const RasterLens=(()=>{
    const output=dst?dst.image.data:pix,alpha=dst?.rail?0:veil,shade=dst&&!dst.rail?dst.tint[3]:0;
    const restoreLight=scene!==sharp&&!isLight();
    const field=paneField(r.width,r.height,radius,view);
+   field.coreX=Math.max(0,field.w-radius);field.coreY=Math.max(0,field.h-radius);
+   field.rC=Math.max(18,radius);field.probeR=clamp(.42*radius+8,10,34)*ratio;
+   field.compactScale=ramp(16,56,Math.min(field.w,field.h));
    const edgeX=wide*.5-rad,edgeY=tall*.5-rad,opt={},rimInfo={};
    const mist=ramp(.22,1,veil)*.56,milk=[251,251,254],rgb=[0,0,0],soft=[0,0,0];
    const clear=(1-mist)*(1-veil),haze=mist*(1-veil);
@@ -1411,6 +1413,8 @@ const RasterLens=(()=>{
        const sx=x-opt.x*ratio,sy=y-opt.y*ratio;
        const fog=mist*ramp(.16,field.depth,d);
        sample(sharp,rgb,sx,sy);
+       // 가장자리도 같은 위치의 원본을 읽는다. 안개를 섞기 전에 보관한다.
+       if(d<24){mid[0]=rgb[0];mid[1]=rgb[1];mid[2]=rgb[2]}
        if(fog>0){
          sample(blurred,soft,sx,sy);
          for(let c=0;c<3;c++)rgb[c]+=fog*(soft[c]-rgb[c]);
