@@ -28,6 +28,12 @@ assert.ok(modes.every(m=>['script','animation','replace','css','transition'].inc
 const stall=Number(process.env.STALL_MS||0);
 assert.ok(Number.isFinite(stall)&&stall>=0&&stall<=60);
 report.stallMs=stall;
+// CDP may sample only a subset of the positions in a rapid script loop.
+// A separate replay can hold each position for several rAF callbacks.
+// Keep the original single-frame run to check fast direction changes.
+const hold=Number(process.env.SCRIPT_HOLD_FRAMES||1);
+assert.ok(Number.isInteger(hold)&&hold>=1&&hold<=12);
+report.scriptHoldFrames=hold;
 const tick=page=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
 const unique=arr=>[...new Set(arr)];
 function nearest(refs,img){
@@ -80,7 +86,7 @@ async function exercise(style,count,sheet,dpr,controls){
     cdp.on('Page.screencastFrame',received);
     await cdp.send('Page.startScreencast',{format:'png',everyNthFrame:1});
     await page.waitForTimeout(90);
-    const samples=await page.evaluate(async({poses,mode,stall,property})=>{
+    const samples=await page.evaluate(async({poses,mode,stall,property,hold})=>{
       const tick=()=>new Promise(r=>requestAnimationFrame(r));
       const samples=[];
       const delay=()=>{
@@ -140,6 +146,7 @@ async function exercise(style,count,sheet,dpr,controls){
           samples.push(await tick());
           front.style[property]=t;
           delay();
+          for(let i=1;i<hold;i++)await tick();
         }
       }
       await tick();await tick();
@@ -147,7 +154,7 @@ async function exercise(style,count,sheet,dpr,controls){
       if(initial.x!==last.x||initial.y!==last.y)throw Error('Missed last pose');
       if(front.getAnimations().length)throw Error('Animation survived the final pose');
       return samples;
-    },{poses,mode,stall,property});
+    },{poses,mode,stall,property,hold});
     await page.waitForTimeout(150);
     await cdp.send('Page.stopScreencast');
     cdp.off('Page.screencastFrame',received);
@@ -170,7 +177,8 @@ async function exercise(style,count,sheet,dpr,controls){
     }
     const matched=unique(frames.map(f=>f.pose).filter(x=>x>=0));
     const mismatches=frames.filter(f=>f.pose<0).length;
-    const result={id,surface,frames,mismatches,matched,samples};
+    const requiredPoses=mode==='script'&&hold>1?refs.length:3;
+    const result={id,surface,frames,mismatches,matched,samples,requiredPoses};
     report.groups.push(result);
     console.log(id,frames.length,'poses',matched.length,'mismatches',mismatches);
   }
@@ -183,7 +191,7 @@ try{
       for(const [count,sheet,controls] of [[1,false,false],[2,false,true],[3,false,true],[3,true,true]])
         await exercise(style,count,sheet,dpr,controls);
   assert.deepEqual(report.errors,[]);
-  assert.ok(report.groups.length>0&&report.groups.every(g=>g.mismatches===0&&g.matched.length>=3),
+  assert.ok(report.groups.length>0&&report.groups.every(g=>g.mismatches===0&&g.matched.length>=g.requiredPoses),
     'Unmatched live frame or too few distinct poses');
 }finally{
   save('report.json',JSON.stringify(report,null,2));await browser.close();
