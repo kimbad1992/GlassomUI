@@ -716,9 +716,21 @@ async function redraws(style) {
     const changes={text:()=>{$('#note').firstChild.data='Short'},state:()=>{$('#group').dataset.state=''},
       outside:()=>{document.documentElement.className=''},style:()=>{$('#group').style.marginTop='12px'}};
     for(const [name,change] of Object.entries(changes)){
-      // The library hears of it in a microtask and draws first. The WebGL canvas can only be read in that frame.
+      // Start outside rAF. Otherwise a pre-paint update can complete before
+      // the next callback and WebGL has already discarded that frame.
+      await new Promise(done=>setTimeout(done,0));
       change();await null;await null;await frame();look(name,$('.xg-surface'));await settle();
     }
+    // A late app callback must also update the surface in THIS paint. Read it
+    // after the renderer's observer, while its drawing buffer is still valid.
+    await new Promise(done=>requestAnimationFrame(()=>{
+      const check=new ResizeObserver(()=>{
+        check.disconnect();
+        look('late style',$('.xg-surface'));done();
+      });
+      check.observe(root);
+      $('#group').style.marginTop='16px';
+    }));
     return late;
   });
   assert.deepEqual(late,[],'A lens must not trail its control');

@@ -2674,7 +2674,7 @@ function damage(before,after,w,h,sx,sy){
      return r;
    };
    const screen={top:0,left:0,right:innerWidth,bottom:innerHeight};
-   const again=!!gl&&animating(),flow=scrolled;
+   const again=animating(),flow=scrolled;
    scrolled=false;
    const body=[],docks=[],tinted=[],lenses=new Map([[null,[]]]);
    for(const [el,entry] of items){
@@ -2689,10 +2689,12 @@ function damage(before,after,w,h,sx,sy){
      if(entry.isPane===undefined)entry.isPane=el.matches(paneSelector)&&!el.parentElement?.closest(paneSelector);
      if(!entry.isPane)continue;
      const area=el.getBoundingClientRect();
+     entry.paneArea=area;
      // 떠 있는 판은 자기 캔버스를 가지므로 local 영역 밖에 있어도 화면에 보이면 그린다.
      const seen=entry.wash?screen:origin;
-     if(!area.width||!area.height || area.bottom<seen.top || area.top>seen.bottom ||
-        area.left>seen.right||area.right<seen.left)continue;
+     entry.paneNear=!!area.width&&!!area.height&&area.bottom>=seen.top&&area.top<=seen.bottom&&
+       area.left<=seen.right&&area.right>=seen.left;
+     if(!entry.paneNear)continue;
      const r=place(area);
      // 모서리와 숨김 여부는 앱의 스타일이나 크기가 바뀐 뒤에만 다시 읽는다.
      const fresh=entry.styleDirty||entry.read!==styled||entry.lastW!==r.width||entry.lastH!==r.height;
@@ -2773,19 +2775,21 @@ function damage(before,after,w,h,sx,sy){
      gen=id;
    }
    const key=[id,veil,power].join('/');
+   // 캔버스가 통째로 실려 움직이는 동안의 차이는 조작부가 움직인 것이 아니다.
+   const {origin}=geom,carried=!!spot&&(origin.left!==spot.left||origin.top!==spot.top);
+   if(carried)disperse();
+   spot=origin;
    if(renderGL){
      if(tinted.length)divide(tinted);
      compose({key,light,veil,power,body,docks,lenses},force);
      // 자바스크립트로 옮기는 조작부는 시작을 알 수 없다. 자리가 달라졌으면 한 번 더 보고, 그대로면 멈춘다.
      const now=[...body.map(({r})=>[r.left,r.top]),...docks.map(({x,y})=>[x,y]),...[lenses,...docks.map(d=>d.lenses)].flat().map(({key})=>key)].join('/');
-     // 캔버스가 통째로 실려 움직이는 동안의 차이는 조작부가 움직인 것이 아니다.
-     const {origin}=geom,carried=!!spot&&[origin.left-spot.left,origin.top-spot.top].some(Boolean);
-     if(carried)disperse();
      if(again||wave||now!==places&&!carried)request();
      else if(!adjusting)resting=setTimeout(guard,120);
-     places=now;spot=origin;
+     places=now;
      return;
    }
+   if(again)request();else resting=setTimeout(guard,120);
    if(docks.length){
      RasterLens.frame(surface,soft,ctx2,id,backdrop,radiance,true);
      const tint=[...(light?[243,249,255]:[7,21,42]).map(c=>c/255),shadeAlpha(light,veil,state.contrast)];
@@ -2822,8 +2826,8 @@ function damage(before,after,w,h,sx,sy){
    previous={key,id,body};
    paintSelections(key);
  }
- // 웹 컴포넌트 안의 변화나 스타일시트 교체처럼 이벤트로 알 수 없는 것도 조작부를 밀 수 있다. 화면이 멈추면 렌즈마다
- // 그 자리에 꼭 맞는 창을 둔다. 무엇이 밀었든 겹치는 비율이 달라져 알 수 있다. 화면 밖의 렌즈는 들어오는 것만 본다.
+ // 이벤트 없이 밀린 판과 조작부도 추적한다. 화면이 멈추면 그 자리에 꼭 맞는 창을 두고,
+ // 화면 밖의 요소는 들어오는 것만 본다.
  const raising=[];
  const guards=new Map(),ratios=Array.from({length:101},(_,i)=>i/100);
  let resting,horizon;
@@ -2832,10 +2836,13 @@ function damage(before,after,w,h,sx,sy){
    const {clientWidth,clientHeight}=document.scrollingElement||document.documentElement;
    const {left,top}=surfaceCanvas.getBoundingClientRect();
    if(left!==spot.left||top!==spot.top)return disperse();
-   for(const entry of guards.keys())if(items.get(entry.node)!==entry)leave(entry);
-   for(const entry of items.values())if(entry.lens){
-     const {lens,area}=entry,inside=entry.near&&area.bottom>0&&area.right>0&&area.top<clientHeight&&area.left<clientWidth;
-     if(inside&&!(entry.strength&&entry.lift)){leave(entry);continue}
+   for(const entry of guards.keys())if(items.get(entry.node)!==entry||!(gl&&entry.lens||entry.isPane))leave(entry);
+   for(const entry of items.values())if(gl&&entry.lens||entry.isPane){
+     const lens=gl&&entry.lens,area=lens?entry.area:entry.paneArea;
+     if(!area)continue;
+     const target=lens||entry.node;
+     const inside=(lens?entry.near:entry.paneNear)&&area.bottom>0&&area.right>0&&area.top<clientHeight&&area.left<clientWidth;
+     if(lens&&inside&&!(entry.strength&&entry.lift)){leave(entry);continue}
      const at=inside?[area.top,clientWidth-area.right,clientHeight-area.bottom,area.left].map(v=>-Math.floor(v)+'px').join(' '):'';
      if(guards.get(entry)?.at===at)continue;
      leave(entry);
@@ -2847,12 +2854,13 @@ function damage(before,after,w,h,sx,sy){
        placed=true;
      },{root:document,rootMargin:at,threshold:ratios}):
        horizon??=new IntersectionObserver(list=>{if(list.some(({isIntersecting})=>isIntersecting))stir()},{root:document});
-     observer.observe(lens);
-     guards.set(entry,{at,observer});
+     observer.observe(target);
+     guards.set(entry,{at,observer,target});
    }
  }
  function leave(entry){
-   guards.get(entry)?.observer.unobserve(entry.lens);
+   const guard=guards.get(entry);
+   if(guard)guard.observer.unobserve(guard.target);
    guards.delete(entry);
  }
  function disperse(){for(const entry of [...guards.keys()])leave(entry)}
@@ -2979,7 +2987,10 @@ function damage(before,after,w,h,sx,sy){
      const sizes=is('sizes'),moves=sizes||!own&&is('moves'),fades=!own&&is('fades');
      if(!track&&!moves&&!fades)continue;
      let holds=false,shows=false;
-     for(const {node,lens,near,strength} of items.values())if(el.contains(lens||node)){holds=true;shows||=!!lens&&near&&strength!==0}
+     for(const {node,lens,near,strength,isPane,paneNear} of items.values())if(el.contains(lens||node)){
+       holds=true;
+       shows||=!!(lens&&near&&strength!==0||isPane&&paneNear);
+     }
      const timed=animation.timeline===document.timeline;
      if(fades&&holds){if(timed&&endless)pulsing.add(el);else fading=true}
      if(moves&&holds&&!endless)moving=true;
@@ -3183,6 +3194,7 @@ function layout() {
 }
 function frame(force,geom){
   if(dead)return;
+  if(waiting){beforePaint.disconnect();waiting=false}
   // 그리기 전에 생긴 요청은 이 프레임이 함께 처리한다.
   cancelAnimationFrame(scheduled);scheduled=-1;
   try{
@@ -3254,26 +3266,45 @@ const changes=new MutationObserver(list=>{
   if(list.some(m=>m.type==='attributes' ? !m.target.hasAttribute('data-xg-own') :
     [...m.addedNodes,...m.removedNodes].some(
       n=>n.nodeType===1&&!n.matches('[data-xg-own],.xg-field,svg[aria-hidden]'))))refresh();
-  else if(follows())request(); // 글자만 바뀌어도 아래의 조작부는 밀릴 수 있다.
+  else if(follows())request(); // 글자만 바뀌어도 아래의 판과 조작부는 밀릴 수 있다.
+  flushLateChange();
 });
 // 조작부의 렌즈는 렌더러가 그리므로 앱의 CSS가 조작부를 옮기거나 바꾸는 순간을 알아야 한다.
 // 달라진 것이 없으면 그리지 않는다. 정지한 화면에서는 아무것도 요청하지 않는다.
-let styled=0,scrolled=false;
-function follows(){return renderer.accelerated&&(adjusting||[...items.values()].some(({lens})=>lens))}
+let styled=0,scrolled=false,waiting=false;
+function follows(){return hasCanvas&&items.size>0&&root.dataset.xgRender==='lens'}
+// An app can move a pane from an rAF callback after we drew it. In that
+// case another rAF misses this paint. Observe the already visible canvas
+// once, after layout. An earlier normal frame cancels this observation.
+const beforePaint=new ResizeObserver(()=>{
+  beforePaint.disconnect();waiting=false;
+  if(scheduled>0)frame();
+});
+function flushLateChange(){
+  if(!dead&&!waiting&&scheduled>0&&follows()){
+    waiting=true;
+    beforePaint.observe(surfaceCanvas);
+  }
+}
 function wake(event){
   // 불투명도를 끄는 입력은 아래의 input 처리기가 맡는다.
-  if(follows()&&!(/^(input|change)$/.test(event?.type)&&event.target.closest('[data-xg-opacity]'))){styled++;requestPaint()}
+  if(follows()&&!(/^(input|change)$/.test(event?.type)&&event.target.closest('[data-xg-opacity]'))){
+    styled++;requestPaint();
+    if(!renderer.accelerated)request();
+  }
 }
 function noticed(list){
   // 끄는 동안 앱이 style을 통째로 바꾸면 써 둔 값도 지워진다. 이번 화면이 나오기 전에 다시 쓴다.
   if(adjusting&&list.some(({target,attributeName})=>attributeName==='style'&&items.has(target))){palette();looks.takeRecords()}
-  if(list.some(({target})=>!target.hasAttribute('data-xg-own')&&!target.ownerSVGElement))wake();
+  if(list.some(({target})=>!target.hasAttribute('data-xg-own')&&!target.ownerSVGElement)){
+    wake();flushLateChange();
+  }
 }
 const looks=new MutationObserver(noticed);
 function destroy() {
   if(dead)return;
   dead=true;controller.abort();cancelWave?.();
-  changes.disconnect();looks.disconnect();sizeObserver.disconnect();watcher.disconnect();
+  changes.disconnect();looks.disconnect();sizeObserver.disconnect();watcher.disconnect();beforePaint.disconnect();
   for(const el of mounted) panes.get(el)?.destroy();
   mounted.clear();
   for(const item of items.values())unregister(item);
@@ -3381,7 +3412,7 @@ try {
   for(const media of [scheme,opaque,reduce])listen(media,'change',refresh);
   listen(global,'resize',()=>{cancelWave?.();refresh()});
   listen(global,'scroll',()=>{cancelWave?.();scrolled=true;request()},{capture:true,passive:true});
-  if(renderer.accelerated){
+  if(hasCanvas){
     for(const name of ['pointerover','pointerout','pointerdown','pointerup','pointercancel','focusin','focusout','click','input','change',
       'transitionrun','transitionend','transitioncancel','animationstart','animationend','animationcancel'])listen(root,name,wake,{passive:true});
     for(const name of ['load','toggle'])listen(root,name,wake,{capture:true});
