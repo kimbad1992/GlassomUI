@@ -31,7 +31,7 @@ node ../../tools/tests/webview.mjs repeated-stack repeat-check candidate-stack -
 
 각 스타일에서 판 1·2·3개, 스위치 끄기·켜기, 소수 좌표 이동, 쌓임 순서 변경, 같은 상태로 재생성, 세 판 동시 이동과 복원을 검사합니다. 원본의 순서 변경 직후에는 이전 장면이 남을 수 있어 재생성한 원본을 기준으로 사용합니다. 두 빌드의 장치, WebView 버전과 CSS 호환 설정을 일치시키세요. 같은 빌드를 한 번 더 실행하고 비교할 때는 `--same`으로 순서 변경 직후와 Dew 곡선까지 모두 비교합니다.
 
-`report.json`에서 `actions`는 조작 결과, `design`은 원본과의 픽셀 비교, `timing`은 동시 이동 중의 애니메이션 콜백과 앱 창 프레임입니다. `pixels`는 모든 차이를 세고, `outside`는 Dew 곡선 바깥의 차이를 셉니다. 조작의 기대 결과는 `ok`에서 확인하세요. 종료 코드는 화면과 조작 검사용입니다. 프레임 시간과 5ms 초과 수는 별도의 진단 자료입니다. WebGL 2를 사용할 수 없으면 Prism만 검사하고 Dew를 미검증으로 둡니다. `REQUIRE_WEBGL=1`이면 이 경우 실패합니다.
+`report.json`에서 `actions`는 조작 결과, `design`은 원본과의 픽셀 비교, `timing`은 동시 이동 중의 애니메이션 콜백과 앱 창 프레임입니다. `pixels`는 모든 차이를 세고, `outside`는 Dew 곡선 바깥의 차이를 셉니다. 조작의 기대 결과는 `ok`에서 확인하세요. 종료 코드는 화면과 조작 검사용입니다. 프레임 시간과 10ms 초과 수는 별도의 진단 자료입니다. WebGL 2를 사용할 수 없으면 Prism만 검사하고 Dew를 미검증으로 둡니다. `REQUIRE_WEBGL=1`이면 이 경우 실패합니다.
 
 Windows에서는 `./gradlew` 대신 `.\gradlew.bat`을 사용하세요. Android Studio 밖에서 빌드하려면 `ANDROID_HOME` 또는 `local.properties`의 `sdk.dir`에 SDK 경로를 지정하세요.
 
@@ -83,7 +83,7 @@ node ../../tools/tests/android-probe.mjs original scene-before-1 scene-before-1-
 node ../../tools/tests/android-pairs.mjs . scene 5 summary.json
 ```
 
-집계기는 화면과 동작을 먼저 검사하고 `frames.csv`의 원자료에서 분위수와 회차별 최댓값, 5ms 초과, 마감 초과, 측정 손실을 계산합니다. `initial`이 있으면 따로 제시합니다. 리스너를 등록하기 전의 앱 시작 시간은 포함하지 않습니다.
+집계기는 화면과 동작을 먼저 검사하고 `frames.csv`의 원자료에서 분위수와 회차별 최댓값, 10ms 초과, 마감 초과, 측정 손실을 계산합니다. `initial`이 있으면 따로 제시합니다. 리스너를 등록하기 전의 앱 시작 시간은 포함하지 않습니다.
 
 앱 창을 PixelCopy로 읽어 모든 RGBA 값을 비교합니다. 기기 화면에 한국어 조작부가 보여야 합니다. 작은 기기에서 대상이 보이지 않으면 검사가 실패합니다. `FrameMetrics`는 시작 후 수집한 앱 프레임 시간입니다. `observationsLost`는 콜백 관측 손실이며 물리 입력 지연이나 디스플레이 누락 횟수를 뜻하지 않습니다.
 

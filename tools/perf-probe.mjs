@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {stats} from '../skills/glassomui/scripts/verify/evidence.mjs';
+import {stats,durationStats} from '../skills/glassomui/scripts/verify/evidence.mjs';
 
 // Measurement copies only. Retain the raw stamps. Display::FrameDisplayed is
 // browser-wide and cannot identify a particular layer or a physical scanout.
@@ -60,8 +60,8 @@ export function referencePulses(){
 }
 
 export function summarize(costs){
-  return Object.fromEntries(Object.entries(costs||{}).map(([name,values])=>[name,{...stats(values),
-    total:values.reduce((a,b)=>a+b,0),over5ms:values.filter(v=>v>5).length}]));
+  return Object.fromEntries(Object.entries(costs||{}).map(([name,values])=>[name,{...durationStats(values),
+    total:values.reduce((a,b)=>a+b,0)}]));
 }
 
 export function instrument(source, home=false) {

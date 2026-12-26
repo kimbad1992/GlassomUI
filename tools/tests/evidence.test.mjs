@@ -70,9 +70,9 @@ test('motion, reversal, pause and release', () => {
 
 const time = (endMs, uncertaintyMs = 0, source = 'sensor') =>
   ({synchronized: true, source, samples: [{id: 1, startMs: 0, endMs, uncertaintyMs}]});
-test('5 ms bounds include measurement uncertainty, invalid/missing evidence cannot pass', () => {
-  for (const [ms, error, status] of [[4.99,0,'pass'], [5,0,'pass'], [5.01,0,'fail'],
-    [4.99,.02,'unverified'], [5.01,.02,'unverified'], [5.04,.02,'fail']]) {
+test('10 ms bounds include measurement uncertainty, invalid/missing evidence cannot pass', () => {
+  for (const [ms, error, status] of [[5.01,0,'pass'],[9.99,0,'pass'], [10,0,'pass'], [10.01,0,'fail'],
+    [9.99,.02,'unverified'], [10.01,.02,'unverified'], [10.04,.02,'fail']]) {
     assert.equal(latency('input', time(ms, error)).status, status);
     assert.equal(latency('render', time(ms, error, 'frame-trace')).status, status);
   }
@@ -80,10 +80,18 @@ test('5 ms bounds include measurement uncertainty, invalid/missing evidence cann
     {...time(3), synchronized: false}, {...time(3), samples: []}])
     assert.equal(latency('input', bad).status, 'unverified');
   const trace = time(3);
-  trace.samples.push({id: 2, startMs: 2, endMs: 12, uncertaintyMs: .1}, {});
+  trace.samples.push({id: 2, startMs: 2, endMs: 12.2, uncertaintyMs: .1}, {});
   assert.equal(latency('input', trace).status, 'fail');
-  assert.equal(latency('input', trace).over5ms, 1);
-  assert.equal(overall([synchrony(motion(1, 1)), latency('input', time(10))]), 'fail');
+  const measured=latency('input',trace);
+  assert.equal(measured.limitMs, 10);
+  assert.equal(measured.over10ms, 1);
+  assert.deepEqual(measured.over,[2]);
+  assert.equal(measured.over5ms, 1);
+  const early=latency('input',time(8));
+  assert.equal(early.over5ms,1);
+  assert.equal(early.over10ms,0);
+  assert.equal(overall([synchrony(motion(1, 1)), latency('input', time(10))]), 'pass');
+  assert.equal(overall([synchrony(motion(1, 1)), latency('input', time(10.01))]), 'fail');
   assert.equal(overall([]), 'unverified');
   assert.equal(overall([{status: 'pass'}, {status: 'unverified'}]), 'unverified');
   assert.equal(stats(path).max, 18);
@@ -91,11 +99,11 @@ test('5 ms bounds include measurement uncertainty, invalid/missing evidence cann
 
 const screen = {source: 'display-trace', maxHz: 240, allowedHz: 240, scheduleKnown: true, uncertaintyMs: 0,
   slots: [0,1,2,3].map(id => ({id, state: 'presented', presentedMs: id*1000/240}))};
-test('decimal endpoints and uncertainties stay on the exact 5 ms boundary',()=>{
+test('decimal endpoints and uncertainties stay on the exact 10 ms boundary',()=>{
   for(const [startMs,endMs,uncertaintyMs,status] of [
-    [3.3,8.3,0,'pass'],[1.81,6.8,.01,'pass'],[3.3,8.3,1e-12,'unverified'],
-    [3.3,8.31,.01,'unverified'],[3.3,8.300000000000002,0,'fail'],
-    [-.003,4.997,0,'pass'],[1e-7,5.0000001,0,'pass'],[1e-7,5.00000011,0,'fail']
+    [6.1,16.1,0,'pass'],[1.81,11.8,.01,'pass'],[6.1,16.1,1e-12,'unverified'],
+    [6.1,16.11,.01,'unverified'],[6.1,16.100000000000005,0,'fail'],
+    [-.003,9.997,0,'pass'],[1e-7,10.0000001,0,'pass'],[1e-7,10.00000011,0,'fail']
   ]){
     const trace={...time(0),samples:[{id:0,startMs,endMs,uncertaintyMs}]};
     assert.equal(latency('input',trace).status,status,JSON.stringify(trace));

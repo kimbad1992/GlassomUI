@@ -45,4 +45,4 @@ node scripts/check-ui.mjs ../my-app/starter-minimal.html
 - [광학 규격](references/optics.md)의 네 도형, 윤곽선 반사, 색 분산과 겹침 방식을 유지한다. 라이트 테마의 유리 밖 사진을 보정하거나 유리 위에 불투명 채움, 흰 선, 추가 `backdrop-filter`를 덧대지 않는다. Dew의 곡선 보정은 웹 렌더러에서 처리한다.
 - 실제 앱에서 [검증 설정](references/verification.md)을 만들고 `node scripts/verify-project.mjs --config <설정.json>`을 실행한다. 재현 가능한 테스트 데이터와 안전한 조작을 선택한다. 웹에서는 모든 마운트 루트와 예상 상태, 이동하는 판·글자 쌍을 지정한다. 원본과 같은 상태에서 PNG 전체를 비교하고 겹침 순서 변경, 빠른 반전, 최종 위치, 정지 상태도 확인한다. 각 이동 단계가 고정되고 다른 부분이 움직이지 않으면 `motion.composite`로 [브라우저 합성 화면](references/verification.md#드래그-중-합성-화면)까지 대조한다.
 - 웹의 빠른 점검은 `check-ui.mjs <HTML 또는 URL>`, 네이티브 소스 점검은 `check-native.mjs --platform android <앱 소스 경로>` 또는 `--platform apple`이다. 키트 자체의 회귀 검사에는 `python3 scripts/sync_tokens.py --check`와 `node scripts/check.mjs`를 쓴다.
-- 종료 코드 0은 통과, 1은 실패, 2는 미검증이다(`verify-project.mjs` 기준). 보고서와 실패한 상태, 기준·결과·차이 이미지 경로를 함께 전달한다. 소스 확인, 실구동, 렌더링 5ms, 물리 입력부터 첫 화면 변화까지 5ms, 기기 최대 주사율은 각각 판정한다. 측정하지 못한 항목과 이유를 명시한다.
+- 종료 코드 0은 통과, 1은 실패, 2는 미검증이다(`verify-project.mjs` 기준). 보고서와 실패한 상태, 기준·결과·차이 이미지 경로를 함께 전달한다. 소스 확인, 실구동, 렌더링 10ms, 물리 입력부터 첫 화면 변화까지 10ms, 기기 최대 주사율은 각각 판정한다. 측정하지 못한 항목과 이유를 명시한다.

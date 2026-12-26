@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {compare,decode} from '../../skills/glassomui/scripts/verify/pixels.mjs';
 import {boundary} from './dew-boundary.mjs';
 import {cadence} from '../perf-probe.mjs';
-import {stats} from '../../skills/glassomui/scripts/verify/evidence.mjs';
+import {durationStats} from '../../skills/glassomui/scripts/verify/evidence.mjs';
 
 const [folder,out,reference,option]=process.argv.slice(2);
 const same=option==='--same';
@@ -31,7 +31,7 @@ function frameMetrics(phase){
   const values=numbers('totalNs').map(n=>n/1e6);
   const lost=numbers('observationsLost').reduce((a,b)=>a+b,0);
   if((!values.length||lost)&&!process.exitCode)process.exitCode=2;
-  return {...stats(values),lost,over5ms:values.filter(v=>v>5).length};
+  return {...durationStats(values),lost};
 }
 function save(name,result,ok,design=false){
   const {diff,status:pixelStatus,...values}=result;
@@ -115,5 +115,5 @@ try{
   console.log(current.provider,engine,report.actions.length,'checks',report.design.length,'reference images');
   for(const {style,raf,totalMs} of report.timing)
     console.log(style,raf.fps.toFixed(1),'rAF/s',totalMs.p95,'ms p95',totalMs.lost,'lost',
-      totalMs.over5ms+'/'+totalMs.count,'FrameMetrics samples over 5ms');
+      totalMs.over10ms+'/'+totalMs.count,'FrameMetrics samples over 10ms');
 }finally{writeFileSync(join(out,'report.json'),JSON.stringify(report,null,2)+'\n')}

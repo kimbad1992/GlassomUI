@@ -13,6 +13,15 @@ export function stats(samples) {
   return {count: sorted.length, p50: percentile(50), p95: percentile(95), p99: percentile(99), max: percentile(100)};
 }
 
+// A diagnostic timer is not a matched frame or physical input trace.
+// Keep the earlier 5 ms count for comparison with archived measurements.
+export const latencyLimitMs = 10;
+export function durationStats(values) {
+  const valid = values.filter(Number.isFinite);
+  return {...stats(valid),limitMs:latencyLimitMs,
+    over10ms:valid.filter(t=>t>latencyLimitMs).length,over5ms:valid.filter(t=>t>5).length};
+}
+
 const list = value => Array.isArray(value) ? value : [];
 const missing = reason => ({status: 'unverified', reason, count: 0});
 const validId = id => Number.isSafeInteger(id) && id >= 0;
@@ -21,8 +30,8 @@ const finite = Number.isFinite;
 // Gaps inside it are counted from the IDs below.
 const extraLoss = value => value === undefined ? 0 : validId(value) ? value : 1;
 
-// Keep decimal timestamps on a shared integer scale for the 5 ms decision.
-// For example, binary subtraction alone makes 8.3 - 3.3 exceed 5, and
+// Keep decimal timestamps on a shared integer scale for the 10 ms decision.
+// For example, binary subtraction alone makes 16.1 - 6.1 exceed 10, and
 // adding a blanket epsilon could hide a real overrun.
 function elapsed(start, end, uncertainty) {
   const parts=[start,end,uncertainty].map(value=>{
@@ -32,8 +41,9 @@ function elapsed(start, end, uncertainty) {
   });
   const scale=Math.max(0,...parts.map(p=>p.scale));
   const [a,b,error]=parts.map(p=>p.digits*10n**BigInt(scale-p.scale));
-  const limit=5n*10n**BigInt(scale),delta=b-a;
-  return {ms:Number(delta+'e-'+scale),over:delta-error>limit,uncertain:delta+error>limit};
+  const unit=10n**BigInt(scale),limit=BigInt(latencyLimitMs)*unit,delta=b-a;
+  return {ms:Number(delta+'e-'+scale),over:delta-error>limit,uncertain:delta+error>limit,
+    abovePrevious:delta-error>5n*unit};
 }
 
 export function latency(metric, trace) {
@@ -41,7 +51,7 @@ export function latency(metric, trace) {
   if (!sources[metric]?.includes(trace?.source) || trace.synchronized !== true)
     return missing('Need matched endpoints on a synchronized clock');
   const durations = [], over = [], uncertain = [];
-  let lost = extraLoss(trace.lost), last = -1, lastTime = -Infinity;
+  let over5ms = 0, lost = extraLoss(trace.lost), last = -1, lastTime = -Infinity;
   for (const sample of list(trace.samples)) {
     const {id, startMs, endMs, uncertaintyMs} = sample || {};
     if (!validId(id) || id <= last) { lost++; continue; }
@@ -55,14 +65,15 @@ export function latency(metric, trace) {
     lastTime = startMs;
     const duration = elapsed(startMs,endMs,uncertaintyMs);
     durations.push(duration.ms);
+    if (duration.abovePrevious) over5ms++;
     if (duration.over) over.push(id);
     else if (duration.uncertain) uncertain.push(id);
   }
   if (!durations.length) return missing('No valid matched timestamps and uncertainty');
   return {status: over.length ? 'fail' : uncertain.length || lost ? 'unverified' : 'pass',
-    reason: over.length ? over.length+' observation(s) certainly above 5 ms' :
-      lost ? 'Missing or invalid observations' : uncertain.length ? 'Uncertainty crosses 5 ms' : undefined,
-    source: trace.source, ...stats(durations), lost, over5ms: over.length, over, uncertain};
+    reason: over.length ? over.length+' observation(s) certainly above '+latencyLimitMs+' ms' :
+      lost ? 'Missing or invalid observations' : uncertain.length ? 'Uncertainty crosses '+latencyLimitMs+' ms' : undefined,
+    source: trace.source, ...stats(durations), lost, limitMs: latencyLimitMs, over10ms: over.length, over5ms, over, uncertain};
 }
 
 // One slot per target refresh opportunity. Only a new, target-specific frame

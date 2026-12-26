@@ -4,7 +4,7 @@
 import {readFileSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import assert from 'node:assert/strict';
-import {stats} from '../../skills/glassomui/scripts/verify/evidence.mjs';
+import {stats,durationStats} from '../../skills/glassomui/scripts/verify/evidence.mjs';
 
 const [dir,prefix,rounds,output]=process.argv.slice(2);
 assert.ok(output&&Number.isSafeInteger(+rounds)&&+rounds>0);
@@ -44,7 +44,7 @@ for(const build of ['before','after']){
     if(name!=='initial')assert.ok(groups.every(g=>g.length),'Missing scene '+name);
     const times=group=>group.map(f=>f.totalNs/1e6);
     const peaks=groups.map(group=>stats(times(group)).max);
-    summary[name]={...stats(times(frames)),over5:frames.filter(f=>f.totalNs>5e6).length,
+    summary[name]={...durationStats(times(frames)),over5:frames.filter(f=>f.totalNs>5e6).length,
       peaks,medianPeak:stats(peaks).p50,
       late:frames.filter(f=>f.deadlineNs>0&&f.totalNs>f.deadlineNs).length,
       unknownDeadline:frames.filter(f=>f.deadlineNs<=0).length,

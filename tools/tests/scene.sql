@@ -16,7 +16,7 @@ WHERE p.name GLOB '*surfaceflinger' AND a.layer_name IS NULL
 GROUP BY a.jank_type, a.present_type ORDER BY displays DESC;
 
 SELECT count(*) AS frames, round(max(s.dur)/1e6,2) AS longest_ms,
-       sum(s.dur > 5000000) AS over_5ms, sum(s.dur > 16666667) AS over_16_67ms
+       sum(s.dur > 10000000) AS over_10ms, sum(s.dur > 5000000) AS over_5ms, sum(s.dur > 16666667) AS over_16_67ms
 FROM slice s JOIN thread_track t ON t.id = s.track_id JOIN thread th USING (utid)
 JOIN process p USING (upid) WHERE p.name = 'dev.glassomui.sample.verification'
   AND s.name GLOB 'Choreographer#doFrame*' AND p.pid = th.tid AND s.dur >= 0;

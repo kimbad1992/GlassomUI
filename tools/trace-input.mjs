@@ -7,7 +7,7 @@ import {resolve,join} from 'node:path';
 import {mkdirSync,writeFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import assert from 'node:assert/strict';
-import {stats} from '../skills/glassomui/scripts/verify/evidence.mjs';
+import {stats,durationStats} from '../skills/glassomui/scripts/verify/evidence.mjs';
 import {fitSurface} from './tests/viewport.mjs';
 
 const relevant=new Set(['EventLatency','RendererMainProcessing','Swap',
@@ -21,7 +21,7 @@ function summarize(samples){
   return Object.fromEntries(['generationToMain','handler','mainEndToSubmit','submitToSwapEnd','mainToSwapEnd','swapEndToPresentation',
     'generationToPresentation'].map(key=>{
     const list=values(key);
-    return [key,{...stats(list),over5ms:list.filter(n=>n>5).length}];
+    return [key,durationStats(list)];
   }));
 }
 

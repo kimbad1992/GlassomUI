@@ -2,7 +2,7 @@
 import {readFileSync as read, writeFileSync as write, mkdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {compare} from '../../skills/glassomui/scripts/verify/pixels.mjs';
-import {stats} from '../../skills/glassomui/scripts/verify/evidence.mjs';
+import {stats,latencyLimitMs} from '../../skills/glassomui/scripts/verify/evidence.mjs';
 
 const [, ,original,current,out] = process.argv;
 if (!out) throw Error('node tools/tests/android-probe.mjs <reference> <run> <new-report-dir>');
@@ -47,6 +47,7 @@ function metrics(path) {
     const times = field=>stats(records.map(f=>f[field]).filter(n=>n>=0).map(n=>n/1e6));
     result[key] = {
       count: records.length, observationsLost: records.reduce((n,f)=>n+f.observationsLost,0),
+      limitMs: latencyLimitMs, over10ms: records.filter(f=>f.totalNs>latencyLimitMs*1e6).length,
       over5ms: records.filter(f=>f.totalNs>5e6).length,
       overDeadline: records.filter(f=>f.deadlineNs>0 && f.totalNs>f.deadlineNs).length,
       totalMs:times('totalNs'), gpuMs:times('gpuNs'), layoutMs:times('layoutNs'),
