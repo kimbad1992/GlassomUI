@@ -2,6 +2,12 @@
 html { background: #102561; color-scheme: dark; }
 html:has([data-xg-theme=light]) { background: #e4edff; color-scheme: light; }
 body { margin: 0; }
+/* Keep the badge, version row and toast at their original widths.
+   Reserve the old digit advance, including Pretendard's tracking and
+   kerning with the adjacent periods at each text weight. */
+.cat-minor { display: inline-block; width: calc(1ch - .084em); text-align: center; }
+#cat-sheet .cat-minor { width: calc(1ch - .085em); }
+#cat-toast .cat-minor { width: calc(1ch - .076em); }
 .cat-main { margin-top: var(--xg-space-5); }
 .cat-toolbar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--xg-space-4); }
 .cat-group { display: grid; gap: var(--xg-space-2); min-width: 0; }
