@@ -40,6 +40,11 @@ test('motion, reversal, pause and release', () => {
   assert.equal(synchrony([]).status, 'unverified');
   assert.equal(synchrony(motion(10, 10)).status, 'unverified');
   assert.equal(synchrony(motion(0, 10)).status, 'fail');
+  const lastOnly = motion(0,0).slice(0,4);
+  for(const row of lastOnly)row.foreground = lastOnly[0].foreground;
+  lastOnly[1].glass=lastOnly[2].glass=lastOnly[0].glass;
+  assert.equal(synchrony(lastOnly).status, 'fail');
+  assert.equal(synchrony(lastOnly).behind,'unknown');
 });
 
 const time = (endMs, uncertaintyMs = 0, source = 'sensor') =>
@@ -65,6 +70,16 @@ test('5 ms bounds include measurement uncertainty, invalid/missing evidence cann
 
 const screen = {source: 'display-trace', maxHz: 240, allowedHz: 240, scheduleKnown: true, uncertaintyMs: 0,
   slots: [0,1,2,3].map(id => ({id, state: 'presented', presentedMs: id*1000/240}))};
+test('decimal endpoints and uncertainties stay on the exact 5 ms boundary',()=>{
+  for(const [startMs,endMs,uncertaintyMs,status] of [
+    [3.3,8.3,0,'pass'],[1.81,6.8,.01,'pass'],[3.3,8.3,1e-12,'unverified'],
+    [3.3,8.31,.01,'unverified'],[3.3,8.300000000000002,0,'fail'],
+    [-.003,4.997,0,'pass'],[1e-7,5.0000001,0,'pass'],[1e-7,5.00000011,0,'fail']
+  ]){
+    const trace={...time(0),samples:[{id:0,startMs,endMs,uncertaintyMs}]};
+    assert.equal(latency('input',trace).status,status,JSON.stringify(trace));
+  }
+});
 test('actual miss, lost observation, idle and variable refresh', () => {
   assert.equal(presentation(screen).status, 'pass');
   assert.equal(presentation(screen).budgetMs, 1000/240);
@@ -79,6 +94,14 @@ test('actual miss, lost observation, idle and variable refresh', () => {
   missing.slots.splice(2, 1);
   assert.equal(presentation(missing).lost, 1);
   assert.equal(presentation(missing).status, 'unverified');
+  const missed=structuredClone(screen);
+  missed.slots[1].state=missed.slots[2].state='missed';
+  const result=presentation(missed);
+  assert.equal(result.status,'fail');
+  assert.equal(result.missed,2);
+  assert.equal(result.longest,2);
+  assert.equal(result.inconsistent,0);
+  assert.equal(result.intervalMs.max,12.5);
 });
 
 test('foreign build or missing scenario cannot supply evidence', () => {

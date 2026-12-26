@@ -21,6 +21,21 @@ const finite = Number.isFinite;
 // Gaps inside it are counted from the IDs below.
 const extraLoss = value => value === undefined ? 0 : validId(value) ? value : 1;
 
+// Keep decimal timestamps on a shared integer scale for the 5 ms decision.
+// For example, binary subtraction alone makes 8.3 - 3.3 exceed 5, and
+// adding a blanket epsilon could hide a real overrun.
+function elapsed(start, end, uncertainty) {
+  const parts=[start,end,uncertainty].map(value=>{
+    const [number,exponent='0']=String(value).split('e');
+    const [whole,fraction='']=number.split('.');
+    return {digits:BigInt(whole+fraction),scale:fraction.length-Number(exponent)};
+  });
+  const scale=Math.max(0,...parts.map(p=>p.scale));
+  const [a,b,error]=parts.map(p=>p.digits*10n**BigInt(scale-p.scale));
+  const limit=5n*10n**BigInt(scale),delta=b-a;
+  return {ms:Number(delta+'e-'+scale),over:delta-error>limit,uncertain:delta+error>limit};
+}
+
 export function latency(metric, trace) {
   const sources = {input: ['sensor', 'high-speed-camera'], render: ['frame-trace']};
   if (!sources[metric]?.includes(trace?.source) || trace.synchronized !== true)
@@ -38,10 +53,10 @@ export function latency(metric, trace) {
       continue;
     }
     lastTime = startMs;
-    const duration = endMs - startMs;
-    durations.push(duration);
-    if (duration - uncertaintyMs > 5) over.push(id);
-    else if (duration + uncertaintyMs > 5) uncertain.push(id);
+    const duration = elapsed(startMs,endMs,uncertaintyMs);
+    durations.push(duration.ms);
+    if (duration.over) over.push(id);
+    else if (duration.uncertain) uncertain.push(id);
   }
   if (!durations.length) return missing('No valid matched timestamps and uncertainty');
   return {status: over.length ? 'fail' : uncertain.length || lost ? 'unverified' : 'pass',
@@ -74,13 +89,15 @@ export function presentation(trace) {
     streak = 0;
     if (state === 'presented' && finite(presentedMs) && presentedMs > lastTime) {
       if (previous !== undefined) {
-        const gap = presentedMs - previous;
+        const gap = presentedMs - previous.presentedMs;
         intervals.push(gap);
-        // Each timestamp has its own uncertainty. A contradiction between
-        // consecutive slots and timestamps is not proof of a specific drop.
-        if (Math.abs(gap - 1000 / allowedHz) > 2 * uncertaintyMs + 1e-6) inconsistent++;
+        // A confirmed miss spans extra slots, so the longer observed
+        // interval does not itself contradict the capture schedule.
+        const expected = (id - previous.id) * 1000 / allowedHz;
+        if (Math.abs(gap - expected) > 2 * uncertaintyMs + 1e-6) inconsistent++;
       }
-      previous = lastTime = presentedMs;
+      previous = {id,presentedMs};
+      lastTime = presentedMs;
       count++;
     } else {
       if (state !== 'idle') lost++;
@@ -129,7 +146,9 @@ export function synchrony(frames, tolerance = 0, additionalLoss = 0) {
     mismatches: errors.length, errors, behind: errors.length ? 'unknown' : null, frames: errors.length ? null : 0};
   if (errors.length && !lost) {
     for (let lag = 1; lag <= Math.min(8, count - 2); lag++) {
-      const matches = (a, b) => pairs.slice(lag).every((p, i) => distance(p[a], pairs[i][b]) <= tolerance);
+      const delayed = pairs.slice(lag);
+      const matches = (a, b) => delayed.some(p=>Math.hypot(...p[a])>tolerance) &&
+        delayed.every((p, i) => distance(p[a], pairs[i][b]) <= tolerance);
       const foreground = matches('b', 'a'), glass = matches('a', 'b');
       if (foreground !== glass) return {...result, behind: foreground ? 'foreground' : 'glass', frames: lag};
     }
