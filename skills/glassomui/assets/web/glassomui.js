@@ -4,6 +4,7 @@
  */
 (function (global) {
 'use strict';
+if (!global) return; // ESM imports during server rendering have no DOM.
 const instances = new WeakMap();
 let sequence = 0;
 const ns = 'http://www.w3.org/2000/svg';
@@ -3454,4 +3455,4 @@ try {
 return api;
 }
 global.GlassomUI=Object.freeze({mount,version:'4.0.0'});
-})(window);
+})(typeof window === 'undefined' ? null : window);
