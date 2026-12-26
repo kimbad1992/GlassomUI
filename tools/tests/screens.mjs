@@ -8,6 +8,7 @@ import {resolve, join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {strict as assert} from 'node:assert';
 import {compare} from '../../skills/glassomui/scripts/verify/pixels.mjs';
+import {curves} from './dew-boundary.mjs';
 
 const [skill, output, reference] = process.argv.slice(2);
 const require = createRequire(resolve('package.json'));
@@ -76,7 +77,7 @@ async function scenario(app, [width,height,dpr], cpu, run) {
     const png = await p.screenshot({type:'png', caret:'initial', scale:'device'});
     assert.equal(png.readUInt32BE(16),Math.round(width*dpr));
     assert.equal(png.readUInt32BE(20),Math.round(height*dpr));
-    const result = {id, run, ...info};
+    const result = {id, run, ...info, geometry:await p.evaluate(curves)};
     if (!run) save(id+'.png', png);
     if (reference || run) {
       const expected = readFileSync(previous(id+'.png'));

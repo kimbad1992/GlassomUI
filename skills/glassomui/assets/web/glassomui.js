@@ -1924,15 +1924,18 @@ function damage(before,after,w,h,sx,sy){
  const dewVert=`#version 300 es
  flat out vec4 rect;
  flat out float radius;
+ flat out int covered;
  uniform vec4 area[${PLATES}],frame;
- uniform vec2 shape[${PLATES}];
+ uniform vec3 shape[${PLATES}];
  uniform float pixel;
  void main(){
    // 열 꼭짓점으로 바깥 사각형과 안쪽 사각형을 잇는다. 평면이 없는 모양은 안쪽 사각형이 한 줄로 모여 전체를 덮는다.
    rect=area[gl_InstanceID];radius=shape[gl_InstanceID].x;
+   covered=int(shape[gl_InstanceID].z);
    int i=gl_VertexID,corner=(i/2)%4;
    vec2 unit=vec2(corner==1 || corner==2 ? 1. : 0.,corner>=2 ? 1. : 0.);
-   vec2 px=rect.xy+unit*rect.zw+(1.-2.*unit)*(i%2==0 ? -max(pixel,.8) : shape[gl_InstanceID].y);
+   // 그늘 끝(.75)에서 대각선 화소의 절반까지 포함한다.
+   vec2 px=rect.xy+unit*rect.zw+(1.-2.*unit)*(i%2==0 ? -(.75+.708*pixel) : shape[gl_InstanceID].y);
    ${project}
  }`;
  // 유리의 색. iOS 27의 투명한 유리(clear)와 기본 유리(regular)를 재서 얻은 식이다.
@@ -1979,7 +1982,13 @@ function damage(before,after,w,h,sx,sy){
  uniform vec2 size,open;
  uniform sampler2D soft,deep;
  uniform float pixel;
+ flat in int covered;
  ${dewTone}
+ // 유리 바깥에 놓인 삼각형 그늘의 적분. 두 끝의 차가 화소에 걸친 그늘의 양이다.
+ float shadeArea(float x){
+   float t=clamp((max(0.,x)-.3)/.45,-1.,1.);
+   return .45*(t-.5*t*abs(t));
+ }
  void main(){
    vec2 px=frame.xy+vec2(gl_FragCoord.x,grid.z-gl_FragCoord.y)*grid.xy;
    vec2 halfSize=rect.zw*.5,a=px-rect.xy-halfSize;
@@ -1988,7 +1997,7 @@ function damage(before,after,w,h,sx,sy){
    a.y+=(open.x-open.y)*ext.y;
    vec2 q=abs(a)-halfSize-ext+radius,o=max(q,0.);
    float len=length(o),sd=len+min(max(q.x,q.y),0.)-radius;
-   if(sd>=max(.5*pixel,.8))discard;
+   if(sd>=.75+.708*pixel)discard;
    float d=max(0.,-sd);
    // 가장자리의 바깥쪽 방향. 모서리에서만 둥글게 돌고 나머지는 가까운 변을 향한다.
    vec2 n=(q.x>0. && q.y>0. ? o/len : q.x>q.y ? vec2(1.,0.) : vec2(0.,1.))*vec2(a.x<0. ? -1. : 1.,a.y<0. ? -1. : 1.);
@@ -2007,7 +2016,19 @@ function damage(before,after,w,h,sx,sy){
    c+=edge*mix(1.+1.2*dot(c,LUMA),night>0. ? .55 : .4,mist)*(1.-.7*solid);
    float cover=1.-smoothstep(-.5*pixel,.5*pixel,sd);
    // 빛이 없는 좌우에는 유리 바로 바깥에 가는 그늘이 진다.
-   float rim=mix(.78,.95,mist)*(1.-up)*(.9+.5*up)*max(0.,1.-abs(sd-.3)/.45),alpha=cover+(1.-cover)*rim;
+   float strength=mix(.78,.95,mist)*(1.-up)*(.9+.5*up);
+   float rim=strength*max(0.,1.-abs(sd-.3)/.45);
+   float alpha=cover+(1.-cover)*rim;
+   // 곡선에서만 화소를 법선에 투영한다. 1px보다 가는 그늘을 한 점에서 읽으면
+   // 한 줄 건너 검게 찍힌다. 직선에 가까워지면 기존 윤곽에 부드럽게 잇는다.
+   int quadrant=(a.x>0. ? 1 : 0)+(a.y>0. ? 2 : 0);
+   if(q.x>0. && q.y>0. && sd>-.708*pixel && (covered&(1<<quadrant))==0){
+     float span=pixel*(abs(n.x)+abs(n.y));
+     float weight=(shadeArea(sd+.5*span)-shadeArea(sd-.5*span))/span;
+     float arc=smoothstep(0.,.14,abs(n.x*n.y));
+     cover=mix(cover,clamp(.5-sd/span,0.,1.),arc);
+     alpha=cover+mix((1.-cover)*rim,min(strength*weight,1.-cover),arc);
+   }
    outCol=vec4(c*cover/max(alpha,.001),alpha);
  }`;
  // 누르거나 움직이는 손잡이와 선택 렌즈. 방금 그린 판에서 렌즈 자리만 복사해 판과 같은 식으로 굴절시킨다.
@@ -2468,6 +2489,7 @@ function damage(before,after,w,h,sx,sy){
          flatInset(width,height+(open?(open[0]+open[1])*(rad+110):0),rad)),inset=short>center+1?center:short;
        batch.push(p);
        areas.push(x,y,width,height);shapes.push(rad,inset);
+       if(dew)shapes.push(p.covered||0);
        if(inset<short){
          // 곡면이 위에 덮이므로 그 밑으로 조금 넣어 두 셰이더의 반올림이 달라도 틈이 없게 한다.
          const k=inset-1;
@@ -2486,7 +2508,8 @@ function damage(before,after,w,h,sx,sy){
        gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,flats.length/4);
      }
      gl.useProgram(loc.program);
-     gl.uniform4fv(loc.area,areas);gl.uniform2fv(loc.shape,shapes);
+     gl.uniform4fv(loc.area,areas);
+     if(dew)gl.uniform3fv(loc.shape,shapes);else gl.uniform2fv(loc.shape,shapes);
      gl.enable(gl.BLEND);
      gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,10,batch.length);
      gl.disable(gl.BLEND);
@@ -2645,10 +2668,10 @@ function damage(before,after,w,h,sx,sy){
      dirty=true;
      paintDock(dock,at,power,{...coat,alpha:shadeAlpha(light,veil,state.contrast)});
    }
-   const now=[key,...body.map(({r,rad})=>[r.left,r.top,r.width,r.height,rad]),...lenses.map(l=>l.key)].join('/');
+   const now=[key,...body.map(({r,rad,covered})=>[r.left,r.top,r.width,r.height,rad,covered]),...lenses.map(l=>l.key)].join('/');
    if(dirty||now!==shown){
      const pixel=Math.max(w/surfaceCanvas.width,h/surfaceCanvas.height);
-     const list=body.map(({r,rad})=>({x:r.left,y:r.top,width:r.width,height:r.height,rad}));
+     const list=body.map(({r,rad,covered})=>({x:r.left,y:r.top,width:r.width,height:r.height,rad,covered}));
      stage(0,0,w,h,pixel,coat);
      scenery(0,0,w,h,list,pixel);
      plates(list,pixel);
@@ -2677,7 +2700,7 @@ function damage(before,after,w,h,sx,sy){
    const screen={top:0,left:0,right:innerWidth,bottom:innerHeight};
    const again=animating(),flow=scrolled;
    scrolled=false;
-   const body=[],docks=[],tinted=[],lenses=new Map([[null,[]]]);
+   const body=[],docks=[],tinted=[],filters=[],lenses=new Map([[null,[]]]);
    for(const [el,entry] of items){
      if(gl&&entry.lens){
        const spot=lensAt(entry,place,entry.host?screen:origin,flow);
@@ -2686,7 +2709,11 @@ function damage(before,after,w,h,sx,sy){
          lenses.get(entry.host).push(spot);
        }
      }
-     if(entry.live)continue;
+     if(entry.live){
+       const area=el.getBoundingClientRect();
+       if(area.width&&area.height&&getComputedStyle(el).visibility==='visible')filters.push(place(area));
+       continue;
+     }
      if(entry.isPane===undefined)entry.isPane=el.matches(paneSelector)&&!el.parentElement?.closest(paneSelector);
      if(!entry.isPane)continue;
      const area=el.getBoundingClientRect();
@@ -2707,6 +2734,11 @@ function damage(before,after,w,h,sx,sy){
          const top=px(style.borderTopLeftRadius),bottom=px(style.borderBottomLeftRadius);
          entry.dockW=cw;entry.dockH=ch;entry.dockL=el.clientLeft;entry.dockT=el.clientTop;
          entry.covered=cw===el.offsetWidth&&ch===el.offsetHeight;
+         entry.blurredBehind=false;
+         if(dew&&el.localName==='dialog'&&topLayer(el)){
+           const back=getComputedStyle(el,'::backdrop');
+           entry.blurredBehind=/blur\([1-9]/.test(back.backdropFilter||back.webkitBackdropFilter);
+         }
          entry.rad=Math.min(Math.max(top,bottom,1),cw/2,ch/2);
          entry.open=[top?0:1,top&&!bottom?1:0];
        }
@@ -2726,6 +2758,21 @@ function damage(before,after,w,h,sx,sy){
      if(adjusting)tinted.push([el,area]);
      if(!Number.isFinite(entry.rad)||entry.rad<.5)continue;
      body.push({el,r,rad:entry.rad});
+   }
+   // 배경 필터가 이미 흐리는 윤곽에는 보정을 겹쳐 적용하지 않는다. 뒤쪽
+   // 사진까지 보정이 번지지 않도록 막대에 완전히 가려진 모서리만 구분한다.
+   if(dew&&docks.some(d=>d.entry.blurredBehind)){
+     for(const pane of body)pane.covered=15;
+   }else if(filters.length)for(const pane of body){
+     const {r,rad}=pane;
+     let mask=0;
+     for(const f of filters){
+       const left=f.left<=r.left&&f.right>=r.left+rad,right=f.right>=r.right&&f.left<=r.right-rad;
+       const row=(left?1:0)|(right?2:0);
+       if(f.top<=r.top&&f.bottom>=r.top+rad)mask|=row;
+       if(f.bottom>=r.bottom&&f.top<=r.bottom-rad)mask|=row<<2;
+     }
+     pane.covered=mask;
    }
    // 모두 잰 다음에 쓴다. 떠오르고 내려앉을 때 한 번씩만 바뀐다.
    for(const entry of raising.splice(0))entry.lens.toggleAttribute('data-xg-lifted',entry.raised);

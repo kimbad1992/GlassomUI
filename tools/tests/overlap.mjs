@@ -8,6 +8,7 @@ import {join, resolve} from 'node:path';
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {compare} from '../../skills/glassomui/scripts/verify/pixels.mjs';
 import {layers,settle} from './layers.mjs';
+import {curves} from './dew-boundary.mjs';
 
 const [kit,output,reference]=process.argv.slice(2);
 mkdirSync(output);
@@ -89,7 +90,7 @@ async function exercise(style,cpu,sheet,dpr) {
     const design=reference?test('design',readFileSync(join(reference,id+'-fresh.png')),fresh):null;
     const state=JSON.stringify(current)===JSON.stringify(clean);
     const ok=state&&update.status==='pass'&&(!design||design.status==='pass');
-    report.cases.push({id,ok,current,clean,update,design});
+    report.cases.push({id,ok,current,clean,update,design,geometry:await page.evaluate(curves)});
     if(!ok)console.log(id,update.pixels,design?.pixels,state?'':'state differs');
   }
   await page.evaluate(()=>ui.destroy());
