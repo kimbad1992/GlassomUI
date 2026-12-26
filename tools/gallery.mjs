@@ -14,6 +14,10 @@ mkdirSync(target);
 const example=fileURLToPath(new URL('../skills/glassomui/assets/demo/wallpapers/forest.webp',import.meta.url));
 const repeats=Number(process.env.GALLERY_REPEAT||1);
 assert.ok([1,2,3].includes(repeats),'Use 1, 2 or 3 screenshots per pose.');
+// Keep the original fast input test. An explicit focus hold also exercises
+// the enlarged keyboard thumb before it returns to its resting size.
+const focusFrames=Number(process.env.GALLERY_FOCUS_FRAMES||0);
+assert.ok(Number.isInteger(focusFrames)&&focusFrames>=0&&focusFrames<=60);
 const browser=await chromium.launch({
   headless:process.env.HEADED!=='1',
   executablePath:process.env.CHROMIUM_PATH||undefined,
@@ -24,6 +28,7 @@ const reduced=process.env.GALLERY_REDUCED==='1';
 const captures=[];
 const baseline=process.env.GALLERY_BASELINE;
 const settings={browser:browser.version(),motion,reduced,flags:JSON.parse(process.env.EXTRA_FLAGS||'[]'),repeats};
+if(focusFrames)settings.focusFrames=focusFrames;
 let complete=false;
 async function capture(page,path){
   const file=relative(target,path),held=[];
@@ -103,6 +108,18 @@ try{
   await page.evaluate(()=>document.fonts.ready);
   const q=selector=>page.locator(selector);
   const lens=q('#lens'),opacity=q('#opacity');
+  async function adjustOpacity(){
+    await opacity.focus();
+    await page.keyboard.press('Home');
+    if(focusFrames)await page.evaluate(async count=>{
+      for(let i=0;i<count;i++)await new Promise(requestAnimationFrame);
+    },focusFrames);
+    await page.keyboard.press('PageUp');
+    await page.keyboard.press('PageUp');
+    if(!motion)assert.equal(await opacity.inputValue(),'20');
+    await opacity.blur();
+    if(motion)assert.equal(await opacity.inputValue(),'20');
+  }
   const pick=async i=>{
     await q('#sets button').nth(i).click();
     await page.waitForFunction(i=>document.querySelectorAll('#sets button')[i].ariaPressed==='true',i);
@@ -144,13 +161,7 @@ try{
         await pick(i);
         await q('#shape').click();
       }
-      if(i===1){
-        await opacity.focus();
-        await page.keyboard.press('Home');
-        await page.keyboard.press('PageUp');
-        await page.keyboard.press('PageUp');
-        await opacity.blur();
-      }
+      if(i===1)await adjustOpacity();
       if(i===2){
         await q('#tone').click();
         await page.waitForFunction(()=>document.querySelector('#album').dataset.xgTheme==='light'&&!document.querySelector('.xg-previous'));
@@ -166,12 +177,7 @@ try{
     await pick(1);
     await q('#shape').click();
     await q('#reset').click();
-    await opacity.focus();
-    await page.keyboard.press('Home');
-    await page.keyboard.press('PageUp');
-    await page.keyboard.press('PageUp');
-    assert.equal(await opacity.inputValue(),'20');
-    await opacity.blur();
+    await adjustOpacity();
     await shot('city');
     const pos=await lens.boundingBox();
     await page.mouse.move(pos.x+pos.width/2,pos.y+pos.height/2);

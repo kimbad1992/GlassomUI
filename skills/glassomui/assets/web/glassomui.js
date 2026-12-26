@@ -3401,7 +3401,10 @@ function unregister(entry) {
   tints.delete(entry.node);
   items.delete(entry.node);
 }
-function syncOptions() {
+// Only the range input's own text replacements can use its scheduled draw.
+// Keep host changes in the same observer batch on the before-paint path.
+const rangeLabels=new Set();
+function syncOptions(fromRange=false) {
   noticed(looks.takeRecords());
   assign(root,'data-xg-theme',isLight()?'light':'dark');
   assign(root,'data-xg-background',Wallpaper.hasImage?'photo':'paint');
@@ -3417,7 +3420,10 @@ function syncOptions() {
     assign(input,'aria-valuetext',percent);
     syncDisabled(entry);
   }
-  for(const out of root.querySelectorAll('[data-xg-output]'))if(out.textContent!==percent)out.textContent=percent;
+  for(const out of root.querySelectorAll('[data-xg-output]'))if(out.textContent!==percent){
+    out.textContent=percent;
+    if(fromRange)rangeLabels.add(out.firstChild);
+  }
   // 라이브러리가 스스로 바꾼 속성은 앱의 변경으로 세지 않는다.
   looks.takeRecords();
 }
@@ -3650,6 +3656,8 @@ function update(patch={}) {
 }
 const sizeObserver=new ResizeObserver(refresh);
 const changes=new MutationObserver(list=>{
+  const labelsOnly=rangeLabels.size>0&&list.every(m=>m.addedNodes.length===1&&rangeLabels.has(m.addedNodes[0]));
+  rangeLabels.clear();
   if(list.some(m=>m.type==='childList'||m.attributeName==='data-xg-scroll'))scrollDirty=true;
   if(scrollMarkers.size&&list.some(m=>m.type==='childList'&&[...m.removedNodes].some(
       n=>n===scrollMarkers.get(m.target)?.holder)))layoutNeeded=true;
@@ -3657,7 +3665,10 @@ const changes=new MutationObserver(list=>{
     [...m.addedNodes,...m.removedNodes].some(
       n=>n.nodeType===1&&!n.matches('[data-xg-own],.xg-field,svg[aria-hidden]'))))refresh();
   else if(follows())request(); // 글자만 바뀌어도 아래의 판과 조작부는 밀릴 수 있다.
-  flushLateChange();
+  // The range already requests a frame. A second draw between key events
+  // can grow the shared lens texture for a transient focused thumb and
+  // change rounding even after blur. Keep the normal layout request.
+  if(!labelsOnly)flushLateChange();
 });
 // 조작부의 렌즈는 렌더러가 그리므로 앱의 CSS가 조작부를 옮기거나 바꾸는 순간을 알아야 한다.
 // 달라진 것이 없으면 그리지 않는다. 정지한 화면에서는 아무것도 요청하지 않는다.
@@ -3732,6 +3743,7 @@ function destroy() {
   scrollMarkers.clear();
   paintOrder=null;
   changes.disconnect();looks.disconnect();sizeObserver.disconnect();watcher.disconnect();beforePaint.disconnect();
+  rangeLabels.clear();
   for(const el of mounted) panes.get(el)?.destroy();
   mounted.clear();
   for(const item of items.values())unregister(item);
@@ -3869,7 +3881,7 @@ try {
     if(!input.matches?.('[data-xg-opacity] > input[type=range]') || input.disabled)return;
     cancelWave?.();
     state.opacity=clamp(Math.round(input.valueAsNumber),0,100);
-    syncOptions();request();
+    syncOptions(true);request();
   });
   document.fonts?.ready.then(refresh);
   frame();
