@@ -33,4 +33,45 @@ Windows에서는 `./gradlew` 대신 `.\gradlew.bat`을 사용하세요. Android 
 - **시트와 조작부** — 같은 배경 안에 `GlassomSheet`를 넣습니다. 시트 안의 카드와 버튼도 화면 좌표에 맞춰 배경을 읽습니다. 직접 만든 선택 버튼에는 `Modifier.glassomChoiceSurface(selected)`를 사용하세요.
 - **범위 조절** — `GlassomRangeSlider`의 두 손잡이는 `minSpan`만큼 간격을 유지합니다. 예제에서 시작 시각과 종료 시각을 각각 움직여 볼 수 있습니다.
 
-Logcat에서 `GlassomUI` 태그의 `AGSL=true`를 확인하고, 두 스타일에서 카드와 시트 안쪽의 굴절을 사진의 건물이나 나무 경계와 비교해 보세요. [Compose·Views 연결 방법](../../skills/glassomui/references/native.md)
+Logcat의 `GlassomUI` 태그에서 `AGSL=true`는 셰이더 생성 가능 여부입니다. `surface=AGSL` 또는 `surface=BITMAP`이 실제로 선택된 표면 경로입니다. 사진과 테마를 바꿀 때는 이전 요청이 새 장면을 덮지 않는지 확인하세요. [Compose·Views 연결 방법](../../skills/glassomui/references/native.md)
+
+## 별도 테스트 앱으로 전환 검사
+
+전용 테스트 기기에서 아래 명령의 `SERIAL`을 기기 번호로 바꾸세요. `-PglassomProbe`를 지정하면 릴리스 설정을 상속한 `dev.glassomui.sample.verification`을 디버그 키로 서명합니다. 이 변형에만 셸 프로파일링을 허용합니다. 검사기는 이 앱의 환경 설정을 초기화하고 도시 사진과 밝은 테마로 시작합니다. 각 실행마다 새 이름과 새 출력 경로를 사용하세요.
+
+```sh
+# examples/android
+./gradlew -PglassomProbe :sample:assembleProbe :sample:assembleProbeAndroidTest
+adb -s SERIAL install -r -t sample/build/outputs/apk/probe/sample-probe.apk
+adb -s SERIAL install -r -t sample/build/outputs/apk/androidTest/probe/sample-probe-androidTest.apk
+adb -s SERIAL shell am instrument -w -e run original -e blur true dev.glassomui.sample.verification.test/dev.glassomui.sample.SceneProbe
+adb -s SERIAL pull /sdcard/Android/data/dev.glassomui.sample.verification/files/original original
+```
+
+`INSTRUMENTATION_CODE: -1`과 12개 PNG, `frames.csv`를 확인하세요. `-e blur true`는 별도 커널 검사와 `blur.csv` 기록을 켭니다. 프레임 측정용 실행에서는 이 옵션을 생략하세요. 같은 환경에서 후보를 빌드·설치하고 `original` 자리에 `candidate`를 넣어 다시 실행하세요. Node에서 [pngjs를 찾을 수 있도록 설정](../../skills/glassomui/references/verification.md)한 후 비교합니다.
+
+```sh
+node ../../tools/tests/android-probe.mjs original candidate comparison
+```
+
+같은 기기에서 기존 빌드와 후보의 실행 순서를 번갈아 바꿔 5회씩 반복할 때는 각 회차를 `scene-before-1`, `scene-after-1`부터 `scene-after-5`까지 저장하세요. 각 폴더를 위와 같이 동일한 `original`과 비교하고 결과 폴더는 실행 이름 뒤에 `-audit`을 붙이세요. 예를 들어 아래 명령으로 첫 비교를 만들고 열 건을 모두 비교한 뒤 마지막 명령으로 집계합니다.
+
+```sh
+node ../../tools/tests/android-probe.mjs original scene-before-1 scene-before-1-audit
+# 10개 실행의 비교 폴더가 모두 준비된 후
+node ../../tools/tests/android-pairs.mjs . scene 5 summary.json
+```
+
+집계기는 화면과 동작을 먼저 검사하고 `frames.csv`의 원자료에서 분위수와 회차별 최댓값, 5ms 초과, 마감 초과, 측정 손실을 계산합니다. `initial`이 있으면 따로 제시합니다. 리스너를 등록하기 전의 앱 시작 시간은 포함하지 않습니다.
+
+앱 창을 PixelCopy로 읽어 모든 RGBA 값을 비교합니다. 기기 화면에 한국어 조작부가 보여야 합니다. 작은 기기에서 대상이 보이지 않으면 검사가 실패합니다. `FrameMetrics`는 시작 후 수집한 앱 프레임 시간입니다. `observationsLost`는 콜백 관측 손실이며 물리 입력 지연이나 디스플레이 누락 횟수를 뜻하지 않습니다.
+
+Perfetto를 함께 쓸 때는 아래 두 명령으로 기록을 시작하고 바로 위의 `am instrument` 명령을 새 실행 이름으로 수행하세요. 기록이 끝나는 38초 후 추적을 가져와 [분석 쿼리](../../tools/tests/scene.sql)를 실행하세요. SurfaceFlinger 기록에는 기기의 다른 화면도 포함될 수 있으므로 전용 기기의 로컬 기록으로 관리하세요.
+
+```sh
+adb -s SERIAL push ../../tools/tests/scene.pbtxt /data/misc/perfetto-configs/glassom-scene.pbtxt
+adb -s SERIAL shell perfetto --background-wait --txt -c /data/misc/perfetto-configs/glassom-scene.pbtxt -o /data/misc/perfetto-traces/scene.perfetto-trace
+# 별도 실행 이름으로 앱 검사 후 기록 종료 시점에 가져옵니다.
+adb -s SERIAL pull /data/misc/perfetto-traces/scene.perfetto-trace scene.perfetto-trace
+trace_processor_shell query -f ../../tools/tests/scene.sql scene.perfetto-trace
+```
