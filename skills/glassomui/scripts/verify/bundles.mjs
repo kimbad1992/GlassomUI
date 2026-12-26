@@ -3,6 +3,7 @@ import {execFileSync} from 'node:child_process';
 import {readFileSync,unlinkSync} from 'node:fs';
 import {basename,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {companion,webviewCSS} from '../webview-css.mjs';
 
 const kit=fileURLToPath(new URL('../../',import.meta.url));
 export const version=JSON.parse(readFileSync(join(kit,'tokens.json'))).meta.version;
@@ -83,12 +84,15 @@ export function collectAssets(page) {
     const js=selected(files,expected.js,'js')&&!mismatchIn('glassomui.js',expected.js[0])&&
       !mismatchIn('glassomui.mjs',expected.module);
     const parts=expected.split?.slice(0,dew?4:3);
-    const conflict=expected.split&&['-all','-tokens','','-kit','-dew'].some((part,i)=>
-      mismatchIn('glassomui'+part+'.css',i===0?expected.css[0]:expected.split[i-1]));
+    const extra=expected.split&&files.some(f=>f.type==='css'&&f.active&&f.name===companion);
+    if(extra)expected.companion=digest(webviewCSS());
+    const conflict=expected.split&&(extra&&mismatchIn(companion,expected.companion)||
+      ['-all','-tokens','','-kit','-dew'].some((part,i)=>
+        mismatchIn('glassomui'+part+'.css',i===0?expected.css[0]:expected.split[i-1])));
     const css=!conflict&&(selected(files,expected.css,'css')||!!parts&&selected(files,parts,'css'));
     const mismatch=expected.source!=='skill'||
       !js&&files.some(f=>/^glassomui\.m?js$/.test(f.name)&&f.sha256)||
-      !css&&files.some(f=>/^glassomui(?:-(?:all|tokens|kit|dew))?\.css$/.test(f.name)&&f.sha256);
+      !css&&files.some(f=>/^glassomui(?:-(?:all|tokens|kit|dew|webview))?\.css$/.test(f.name)&&f.sha256);
     const status=js&&css?'pass':mismatch?'fail':'unverified';
     return {status,js,css,expected,files,reason:status==='pass'?undefined:
       mismatch?'Missing, inactive or conflicting asset for the selected build':'Pin the emitted JS and CSS for a bundled app'};
