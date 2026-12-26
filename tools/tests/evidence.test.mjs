@@ -63,7 +63,7 @@ test('5 ms bounds include measurement uncertainty, invalid/missing evidence cann
   assert.equal(stats(path).max, 18);
 });
 
-const screen = {source: 'display-trace', maxHz: 240, allowedHz: 240, scheduleKnown: true,
+const screen = {source: 'display-trace', maxHz: 240, allowedHz: 240, scheduleKnown: true, uncertaintyMs: 0,
   slots: [0,1,2,3].map(id => ({id, state: 'presented', presentedMs: id*1000/240}))};
 test('actual miss, lost observation, idle and variable refresh', () => {
   assert.equal(presentation(screen).status, 'pass');
@@ -82,11 +82,32 @@ test('actual miss, lost observation, idle and variable refresh', () => {
 });
 
 test('foreign build or missing scenario cannot supply evidence', () => {
-  const identity = {device: 'lab', build: 'test1', scenario: 'drag'};
+  const identity = {platform: 'web', device: 'lab', build: 'test1', scenario: 'drag'};
   const proof = {...identity, input: time(4), render: time(3, 0, 'frame-trace'), display: screen,
     sync: {source: 'high-speed-camera', frames: motion(0, 0)}};
   assert.equal(overall(Object.values(physicalEvidence(proof, identity))), 'pass');
-  for (const id of [{...identity, build: 'other'}, {}, null]) {
+  for (const key of ['input', 'render', 'sync', 'display']) {
+    const incomplete = structuredClone(proof);
+    incomplete[key].lost = 1;
+    assert.equal(overall(Object.values(physicalEvidence(incomplete, identity))), 'unverified');
+  }
+  for (const id of [{...identity, build: 'other'}, {...identity, platform: 'apple'}, {}, null]) {
     assert.equal(overall(Object.values(physicalEvidence(proof, id))), 'unverified');
   }
+});
+
+test('reject incomplete timelines, contradictory rates and uncertain slot boundaries', () => {
+  const view = structuredClone(screen);
+  view.slots[3].presentedMs = 100;
+  assert.equal(presentation(view).status, 'unverified');
+  assert.equal(presentation(view).inconsistent, 1);
+  assert.equal(presentation({...screen,allowedHz:360}).status, 'unverified');
+  assert.equal(presentation({...screen,uncertaintyMs:3}).status, 'unverified');
+  assert.equal(presentation({...screen,uncertaintyMs:undefined}).status, 'unverified');
+  view.slots[3].presentedMs = 12.53;
+  assert.equal(presentation({...view,uncertaintyMs:.02}).status, 'pass');
+  const lost = time(1);
+  lost.samples.push({id:3,startMs:3,endMs:5,uncertaintyMs:0});
+  assert.equal(latency('input', lost).status, 'unverified');
+  assert.equal(latency('input', {...time(2),lost:1}).status, 'unverified');
 });
