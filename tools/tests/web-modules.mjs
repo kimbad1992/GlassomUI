@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // Export to an independent host with react, react-dom, vue, typescript,
 // esbuild and playwright installed in it or a parent folder.
+// BUNDLERS=1 adds Vite, webpack, mini-css-extract-plugin, css-loader,
+// Tailwind CSS v3 and PostCSS.
 import {createRequire} from 'node:module';
 import {execFileSync} from 'node:child_process';
 import {mkdirSync,writeFileSync,readFileSync} from 'node:fs';
@@ -26,7 +28,33 @@ assert.equal(globalThis.GlassomUI,undefined);
 assert.throws(()=>runtime.mount(null),/browser/);
 assert.equal(runtime.default.mount,runtime.mount);
 assert.equal(runtime.version,'4.0.0');
-assert.ok(require('./glass/glassomui-tailwind.preset.js').theme.extend.colors);
+const preset=require('./glass/glassomui-tailwind.preset.js');
+assert.ok(preset.theme.extend.colors);
+if(process.env.BUNDLERS==='1'){
+  const postcss=require('postcss'),tailwind=require('tailwindcss');
+  const classes={
+    'font-xg':['font-family','--xg-font'],
+    'text-xg-ink':['color','--xg-ink'],
+    'rounded-xg-card':['border-radius','--xg-radius-card'],
+    'p-xg-pad':['padding','--xg-card-pad'],
+    'shadow-xg-float':['--tw-shadow','--xg-lift-float'],
+    'max-w-xg-shell':['max-width','--xg-container-max']
+  };
+  const sheet=await postcss([tailwind({
+    presets:[preset],corePlugins:{preflight:false},
+    content:[{raw:'<article class="'+Object.keys(classes).join(' ')+'"></article>'}]
+  })]).process('@tailwind utilities;', {from:undefined});
+  for(const [name,[prop,token]] of Object.entries(classes)){
+    let count=0;
+    sheet.root.walkRules('.'+name,r=>r.walkDecls(prop,d=>{
+      assert.ok(d.value.includes('var('+token+')'),name+' linked to '+token);
+      count++;
+    }));
+    assert.equal(count,1,name+' must resolve to one utility');
+  }
+  put('tailwind.css',sheet.css);
+  console.log('Tailwind',require('tailwindcss/package.json').version,'six token groups OK');
+}
 put('contracts.mts',`
 import glass, {mount,version,type GlassomInstance} from './glass/glassomui.mjs';
 const root = document.createElement('main');
@@ -89,24 +117,32 @@ const plain=`
    ui.update({style:'dew'});
  };
  window.cleanup=()=>ui.destroy();`;
+const files={};
 for(const [name,script] of Object.entries(scripts)){
   const direct=name==='classic'||name==='module';
   const js="const options={local:true,theme:'dark'};"+script+(direct?plain:'');
   if(direct)put(name+'.js',js);
   else await build({stdin:{contents:js,resolveDir:out},bundle:true,format:'esm',
     define:{'process.env.NODE_ENV':'"development"'},outfile:join(out,name+'.js')});
+  files[name]={css:'./glass/glassomui-all.css',js:'./'+name+'.js'};
+  if(!direct&&process.env.BUNDLERS==='1'){
+    const {production}=await import('./production.mjs');
+    Object.assign(files,await production(require,out,name,js));
+  }
+}
+for(const [name,file] of Object.entries(files)){
   put(name+'.html',`<!doctype html><html lang="ko"><meta charset="utf-8">
-    <link rel="stylesheet" href="./glass/glassomui-all.css">
+    <link rel="stylesheet" href="${file.css}">
     <style>body{margin:0}main{width:480px;height:326px;overflow:clip}
     article{margin:32px;padding:20px;width:290px;height:178px}button{height:44px;width:86px}</style>
     <div id="app"></div>${name==='classic'?'<script src="./glass/glassomui.js"></script>':''}
-    <script type="module" src="./${name}.js"></script></html>`);
+    <script type="module" src="${file.js}"></script></html>`);
 }
 const target=await openTarget(join(out,'classic.html'));
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,
   args:['--disable-gpu-compositing','--disable-gpu-rasterization','--disable-accelerated-2d-canvas']});
 try{
-  for(const name of Object.keys(scripts)){
+  for(const name of Object.keys(files)){
     const page=await browser.newPage({viewport:{width:480,height:326},reducedMotion:'reduce'});
     const errors=[];
     page.on('pageerror',e=>{errors.push(e.message);console.log(name,e.message)});
