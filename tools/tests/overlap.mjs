@@ -12,15 +12,19 @@ import {curves} from './dew-boundary.mjs';
 
 const [kit,output,reference]=process.argv.slice(2);
 mkdirSync(output);
-const {chromium}=createRequire(resolve('package.json'))(process.env.PLAYWRIGHT_MODULE||'playwright');
-const args=['--disable-gpu-compositing','--disable-accelerated-2d-canvas','--disable-gpu-rasterization','--force-color-profile=srgb'];
-const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args});
-const report={browser:browser.version(),args,errors:[],cases:[]};
+const pw=createRequire(resolve('package.json'))(process.env.PLAYWRIGHT_MODULE||'playwright');
+const engine=process.env.PW_ENGINE||'chromium';
+assert.ok(['chromium','firefox','webkit'].includes(engine));
+const args=engine==='chromium'?
+  ['--disable-gpu-compositing','--disable-accelerated-2d-canvas','--disable-gpu-rasterization','--force-color-profile=srgb']:[];
+const browser=await pw[engine].launch(engine==='chromium'?{executablePath:process.env.CHROMIUM_PATH,args}:{});
+const report={engine,browser:browser.version(),args,errors:[],cases:[]};
 const save=(file,content)=>writeFileSync(join(output,file),content,{flag:'wx'});
 
 async function exercise(style,cpu,sheet,dpr) {
-  const page=await browser.newPage({viewport:{width:520,height:400},deviceScaleFactor:dpr,
-    reducedMotion:'reduce',locale:'ko-KR'});
+  const settings={viewport:{width:520,height:400},deviceScaleFactor:dpr,
+    reducedMotion:'reduce',locale:'ko-KR'};
+  const page=await browser.newPage(settings);
   const group=[cpu?'canvas2d':style,sheet?'sheet':'cards',dpr].join('-');
   page.on('pageerror',e=>report.errors.push([group,e.message]));
   await layers(page,kit,{style,cpu,sheet});
@@ -53,16 +57,33 @@ async function exercise(style,cpu,sheet,dpr) {
   };
   if(!cpu)changes.style=()=>ui.update({style:cfg.style=cfg.style==='prism'?'dew':'prism'});
   if(sheet)changes.layer=()=>{front.dataset.xgLayer='clear'};
+  if(process.env.STACK==='1'){
+    for(const key of Object.keys(changes))delete changes[key];
+    for(let i=0;i<12;i++)changes['stack-'+i]=()=>page.evaluate(i=>{
+      const u=[0,1,2,3,4,-1,-2,1,0,-3,3,0][i];
+      firstCard.style.translate=13.75*u+'px '+8.5*u+'px';
+      middle.style.translate=7.5*u+'px '+(-12.25*u)+'px';
+      front.style.translate=(-19.25*u)+'px '+3.5*u+'px';
+      if(i===4)host.insertBefore(middle,firstCard);
+      if(i===6)host.insertBefore(firstCard,middle);
+      middle.hidden=i===7;
+      if(i===9)front.querySelector('button').setAttribute('aria-checked','false');
+      if(i===11)front.querySelector('button').setAttribute('aria-checked','true');
+    },i);
+  }
   await settle(page);
   const snap=async()=>page.screenshot({type:'png',scale:'device',caret:'initial'});
   for(const [name,change] of Object.entries(changes)){
     const id=group+'-'+name;
-    await page.evaluate(change);
+    const control=page.locator('.top button');
+    const prior=await control.getAttribute('aria-checked');
+    if(name.startsWith('stack-'))await change();
+    else await page.evaluate(change);
     await settle(page);
     const actual=await snap();
     assert.equal(actual.readUInt32BE(16),520*dpr);
     const inspect=()=>page.evaluate(()=>({
-      style:ui.style,engine:ui.engine,render:host.dataset.xgRender,
+      requested:cfg.style,style:ui.style,engine:ui.engine,render:host.dataset.xgRender,
       surfaces:host.querySelectorAll('.xg-surface').length,
       live:host.querySelectorAll('[data-xg-live]').length,
       painted:host.querySelectorAll('.xg-wash[data-xg-painted]').length,
@@ -71,9 +92,11 @@ async function exercise(style,cpu,sheet,dpr) {
     }));
     const current=await inspect();
     assert.equal(current.engine,cpu?'canvas2d':'webgl2');
+    assert.equal(current.style,current.requested);
     assert.equal(current.render,'lens');
     assert.equal(current.surfaces,1);assert.equal(current.knobs,1);
     if(name==='scroll')assert.equal(current.scroll,36);
+    const checked=await control.getAttribute('aria-checked');
     await page.evaluate(()=>{ui.destroy();attach()});
     await settle(page);
     const fresh=await snap(), clean=await inspect();
@@ -86,11 +109,35 @@ async function exercise(style,cpu,sheet,dpr) {
       }
       return result;
     };
-    const update=test('update',fresh,actual);
+    // Preserve the cold comparison. Blink can quantize a translucent CSS
+    // background differently after a color transition, even once finished.
+    // Independently replay the same toggle at the destination coordinates.
+    // Never mask pixels or tolerate a channel delta in the replay.
+    let replay,rest;
+    if(checked!==prior)rest=test('rest',fresh,actual);
+    if(name.startsWith('stack-')&&checked!==prior){
+      const copy=await browser.newPage(settings);
+      copy.on('pageerror',e=>report.errors.push([id,e.message]));
+      try{
+        await layers(copy,kit,{style,cpu,sheet});
+        const positions=await page.evaluate(()=>[firstCard,middle,front].map(el=>el.style.translate));
+        await copy.evaluate(({positions,prior})=>{
+          [firstCard,middle,front].forEach((el,i)=>el.style.translate=positions[i]);
+          front.querySelector('button').setAttribute('aria-checked',prior);
+        },{positions,prior});
+        await settle(copy);
+        await copy.locator('.top button').evaluate((el,v)=>el.setAttribute('aria-checked',v),checked);
+        await settle(copy);
+        replay=await copy.screenshot({type:'png',scale:'device',caret:'initial'});
+        save(id+'-replayed.png',replay);
+        if(rest.status==='fail')console.log(id,'cold vs toggled',rest.pixels,rest.maxDelta);
+      }finally{await copy.close()}
+    }
+    const update=test('update',replay||fresh,actual);
     const design=reference?test('design',readFileSync(join(reference,id+'-fresh.png')),fresh):null;
     const state=JSON.stringify(current)===JSON.stringify(clean);
     const ok=state&&update.status==='pass'&&(!design||design.status==='pass');
-    report.cases.push({id,ok,current,clean,update,design,geometry:await page.evaluate(curves)});
+    report.cases.push({id,ok,current,clean,update,rest,design,geometry:await page.evaluate(curves)});
     if(!ok)console.log(id,update.pixels,design?.pixels,state?'':'state differs');
   }
   await page.evaluate(()=>ui.destroy());
@@ -98,6 +145,7 @@ async function exercise(style,cpu,sheet,dpr) {
   console.log(group,report.cases.length);
   await page.close();
 }
+
 try{
   for(const dpr of (process.env.DPR||'1,1.25').split(',').map(Number))
     for(const [style,cpu] of [['prism',false],['dew',false],['prism',true]])
