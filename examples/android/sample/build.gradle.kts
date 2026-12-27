@@ -11,6 +11,18 @@ android {
         applicationId = "dev.glassomui.sample"
         minSdk = 31
         targetSdk = 36
+        versionCode = 40200
+        versionName = "4.2.0"
+    }
+
+    // The downloadable sample is separate from both developer and probe installs.
+    // Use the SDK debug signing configuration only for local installation, never for store releases.
+    buildTypes.create("demo") {
+        initWith(buildTypes.getByName("release"))
+        matchingFallbacks.add("release")
+        applicationIdSuffix = ".demo"
+        isDebuggable = false
+        signingConfig = signingConfigs.getByName("debug")
     }
 
     // Opt-in local measurements run in a separate app sandbox. The regular

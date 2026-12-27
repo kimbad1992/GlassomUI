@@ -8,6 +8,17 @@ Android Studio에서 이 디렉터리를 열고 `:sample`을 실행하세요. �
 
 같은 도시 사진 위에서 Android 에뮬레이터로 촬영한 Compose 예제입니다. 각 스타일의 첫 불투명도를 그대로 보여 줍니다. [웹에서 같은 불투명도로 비교하기](../../skills/glassomui/references/images/styles.webp)도 가능합니다.
 
+## 시연 APK
+
+[GlassomUI 4.2.0 시연 APK](https://github.com/kimbad1992/GlassomUI/releases/download/v4.2.0/GlassomUI-Android-demo.apk)는 SDK 디버그 키로 서명한 테스트용 빌드입니다. 앱 디버깅은 꺼져 있으며 패키지 ID는 `dev.glassomui.sample.demo`입니다. 아래 개발 빌드와 함께 설치할 수 있습니다. 다른 키로 서명한 동일 패키지가 이미 설치된 기기에서는 서명이 일치해야 업데이트할 수 있습니다.
+
+```sh
+# examples/android
+./gradlew :sample:assembleDemo :sample:lintDemo
+adb install -t sample/build/outputs/apk/demo/sample-demo.apk
+adb shell am start -n dev.glassomui.sample.demo/dev.glassomui.sample.MainActivity
+```
+
 ## 실행
 
 JDK 17 또는 21, Android SDK 36, Android 12(API 31) 이상 기기가 필요합니다. 하드웨어 가속을 지원하는 Android 13(API 33) 이상에서 AGSL 굴절이 동작합니다. API 31·32에서는 비트맵과 색조로 대체합니다.

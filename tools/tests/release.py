@@ -9,15 +9,25 @@ from pathlib import Path
 import re
 import runpy
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
 KIT = ROOT / "skills" / "glassomui"
-PAGES = {"GlassomUI.html": "demo", "GlassomUI-Catalog.html": "catalog",
-         "GlassomUI-Prism.html": "prism", "STILL.html": "gallery"}
-MOVIES = {name.replace(".html", ".mp4") for name in PAGES} | {"GlassomUI-Styles.mp4"}
-FILES = set(PAGES) | MOVIES | {"glassomui.zip", "GlassomUI-Web.zip"}
+PAGES = {
+    "GlassomUI.html": ("demo", None),
+    "GlassomUI-Catalog.html": ("catalog", None),
+    "GlassomUI-Prism.html": ("prism", None),
+    "STILL.html": ("gallery", None),
+    "GlassomUI-Tactile.html": ("tactile", None),
+    "GlassomUI-Gallery.html": ("tactile", "gallery"),
+    "GlassomUI-Scroll.html": ("tactile", "scroll"),
+}
+MOVIES = {"GlassomUI.mp4", "GlassomUI-Prism.mp4", "GlassomUI-Styles.mp4", "GlassomUI-Catalog.mp4",
+          "STILL.mp4", "GlassomUI-Tactile.mp4", "GlassomUI-Home.mp4", "GlassomUI-Web.mp4"}
+FILES = set(PAGES) | MOVIES | {"glassomui.zip", "GlassomUI-Web.zip", "GlassomUI-Tactile-Study.zip",
+                              "GlassomUI-Videos.zip", "GlassomUI-Demos.zip", "GlassomUI-Android-demo.apk"}
 
 
 def check(ok, message):
@@ -64,26 +74,48 @@ def match_zip(actual, expected):
 
 
 def verify_bundles(folder, version):
-    baseline = command("git", "archive", "--format=zip", "--prefix=glassomui/", "HEAD:skills/glassomui")
+    baseline = command("git", "-c", "core.autocrlf=false", "archive", "--format=zip", "--prefix=glassomui/", "HEAD:skills/glassomui")
     skill = contents(io.BytesIO(baseline), "glassomui/")
     match_zip(contents(folder / "glassomui.zip", "glassomui/"), skill)
     sources = {"templates/": "", "assets/web/": "glass/", "assets/demo/fonts/": "fonts/"}
     expected = {dest + name[len(src):]: data for src, dest in sources.items()
                 for name, data in skill.items() if name.startswith(src)}
+    expected["index.html"] = skill["assets/project/index.html"]
     expected["glass/glassomui-webview.css"] = command(
         "node", "--input-type=module", "-e",
         "import {webviewCSS} from './skills/glassomui/scripts/webview-css.mjs';process.stdout.write(webviewCSS())")
     web = contents(folder / "GlassomUI-Web.zip", "glassomui-web/")
     check(version in web.pop("README.md").decode("utf-8"), "Web kit version")
     match_zip(web, expected)
-    print(f"Git and ZIP contents match. Skill {len(skill)} files, web {len(web) + 1} including its README.")
+    export = runpy.run_path(str(KIT / "scripts" / "export.py"))
+    study = contents(folder / "GlassomUI-Tactile-Study.zip", "glassomui-tactile/")
+    check(version in study.pop("README.md").decode("utf-8"), "Study version")
+    expected_study = {path.as_posix(): data if path.suffix in {".webp", ".woff2", ".webm"} else
+                      data.replace(b"\r\n", b"\n") for path, data in export["tactile_sources"](None)}
+    match_zip(study, expected_study)
+
+    demos = folder / "GlassomUI-Demos.zip"
+    check(demos.read_bytes() == command("git", "show", "HEAD:examples/GlassomUI-Demos.zip"), "Demo ZIP differs")
+    subprocess.run([sys.executable, "tools/pack-previews.py", "--check", str(demos)], cwd=ROOT, check=True)
+    films = contents(folder / "GlassomUI-Videos.zip", "glassomui-videos/")
+    check(films.pop("index.html") == command("git", "show", "HEAD:media/films/index.html"), "Playlist differs")
+    check(films.keys() == MOVIES, "Movie set differs")
+    for name, movie in films.items():
+        check(movie[4:8] == b"ftyp" and movie == (folder / name).read_bytes(), f"Movie differs: {name}")
+    with ZipFile(folder / "GlassomUI-Android-demo.apk") as apk:
+        check({"AndroidManifest.xml", "resources.arsc", "classes.dex"} <= set(apk.namelist()), "APK entries")
+        check(not any(n.lower().endswith((".keystore", ".jks", ".p12", ".key")) for n in apk.namelist()),
+              "Unexpected key in APK")
+        check(apk.testzip() is None, "APK CRC")
+    print(f"ZIP contents match. Skill {len(skill)} files, web {len(web) + 1}, study {len(study) + 1}.")
+    print("Verified demo ZIP, playlist, individual movies and APK structure.")
 
 
 def verify_pages(folder):
     # Only run the exporter from the checked-out sources. Require the three
     # original, credited JPEGs in the public STILL example.
     export = runpy.run_path(str(KIT / "scripts" / "export.py"))
-    for page, kind in PAGES.items():
+    for page, (kind, view) in PAGES.items():
         actual = (folder / page).read_text(encoding="utf-8")
         if kind == "gallery":
             with TemporaryDirectory() as tmp:
@@ -98,7 +130,7 @@ def verify_pages(folder):
         elif kind == "prism":
             expected = export["offline_prism"]()
         else:
-            expected = export["offline_demo"](kind)
+            expected = export["offline_demo"](kind, view=view)
         check(actual == expected, f"HTML differs: {page}")
         print("Reproduced", page)
 
@@ -107,11 +139,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("download", type=Path)
     folder = parser.parse_args().download.resolve(strict=True)
-    check(not command("git", "status", "--porcelain", "--", "skills/glassomui"), "Use a clean skill checkout")
+    check(not command("git", "status", "--porcelain", "--", "skills/glassomui", "examples", "media", "tools",
+                      "README.md"), "Use a clean release checkout")
     version = json.loads((KIT / "tokens.json").read_text(encoding="utf-8"))["meta"]["version"]
     links = re.findall(r"/releases/download/v" + re.escape(version) + r"/([\w.-]+)",
                        (ROOT / "README.md").read_text(encoding="utf-8"))
     check(set(links) == FILES | {"SHA256SUMS"}, "Check README download links")
+    check({p.name for p in folder.iterdir()} == FILES | {"SHA256SUMS"}, "Use a complete, separate download folder")
     checksums(folder)
     verify_bundles(folder, version)
     verify_pages(folder)
