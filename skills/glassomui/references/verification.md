@@ -13,10 +13,25 @@
 ```sh
 npm install --no-save --package-lock=false playwright pngjs
 npx playwright install chromium
-python3 /path/to/glassomui/scripts/export.py templates app
-python3 /path/to/glassomui/scripts/export.py web app/glass
-node /path/to/glassomui/scripts/check-ui.mjs app/starter-minimal.html
+python3 /path/to/glassomui/scripts/export.py project app --style prism
+node /path/to/glassomui/scripts/check-ui.mjs app/starter-minimal.html --style prism
 ```
+
+## 스타일과 내보내기 검사
+
+스킬만 설치한 환경에서 아래 명령을 실행한다. 출력은 새 폴더에 남긴다. WebGL 2가 제공되는 Chromium에서 가속 경로를 확인하고 별도 페이지에서 강제로 Canvas 2D와 강제 색상 경로를 확인한다.
+
+```sh
+node /path/to/glassomui/scripts/check-styles.mjs reports --examples --measure
+python3 /path/to/glassomui/scripts/export.py tactile gallery.html --view gallery
+node /path/to/glassomui/scripts/check-tactile.mjs gallery.html --measure
+```
+
+- `check-styles.mjs`는 기본 앱과 세 스타일의 새 프로젝트, 템플릿, 기존 ES 모듈 호스트, 독립적인 두 루트, 판 중첩, 입력, 모드 전환, 복원과 정리를 검사한다. Android 기본값은 내보낸 소스에서 확인하므로 기기 실행 증거는 별도로 확보한다. `--examples`는 데모·카탈로그·STILL까지 검사한다.
+- 기존 버전의 스킬 사본이 있으면 `--reference /path/to/v4.1.0/glassomui`로 같은 HTML의 Prism·Dew 화면을 비교한다. 비교할 번들은 `reference`에 내보내고 실패 시 양쪽 PNG를 보관한다.
+- `--measure`의 포인터 이동과 시안별 rAF 간격은 프레임 진단용이다. 물리 입력 지연과 표시 주사율은 [별도로 측정](measurements.md)한다.
+- `check-ui.mjs <경로> --style tactile`은 모든 루트의 요청값과 결과가 Tactile이어야 통과한다. 여러 스타일을 섞은 앱은 아래 설정처럼 루트별로 지정한다. 후속 전환은 `expect`로 해당 루트의 `data-xg-style`과 컨트롤 상태를 확인한다.
+- 번들 검사는 스킬의 공식 파일이나 `--style`로 만든 세 가지 기본값만 인식한다. 같은 페이지에 다른 버전의 렌더러를 중복으로 넣지 않는다. 최종 빌드에서 파일이 합쳐지거나 압축되면 실제 출력의 해시를 지정한다.
 
 ## 웹 설정 예시
 
@@ -53,7 +68,7 @@ node /path/to/glassomui/scripts/verify-project.mjs --config project.json
 | --- | --- |
 | `target` | 로컬 HTML 또는 테스트용 HTTP(S) 주소. 로컬 파일은 해당 폴더만 임시 루프백 서버로 연다. 공통 리소스가 상위에 있으면 필요한 정적 파일만 포함하는 `webRoot`를 지정한다. 해시는 `fragment`에 넣는다. |
 | `ready`, `target`(조작) | 보이는 요소 하나를 가리키는 CSS 선택자 또는 `{"role":"button","name":"열기"}`. 로그인이 필요하면 테스트용 진입점을 준비한다. 새 브라우저 컨텍스트에서 서비스 워커를 차단한다. |
-| `roots` | 마운트된 루트를 빠짐없이 CSS 선택자로 지정한다. 초기 `style`은 `prism` 또는 `dew`다. `engine`은 선택 사항이다. 실제 대체 경로를 허용하려면 `allowFallback: true`를 명시하고 엔진 요구와 충돌하지 않는지 확인한다. Dew가 Prism으로 대체된 결과는 별도 기록한다. |
+| `roots` | 마운트된 루트를 빠짐없이 CSS 선택자로 지정한다. 초기 `style`은 `prism`, `dew`, `tactile` 중 하나다. 앱 자체가 잘못된 스타일을 요청하면 대체 경로로 인정하지 않는다. `engine`은 선택 사항이다. 실제 대체 경로를 허용하려면 `allowFallback: true`를 명시하고 엔진 요구와 충돌하지 않는지 확인한다. Dew가 Prism으로 대체된 결과는 별도 기록한다. |
 | 화면 | 기본 `width` 1280, `height` 800, `dpr` 1, `locale` ko-KR, `timezoneId` Asia/Seoul, `timeout` 10000ms. 정지 촬영은 `clock` 기본값 `2026-01-15T03:21:00Z`를 사용한다. 작은 화면과 소수 배율은 각기 새 설정과 출력 경로로 돌린다. |
 | `evidence` | 선택 입력이다. [기기 측정 형식](measurements.md)에 맞는 JSON 파일 경로다. |
 | `fullRaster` | 선택 입력이며 기본값은 `false`다. Chrome에서 흐림 효과 주변의 차이가 같은 빌드에서도 나타나면, 원본과 후보에 모두 `true`를 지정해 브라우저의 부분 갱신을 끄고 따로 확인한다. |

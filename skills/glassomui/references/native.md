@@ -4,7 +4,7 @@
 
 ```sh
 # SKILL.md가 있는 디렉터리에서 필요한 플랫폼만 선택한다.
-python3 scripts/export.py android ../glass-android
+python3 scripts/export.py android ../glass-android --style tactile
 python3 scripts/export.py apple ../glass-apple
 python3 scripts/export.py glsl ../glass-shader
 ```
@@ -36,10 +36,10 @@ python3 scripts/export.py glsl ../glass-shader
 
 ### Prism, Dew, Tactile 전환
 
-기존 `GlassomBackdrop { … }` 호출은 Prism으로 시작한다. 스타일을 바꿀 때는 루트에서 `glassStyle`을 지정한다. `opacityPercent`를 생략하면 Prism은 22%, Dew와 Tactile은 50%다. 사용자가 조정한 값은 각 스타일의 이름을 키로 저장한다.
+선택 없이 내보내면 기존 `GlassomBackdrop { … }` 호출은 Prism으로 시작한다. `android --style prism`, `--style dew` 또는 `--style tactile`은 `GlassOptics.DEFAULT_MATERIAL`을 설정한다. Compose의 `GlassStyle.Default`와 재질 인수가 없는 Views의 `draw`가 이 값을 읽는다. 직접 지정한 `glassStyle`, `Material`과 이전 코드의 `boolean dew` 인수는 계속 우선한다. Apple과 GLSL 내보내기는 Prism만 지원한다. 스타일을 바꿀 때는 루트에서 `glassStyle`을 지정한다. `opacityPercent`를 생략하면 Prism은 22%, Dew와 Tactile은 50%다. 사용자가 조정한 값은 각 스타일의 이름을 키로 저장한다.
 
 ```kotlin
-var style by rememberSaveable { mutableStateOf(GlassStyle.Prism) }
+var style by rememberSaveable { mutableStateOf(GlassStyle.Default) }
 GlassomBackdrop(glassStyle = style) {
     GlassomCard {
         GlassomSegment(

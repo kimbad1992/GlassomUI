@@ -4,6 +4,19 @@
 
 ![스펙트럼 마감의 파동과 오른쪽 마감 설정](images/tactile.webp)
 
+## 앱에 필요한 모듈
+
+`SKILL.md`의 루트에서 다음 중 목적에 맞는 명령을 실행합니다. 앱마다 하나의 `style`을 고르고, 같은 화면에서 여러 스타일을 비교하려면 기존 루트의 `update`를 사용합니다.
+
+| 목적 | 명령 | 포함하는 것 |
+| --- | --- | --- |
+| 새 웹 앱 | `python3 scripts/export.py project ../app --style tactile` | 여울, 템플릿 4개, 웹 키트 |
+| 기존 웹 앱 | `python3 scripts/export.py web ../kit --style tactile` | [렌더러](../assets/web/glassomui.js), [Tactile 스타일](../assets/web/glassomui-tactile.css), 통합 CSS, 아이콘, ES 모듈과 타입 |
+| Compose·Views | `python3 scripts/export.py android ../android-kit --style tactile` | [광학 엔진](../assets/native/android/GlassOptics.java), 장면, 토큰, [Compose 부품](../assets/native/android/GlassomComposeKit.kt) |
+| 3D 갤러리와 스크롤 소스 | `python3 scripts/export.py tactile ../study --source --view gallery` | `index.html`, `glass/`, 글꼴, 사진, 영상, 시안 전용 렌더러와 조작 코드 |
+
+웹 앱에는 `glassomui-all.css`와 `glassomui.js`를 연결합니다. 프레임워크를 쓰면 [ES 모듈](web.md#유리-스타일-고르기)로 가져옵니다. 이미 `style`을 명시한 앱에서는 그 값을 바꾸거나 설정 UI로 전환해야 합니다. 앱의 요청값은 `ui.requestedStyle`, 실제 결과는 `ui.style`, `ui.engine`, `root.dataset.xgRender`로 확인합니다.
+
 ## 오프라인에서 열기
 
 `SKILL.md`가 있는 폴더에서 실행합니다. 파일마다 아직 쓰지 않은 출력 경로를 지정하세요. Tactile 시안은 사진과 영상, 아이콘, 글꼴, 스크립트를 하나의 HTML에 담습니다.
@@ -19,6 +32,14 @@ python3 scripts/export.py demo ../Tactile-Demo.html --style tactile
 - **모듈**에서 마감, 불투명도, 대비와 포인터 반응을 바꿉니다. 투과율 수치는 설정한 불투명도를 100에서 뺀 예시 값입니다. 그래프는 현재 값을 끝점으로 쓰는 예시 곡선입니다.
 - **아이콘 → 모두 보기**에서 이름을 한글이나 영문으로 검색합니다. 아이콘을 고르면 빛의 물결 왼쪽 위의 표시가 바뀝니다.
 - **카탈로그**에는 모듈별 변형과 예제가 있습니다. **데모**에서 같은 화면의 Prism, Dew, Tactile을 비교할 수 있습니다. 각 스타일의 불투명도는 탭을 열어 둔 동안 따로 기억합니다.
+
+## 편집용 갤러리 띄우기
+
+같은 출처에서 사진과 영상을 디코딩하도록 `python3 -m http.server 8000 --bind 127.0.0.1 --directory ../study`로 편집용 폴더만 서빙하고 [시안](http://127.0.0.1:8000/)을 엽니다. 서버 없이 파일을 바로 열려면 단일 HTML을 사용합니다.
+
+- [tactile.js](../assets/tactile/tactile.js)의 `studies`가 제목과 이미지 순서를, `drawPhoto`가 크롭을 정합니다. `atlas.webp`는 3×3 패널이고 `wallpapers/`에는 나머지 세 사진이 들어 있습니다.
+- `index.html`의 `#film`은 `data-src="afterglow.webm"`을 필요할 때만 읽습니다. 소유한 영상을 같은 폴더에 놓고 파일명을 바꾸거나 화면의 **영상 열기**를 씁니다. 브라우저 디코더, 자동 재생과 교차 출처 정책이 적용됩니다.
+- [glass-wall.js](../assets/tactile/glass-wall.js)와 [tactile.css](../assets/tactile/tactile.css)는 3D 시안 전용입니다. 통합할 때 `createTactileWall` 호출부와 DOM, 비디오 정리 코드를 함께 옮깁니다. 화면 전환에는 `hide()`, 제거에는 `release()`를 씁니다. 공용 `mount`의 `background`에는 동영상 요소를 직접 넘기지 않습니다.
 
 ## 3D 갤러리
 
@@ -93,11 +114,13 @@ WebGL 2에서는 위치에 따라 굴절이 움직입니다. Canvas 2D는 고정
 
 ## 검증과 성능
 
-Playwright와 Chromium이 준비된 환경에서 첫 명령으로 공용 렌더러를 검사합니다. 두 번째 명령은 전체 저장소에서 실행하는 시안 전용 검사입니다. `CHROMIUM_PATH`를 지정하면 해당 브라우저를 GPU 사용 옵션으로 실행합니다. 실제 경로는 출력되는 렌더러 이름으로 확인합니다.
+[테스트 환경](verification.md#준비)에 Playwright, Chromium과 pngjs를 설치합니다. 스킬 폴더 안에 공용 검사와 시안 전용 검사가 모두 있습니다. 단일 HTML이나 편집용 폴더를 인수로 전달합니다. `CHROMIUM_PATH`를 지정하면 해당 브라우저를 GPU 사용 옵션으로 실행합니다. 실제 경로는 출력되는 렌더러 이름으로 확인합니다.
 
 ```sh
 node scripts/check.mjs
-node ../../tools/tests/tactile.mjs ../GlassomUI-Tactile.html --measure
+node scripts/check-tactile.mjs ../GlassomUI-Tactile.html --measure
+node scripts/check-tactile.mjs ../study
+node scripts/check-styles.mjs ../style-results --examples
 ```
 
 검사는 1280×800, 393×851, 320×680에서 모듈, 설정, 아이콘, 사진 선택, 강제 색상 및 대체 렌더링을 확인합니다. 스크롤 탭에서는 속도 전환, 직접 조작 시 정지, 끝에서 다시 재생, 맨 위로 복귀를 확인합니다. 공용 렌더러 검사는 클릭 80ms와 240ms 후 줄무늬가 굴절되는 위치를 비교합니다. 여섯 구역에서 포인터 위치에 따른 굴절 변화를 확인하고, 일정한 속도로 움직일 때 밝기가 튀거나 판 밖으로 나간 뒤 잔상이 남는지도 검사합니다.

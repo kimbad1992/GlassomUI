@@ -25,6 +25,7 @@ public final class GlassOptics {
     /** Last non-empty surface draw since binding the scene, separate from AGSL capability. */
     public enum SurfacePath { NONE, SOLID_UNREADY, SOLID_REDUCED, BITMAP, AGSL }
     public enum Material { PRISM, DEW, TACTILE }
+    public static final Material DEFAULT_MATERIAL = Material.PRISM;
 
     /** Pane-relative coordinates. Progress is elapsed fraction for a press, or 1 minus movement strength for a wake. */
     public static final class Ripple {
@@ -88,7 +89,7 @@ public final class GlassOptics {
                      int tintColor, float tintAlpha, Role role,
                      boolean highContrast, boolean reduceTransparency, boolean darkInk) {
         draw(canvas, bounds, radiusPx, opacity, frostLevel, tintColor, tintAlpha, role,
-                highContrast, reduceTransparency, darkInk, false);
+                highContrast, reduceTransparency, darkInk, DEFAULT_MATERIAL, null, null);
     }
 
     public void draw(Canvas canvas, RectF bounds, float radiusPx, int opacity, float frostLevel,

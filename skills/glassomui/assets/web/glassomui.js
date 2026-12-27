@@ -11,6 +11,8 @@ const ns = 'http://www.w3.org/2000/svg';
 const clamp = (v, low, high) => Math.max(low, Math.min(high, v));
 const smooth = x => x * x * (3 - 2 * x);
 const dispersion = true;
+// export.py can select the per-build default. Per-root options always win.
+const defaultStyle='prism';
 const paneSelector='[data-xg-pane],[data-xg-float]';
 const query='[data-xg-opacity],[data-xg-switch],[data-xg-tabs],[data-xg-float],[data-xg-pane]';
 const isPhoto=source=>source instanceof HTMLImageElement || source instanceof HTMLCanvasElement ||
@@ -42,7 +44,7 @@ function mount(root, config={}) {
   if (!(root instanceof HTMLElement) || !root.isConnected) throw new Error('Supply a connected element');
   if (instances.has(root) || root.closest('[data-xg-root]') || root.querySelector('[data-xg-root]'))
     throw new Error('Use separate roots, or update the existing GlassomUI instance');
-  let state=options({style:'prism',opacity:50,theme:'auto',background:'azure',motion:true,contrast:false},config);
+  let state=options({style:defaultStyle,opacity:50,theme:'auto',background:'azure',motion:true,contrast:false},config);
   const controller=new AbortController(), {signal}=controller;
   const listen=(el,name,fn,opts={})=>el.addEventListener(name,fn,{...opts,signal});
   const scheme=matchMedia('(prefers-color-scheme: light)');
@@ -91,6 +93,10 @@ function mount(root, config={}) {
     const node=outerPane(event.target);
     const area=items.get(node)?.paneArea;
     if(!area?.width||!area.height)return;
+    // A captured or overflowing child can deliver a press outside the glass.
+    // Keep keyboard activation centered, and never clamp a stray press to a corner.
+    if(press&&!key&&(event.clientX<area.left||event.clientX>area.left+area.width||
+      event.clientY<area.top||event.clientY>area.top+area.height))return;
     const x=key?.5:clamp((event.clientX-area.left)/area.width,0,1);
     const y=key?.5:clamp((event.clientY-area.top)/area.height,0,1);
     const time=performance.now();
@@ -103,7 +109,7 @@ function mount(root, config={}) {
     if(!key){p.x=x;p.y=y;p.inside=true}
     if(time-p.frame>80)p.frame=time;
     p.time=time;
-    request();
+    followPosition();
   }
   function advanceLight(){
     wakeTime=performance.now();
@@ -2610,6 +2616,13 @@ function damage(before,after,w,h,sx,sy){
        paper.width=width;paper.height=height;
        g.setTransform(width/w,0,0,height/h,0,0);
        Wallpaper.original(g,w,h,light);
+       // Tactile reads RAW directly. Regenerating the mip chain in place can
+       // change rounding on fractional DPR after a canvas upload. Give a new
+       // background its own chain. Scrolling and pointer frames keep this one.
+       if(tactile&&textures[RAW]){
+         gl.deleteTexture(textures[RAW].id);
+         textures[RAW]=null;
+       }
        allocate(RAW,width,height,gl.RGBA8,levels);
        gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,paper);
      }
@@ -3196,7 +3209,7 @@ function damage(before,after,w,h,sx,sy){
        top:r.top+(q.top-r.top)*fitY,bottom:r.top+(q.bottom-r.top)*fitY,rad:q.rad*k};
      return {...spot,r:fit(spot.r),clip:fit(spot.clip),bar:fit(spot.bar),rad:spot.rad*k};
    });
-   return {w,h,origin,body,docks,tinted,lenses:lenses.get(null),again};
+   return {w,h,origin,body,docks,tinted,lenses:lenses.get(null),again,movingLight};
  }
  function draw(force=false,preRead=null) {
    const canvas=surfaceCanvas,light=isLight();
@@ -3250,7 +3263,10 @@ function damage(before,after,w,h,sx,sy){
      compose({key,light,veil,power,body,docks,lenses},force);
      // 자바스크립트로 옮기는 조작부는 시작을 알 수 없다. 자리가 달라졌으면 한 번 더 보고, 그대로면 멈춘다.
      const now=[...body.map(({r})=>[r.left,r.top]),...docks.map(({x,y})=>[x,y]),...[lenses,...docks.map(d=>d.lenses)].flat().map(({key})=>key)].join('/');
-     if(again||wave)request();
+     // Read moving light after the host's drag writes. A synchronous render()
+     // consumes this scheduled draw, just as it does for moving geometry.
+     if(geom.movingLight&&!wave)followPosition();
+     else if(again||wave)request();
      else if(now!==places&&!carried)followPosition();
      else if(!adjusting)resting=setTimeout(guard,120);
      places=now;
@@ -3985,6 +4001,7 @@ function restyle(){
     for(const entry of [...items.values()])unregister(entry);
     renderer.swapStyle();
   }
+  assign(root,'data-xg-requested-style',state.style);
   assign(root,'data-xg-style',currentStyle());
   return changed;
 }
@@ -4093,7 +4110,7 @@ function destroy() {
   for(const item of items.values())unregister(item);
   cancelAnimationFrame(prepare);cancelAnimationFrame(scheduled);cancelAnimationFrame(requested);settle();release();
   renderer.dispose();surfaceCanvas.remove();
-  for(const name of ['Root','Style','Motion','Theme','Background','Tone','Engine','Render','Contrast',''])delete root.dataset['xg'+name];
+  for(const name of ['Root','Style','RequestedStyle','Motion','Theme','Background','Tone','Engine','Render','Contrast',''])delete root.dataset['xg'+name];
   for(const [name,value,priority] of properties){
     if(value)root.style.setProperty(name,value,priority);else root.style.removeProperty(name);
   }
@@ -4184,7 +4201,7 @@ function transition(patch,from) {
 }
 function appRefresh(){renderer.recheckMotion();refresh()}
 const api=Object.freeze({refresh:appRefresh,invalidate,update,transition,render,destroy,
-  get style(){return currentStyle()},get opacity(){return state.opacity},get engine(){return root.dataset.xgEngine},
+  get requestedStyle(){return state.style},get style(){return currentStyle()},get opacity(){return state.opacity},get engine(){return root.dataset.xgEngine},
   get motion(){return enabledMotion()}});
 instances.set(root,api);
 try {

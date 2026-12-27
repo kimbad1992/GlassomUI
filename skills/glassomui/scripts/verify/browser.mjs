@@ -41,6 +41,8 @@ async function inspect(page,config,mode,initial){
     if(!info.reduced&&mode!=='live')errors.push('Reduced motion emulation failed');
     if(!home&&audit.engine!=='basic'&&audit.engine!==info.context)errors.push('Reported engine differs from active context');
     if(!home&&mode!=='live'&&audit.motion!=='off')errors.push('Reduced motion is not active');
+    if(initial&&audit.requestedStyle&&audit.requestedStyle!==style)
+      errors.push('Expected '+style+' but application requested '+audit.requestedStyle);
     let fallback;
     if(forced){
       if(!info.forced||audit.render!=='solid'||info.visible)errors.push('Forced colors did not switch to solid mode');
@@ -57,7 +59,7 @@ async function inspect(page,config,mode,initial){
       if(audit.engine==='canvas2d')fallback='WebGL 2 unavailable';
       if(!['webgl2','canvas2d'].includes(audit.engine))errors.push('No active renderer');
     }
-    roots.push({...audit,selector,requestedStyle:initial?style:undefined,context:info,fallback,violations:errors});
+    roots.push({...audit,selector,requestedStyle:audit.requestedStyle??(initial?style:undefined),context:info,fallback,violations:errors});
   }
   return roots;
 }

@@ -12,6 +12,21 @@ JDK 17 또는 21, Android SDK 36, Android 12(API 31) 이상 기기가 필요합�
 adb shell am start -n dev.glassomui.sample/.MainActivity
 ```
 
+## 기본 스타일과 반복 실행
+
+스킬에서 `python3 scripts/export.py android ../android-kit --style tactile`로 내보낸 네 파일을 앱의 Android 소스 세트에 연결합니다. `--style`에는 `prism`, `dew`, `tactile`을 지정할 수 있습니다. 기본값은 Prism입니다. 예제 앱은 `GlassStyle.Default`로 시작하고, 저장된 선택이 있으면 그 값을 우선합니다.
+
+검증 APK를 설치한 에뮬레이터에서 `-e defaults true`를 사용하면 검증 전용 패키지에서 저장된 스타일 없이 시작합니다. `-e tactile true`를 사용하면 기본 순서 뒤에 Tactile 전환, 시트 열기와 닫기, Prism 복원을 추가합니다. 두 번 측정한 결과는 같은 옵션으로 비교합니다.
+
+```sh
+adb -s SERIAL shell am instrument -w -e run first -e defaults true dev.glassomui.sample.verification.test/dev.glassomui.sample.SceneProbe
+adb -s SERIAL shell am instrument -w -e run all1 -e tactile true dev.glassomui.sample.verification.test/dev.glassomui.sample.SceneProbe
+adb -s SERIAL shell am instrument -w -e run all2 -e tactile true dev.glassomui.sample.verification.test/dev.glassomui.sample.SceneProbe
+adb -s SERIAL pull /sdcard/Android/data/dev.glassomui.sample.verification/files/all1 all1
+adb -s SERIAL pull /sdcard/Android/data/dev.glassomui.sample.verification/files/all2 all2
+node ../../tools/tests/android-probe.mjs all1 all2 compare-all --tactile
+```
+
 ## Android WebView에서 중첩 카드 검사
 
 `-PglassomProbe`를 지정해 빌드한 검사 APK에는 [시험 화면](sample/src/androidTest/assets/stack.html)과 스킬의 통합 CSS 및 JS가 들어갑니다. 파일, 콘텐츠 URI와 네트워크에 대한 WebView 접근을 끄고 로컬 HTML을 로드합니다. 아래의 검증용 빌드 절차로 앱과 검사 APK를 모두 설치한 뒤 다음을 실행하세요.
@@ -22,7 +37,7 @@ adb -s SERIAL pull /sdcard/Android/data/dev.glassomui.sample.verification/files/
 node ../../tools/tests/webview.mjs stack stack-check
 ```
 
-CSS 계층을 지원하지 않는 WebView는 [보조 CSS 생성 방법](../../skills/glassomui/references/web.md)을 참고하세요. 다른 버전을 비교할 때는 `-PglassomWebAssets=/absolute/path/to/glass`를 위 빌드 명령에 추가합니다. 이 디렉터리에는 내보낸 웹 번들과 필요한 경우 `glassomui-webview.css`만 두세요. 검사 APK를 새로 설치하고 서로 다른 실행 이름으로 캡처합니다.
+세 스타일을 모두 검사할 때는 양쪽 실행 명령에 `-e tactile true`를 추가합니다. 이전 버전과 비교할 때는 공통으로 제공하는 스타일을 검사합니다. CSS 계층을 지원하지 않는 WebView는 [보조 CSS 생성 방법](../../skills/glassomui/references/web.md)을 참고하세요. 다른 버전을 비교할 때는 `-PglassomWebAssets=/absolute/path/to/glass`를 위 빌드 명령에 추가합니다. 이 디렉터리에는 내보낸 웹 번들과 필요한 경우 `glassomui-webview.css`만 두세요. 검사 APK를 새로 설치하고 서로 다른 실행 이름으로 캡처합니다.
 
 ```sh
 node ../../tools/tests/webview.mjs candidate-stack comparison-stack original-stack
@@ -35,7 +50,7 @@ node ../../tools/tests/webview.mjs new-stack release-check old-stack --same --ve
 
 기본 검사는 두 실행의 CSS 버전 값이 같아야 합니다. `--versions=기준값,결과값`을 지정하면 각각 선언한 버전과 모든 표본을 대조합니다. 시험 화면은 각 조작에서 JS 버전과 CSS 값도 비교합니다. 이 옵션은 픽셀 차이, 카드 위치, 스위치 크기와 앞뒤 순서의 검사 조건을 바꾸지 않습니다.
 
-`report.json`에서 `actions`는 조작 결과, `design`은 원본과의 픽셀 비교, `timing`은 동시 이동 중의 애니메이션 콜백과 앱 창 프레임입니다. `pixels`는 모든 차이를 세고, `outside`는 Dew 곡선 바깥의 차이를 셉니다. 조작의 기대 결과는 `ok`에서 확인하세요. 종료 코드는 화면과 조작 검사용입니다. 프레임 시간과 10ms 초과 수는 별도의 진단 자료입니다. WebGL 2를 사용할 수 없으면 Prism만 검사하고 Dew를 미검증으로 둡니다. `REQUIRE_WEBGL=1`이면 이 경우 실패합니다.
+`report.json`에서 `actions`는 조작 결과, `design`은 원본과의 픽셀 비교, `timing`은 동시 이동 중의 애니메이션 콜백과 앱 창 프레임입니다. `pixels`는 모든 차이를 세고, `outside`는 Dew 곡선 바깥의 차이를 셉니다. 조작의 기대 결과는 `ok`에서 확인하세요. 종료 코드는 화면과 조작 검사용입니다. 프레임 시간과 10ms 초과 수는 별도의 진단 자료입니다. WebGL 2를 사용할 수 없으면 Prism과 요청한 Tactile의 정적 경로를 검사하고 Dew를 미검증으로 둡니다. `REQUIRE_WEBGL=1`이면 이 경우 실패합니다.
 
 Windows에서는 `./gradlew` 대신 `.\gradlew.bat`을 사용하세요. Android Studio 밖에서 빌드하려면 `ANDROID_HOME` 또는 `local.properties`의 `sdk.dir`에 SDK 경로를 지정하세요.
 

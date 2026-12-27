@@ -122,8 +122,13 @@ export function auditRoots(expectedVersion) {
       }
     }
 
-    const {xgStyle:style, xgEngine:engine, xgMotion:motion} = root.dataset;
-    return {index, id:root.id, version, render, engine, style, motion, violations,
+    const {xgRequestedStyle:requestedStyle, xgStyle:style, xgEngine:engine, xgMotion:motion} = root.dataset;
+    if (!['prism','dew','tactile'].includes(style)) violations.push('Unknown glass style.');
+    if (requestedStyle && style !== 'prism' && rootStyle.getPropertyValue('--xg-style-layer').trim() !== style)
+      violations.push('Missing CSS for ' + style + '. Load glassomui-' + style + '.css or glassomui-all.css.');
+    if (requestedStyle && requestedStyle !== style)
+      warnings.push('Requested ' + requestedStyle + ', resolved ' + style + ' on ' + engine + '.');
+    return {index, id:root.id, version, render, engine, requestedStyle, style, motion, violations,
       overlap:{pairs,inversions},warnings};
   });
 }

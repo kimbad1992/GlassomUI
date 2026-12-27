@@ -3,7 +3,7 @@ import {execFileSync} from 'node:child_process';
 import {readFileSync,unlinkSync} from 'node:fs';
 import {basename,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {companion,webviewCSS} from '../webview-css.mjs';
+import {companion,webBuilds,webviewCSS} from '../webview-css.mjs';
 
 const kit=fileURLToPath(new URL('../../',import.meta.url));
 export const version=JSON.parse(readFileSync(join(kit,'tokens.json'))).meta.version;
@@ -31,7 +31,8 @@ export function expectedAssets(config,out) {
     if(!scripts.length||!styles.length)throw Error('Missing single-file Prism assets');
     return {js:scripts.map(m=>digest(m[1])),css:styles.map(m=>digest(m[1])),source:'prism'};
   }
-  return {js:[asset('glassomui.js')],module:asset('glassomui.mjs'),css:[asset('glassomui-all.css')],
+  const builds=Object.fromEntries(webBuilds().map(([name,js])=>[digest(js),name]));
+  return {builds,js:[asset('glassomui.js')],module:asset('glassomui.mjs'),css:[asset('glassomui-all.css')],
     split:['tokens','','kit','dew','tactile'].map(name=>asset('glassomui'+(name?'-'+name:'')+'.css')),source:'skill'};
 }
 
@@ -81,7 +82,13 @@ export function collectAssets(page) {
     for(const {text,type} of inline)if(text.trim())files.push({name:'inline',type,sha256:digest(text)});
     const mismatchIn=(name,hash)=>expected.source==='skill'&&files.some(f=>
       f.active!==false&&f.name===name&&f.sha256!==hash);
-    const js=selected(files,expected.js,'js')&&!mismatchIn('glassomui.js',expected.js[0])&&
+    if(expected.source==='skill'){
+      const loaded=Object.keys(expected.builds).filter(hash=>selected(files,[hash],'js'));
+      // A single page must not load two different defaults, even as inline scripts.
+      expected={...expected,js:loaded,defaultStyle:expected.builds[loaded[0]]};
+    }
+    const js=(expected.source!=='skill'||expected.js.length===1)&&
+      selected(files,expected.js,'js')&&!mismatchIn('glassomui.js',expected.js[0])&&
       !mismatchIn('glassomui.mjs',expected.module);
     const parts=expected.split?.slice(0,3);
     if(parts&&used.has('dew'))parts.push(expected.split[3]);

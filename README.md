@@ -116,13 +116,20 @@ python3 skills/glassomui/scripts/export.py demo Tactile-Demo.html --style tactil
 
 ## 내 웹 앱에 붙이기
 
-바로 실행하려면 [웹 시작 파일](https://github.com/kimbad1992/GlassomUI/releases/download/v4.1.0/GlassomUI-Web.zip)을 풀고 `glassomui-web/starter-minimal.html`을 여세요. 같은 폴더에 대시보드, 목록 필터와 설정 시트 예제가 있습니다. `glass`에는 브라우저용 스크립트, ES 모듈과 TypeScript 선언이 들어 있습니다.
+이 브랜치에서는 한 번에 실행 가능한 앱을 만들 수 있습니다. `index.html`에서 같은 풍경을 Prism, Dew, Tactile로 비교하고 화면 설정에서 대시보드, 목록, 설정 시트 예제를 여세요. [공개 v4.1.0 웹 시작 파일](https://github.com/kimbad1992/GlassomUI/releases/download/v4.1.0/GlassomUI-Web.zip)에는 Prism과 Dew가 들어 있습니다.
 
-소스에서 내보내려면 저장소 루트에서 Python 3.9 이상으로 실행하세요. Windows에서는 설치 경로에 따라 `python3`을 `python`으로 바꾸세요. 새 예제는 빈 폴더에 템플릿부터 내보냅니다. 기존 앱은 웹 번들을 새 경로에 내보낸 뒤 필요한 파일을 연결하세요.
+저장소 루트에서 Python 3.9 이상으로 실행하세요. Windows에서는 설치 경로에 따라 `python3`을 `python`으로 바꾸세요. 새 프로젝트와 기존 앱 중 필요한 명령을 고릅니다.
 
 ```sh
-python3 skills/glassomui/scripts/export.py templates my-app
-python3 skills/glassomui/scripts/export.py web my-app/glass
+python3 skills/glassomui/scripts/export.py project my-app --style tactile
+python3 skills/glassomui/scripts/export.py web my-kit --style dew
+```
+
+`--style`에는 `prism`, `dew`, `tactile`을 사용할 수 있습니다. 옵션을 생략한 새 앱은 Prism입니다. 기존 앱에서는 명시한 `style`과 복원한 사용자 설정이 내보낸 기본값에 우선합니다. 실행 중에는 같은 루트를 재사용합니다.
+
+```js
+ui.update({style:'tactile'});
+console.log(ui.requestedStyle, ui.style, ui.engine);
 ```
 
 먼저 [starter-minimal.html](skills/glassomui/templates/starter-minimal.html)을 내보낸 `my-app` 폴더에서 열어 보세요. [대시보드](skills/glassomui/templates/dashboard.html), [목록 필터](skills/glassomui/templates/list-filter.html), [설정 시트](skills/glassomui/templates/settings-sheet.html)도 같은 번들을 읽습니다.
@@ -231,11 +238,20 @@ node tools/measure.mjs GlassomUI.html city.jpg
 
 ## Codex에서 사용하기
 
-[스킬 ZIP](https://github.com/kimbad1992/GlassomUI/releases/download/v4.1.0/glassomui.zip)을 풀어 나온 `glassomui` 폴더 또는 저장소의 [skills/glassomui](skills/glassomui) 폴더 전체를 개인 설정의 `$CODEX_HOME/skills/` 또는 프로젝트의 `.agents/skills/` 아래에 두세요. `CODEX_HOME`을 지정하지 않았다면 개인 경로는 `~/.codex/skills/`입니다. 기존 설치와 직접 수정한 파일은 별도로 보관하세요. `SKILL.md`, `scripts/verify-project.mjs`와 `scripts/verify/`가 같은 설치본에 있어야 합니다.
+세 스타일을 사용하려면 이 브랜치의 [skills/glassomui](skills/glassomui) 전체를 개인 설정 `$CODEX_HOME/skills/` 또는 프로젝트 `.agents/skills/` 아래에 두세요. 개인 기본 경로는 `~/.codex/skills/`입니다. 기존 설치와 직접 수정한 파일은 별도로 보관하세요. [공개 v4.1.0 ZIP](https://github.com/kimbad1992/GlassomUI/releases/download/v4.1.0/glassomui.zip)은 Prism과 Dew용입니다.
+
+이 브랜치에서 스킬만 ZIP으로 묶고, 압축을 푼 폴더에서 예제와 검사를 실행할 수 있습니다. 검사용 패키지는 [준비 방법](skills/glassomui/references/verification.md#준비)을 따르세요.
+
+```sh
+git archive --format=zip --prefix=glassomui/ --output=glassomui.zip HEAD:skills/glassomui
+python3 -m zipfile -e glassomui.zip installed
+python3 installed/glassomui/scripts/export.py project app --style tactile
+node installed/glassomui/scripts/check-styles.mjs results --examples
+```
 
 새 대화에서 적용할 화면과 지켜야 할 동작을 함께 알려 주세요.
 
-> $glassomui로 사진 앱의 하단 메뉴와 필터를 바꿔 줘. Prism으로 시작하고 설정에서 Dew를 선택할 수 있게 해 줘. 라이트 테마에서 사진의 색이 유지되는지, 필터를 움직일 때 글자와 포커스가 안정적인지도 확인해 줘.
+> $glassomui로 사진 앱에 Tactile을 적용해 줘. 포인터를 움직이면 대표 사진 전체가 부드럽게 굴절되게 하고, 기존 필터와 키보드 조작을 유지해 줘. Prism, Dew로 바꾼 뒤에도 글자와 유리가 함께 움직이는지 확인해 줘.
 
 ### 실제 앱 검증
 

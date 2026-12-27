@@ -9,6 +9,14 @@ const text=(dir,file)=>readFileSync(join(dir,file),'utf8').replace(/\r\n?/g,'\n'
 const bundle='glassomui-all.css';
 export const companion='glassomui-webview.css';
 
+// Whitelist exact exported builds. The marker is the only permitted difference.
+export const styles=['prism','dew','tactile'];
+export function webBuilds(){
+  const js=text(source,'glassomui.js'), marker="const defaultStyle='prism';";
+  if(js.split(marker).length!==2)throw Error('Missing or ambiguous default style');
+  return styles.map(name=>[name,js.replace(marker,"const defaultStyle='"+name+"';")]);
+}
+
 // Only the kit's five known layers are accepted. Keep @media, @supports,
 // keyframes and custom properties intact, including quoted braces.
 export function webviewCSS(){
@@ -60,8 +68,8 @@ export function webviewCSS(){
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   const dir=process.argv[2];
   if(!dir||process.argv.length!==3)throw Error('Usage: node scripts/webview-css.mjs <exported web directory>');
-  for(const file of [bundle,'glassomui.js']){
-    if(text(dir,file)!==text(source,file))throw Error('Export a matching GlassomUI bundle first: '+file);
-  }
+  const js=text(dir,'glassomui.js');
+  if(text(dir,bundle)!==text(source,bundle)||!webBuilds().some(([,source])=>js===source))
+    throw Error('Export a matching GlassomUI bundle first');
   writeFileSync(join(dir,companion),webviewCSS(),{flag:'wx'});
 }

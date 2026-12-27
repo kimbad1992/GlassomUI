@@ -4,6 +4,7 @@ export type GlassomBackground = 'azure' | 'graphite' | HTMLImageElement | HTMLCa
   ImageBitmap | ((ctx: CanvasRenderingContext2D, width: number, height: number, light: boolean) => void);
 
 export interface GlassomUpdate {
+  /** Defaults to the exported style (Prism without --style). */
   style?: GlassomStyle;
   theme?: 'light' | 'dark' | 'auto';
   /** 0–100. Defaults to 50, remembered separately for each style. */
@@ -19,6 +20,8 @@ export interface GlassomOptions extends GlassomUpdate {
 }
 
 export interface GlassomInstance {
+  readonly requestedStyle: GlassomStyle;
+  /** Resolved style. Inspect engine for reduced or unavailable optics. */
   readonly style: GlassomStyle;
   readonly engine: GlassomEngine | undefined;
   readonly opacity: number;

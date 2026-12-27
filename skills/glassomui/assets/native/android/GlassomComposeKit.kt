@@ -214,7 +214,11 @@ data class GlassomPalette(
 enum class GlassStyle(val defaultOpacity: Int, internal val material: GlassOptics.Material) {
     Prism(GlassomTokens.Optics.APP_OPACITY, GlassOptics.Material.PRISM),
     Dew(GlassomTokens.Optics.DEFAULT_OPACITY, GlassOptics.Material.DEW),
-    Tactile(GlassomTokens.Optics.DEFAULT_OPACITY, GlassOptics.Material.TACTILE)
+    Tactile(GlassomTokens.Optics.DEFAULT_OPACITY, GlassOptics.Material.TACTILE);
+
+    companion object {
+        val Default: GlassStyle = entries.first { it.material == GlassOptics.DEFAULT_MATERIAL }
+    }
 }
 
 private fun GlassomPalette.tactile(brand: GlassomBrandSlots) = copy(
@@ -328,8 +332,8 @@ class GlassomBackdropState(
     val scene: GlassomScene,
 ) {
     var darkTheme by mutableStateOf(true)
-    var glassStyle by mutableStateOf(GlassStyle.Prism)
-    var opacityPercent by mutableIntStateOf(GlassomTokens.Optics.APP_OPACITY)
+    var glassStyle by mutableStateOf(GlassStyle.Default)
+    var opacityPercent by mutableIntStateOf(GlassStyle.Default.defaultOpacity)
     var highContrast by mutableStateOf(false)
     var reduceTransparency by mutableStateOf(false)
     var rootOrigin by mutableStateOf(Offset.Zero)
@@ -349,7 +353,7 @@ val LocalGlassomLayerDepth = compositionLocalOf { 0 }
 fun GlassomBackdrop(
     modifier: Modifier = Modifier,
     darkTheme: Boolean = true,
-    opacityPercent: Int = GlassomTokens.Optics.APP_OPACITY,
+    opacityPercent: Int = GlassStyle.Default.defaultOpacity,
     wallpaper: Bitmap? = null,
     preset: GlassomScene.Preset = GlassomScene.Preset.AZURE,
     brand: GlassomBrandSlots = GlassomBrandSlots(),
@@ -358,7 +362,7 @@ fun GlassomBackdrop(
     content: @Composable BoxScope.() -> Unit,
 ) {
     GlassomBackdrop(
-        glassStyle = GlassStyle.Prism,
+        glassStyle = GlassStyle.Default,
         modifier = modifier,
         darkTheme = darkTheme,
         opacityPercent = opacityPercent,

@@ -1020,6 +1020,7 @@
 @layer glassomui.tokens, glassomui.optics, glassomui.kit, glassomui.dew;
 
 @layer glassomui.dew {
+[data-xg-style=dew] { --xg-style-layer: dew; }
 /* 유리 위에 유리를 겹치지 않는다. 유리 안의 유리는 옅게 채운 면이 된다. */
 [data-xg-style=dew][data-xg-render=lens] :is([data-xg-pane],[data-xg-float]) [data-xg-pane] {
   background:var(--xg-highlight);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;
@@ -1111,6 +1112,7 @@
 
 @layer glassomui.tactile {
   [data-xg-style=tactile] {
+    --xg-style-layer: tactile;
     --xg-key-light: inset 0 1px 1.5px #fff6, inset 0 -1px 1px #0d062022;
     --xg-key-lift: var(--xg-key-light), 0 2px 3px #0c07121f, 0 5px 10px #1008220f;
     --xg-key-well: inset 0 1.5px 3px #100a2329, 0 1px 1px #fff3;
@@ -1183,6 +1185,11 @@
   [data-xg-style=tactile] :is(.xg-knob,.xg-thumb)::before {
     background: radial-gradient(ellipse at 32% 14%, #fff9, #ffffff28 48%, #ffffff09 68%);
     box-shadow: inset 0 1px 1px #fffc, inset -1px -1px 2px #bda4ff99;
+  }
+  /* Keep the switch's point highlight circular. Fractional device scales on
+     WebView round the axes of an ellipse differently after a slide. */
+  [data-xg-style=tactile] .xg-knob::before {
+    background: radial-gradient(circle at 32% 14%, #fff9, #ffffff28 48%, #ffffff09 68%);
   }
   [data-xg-style=tactile] .xg-thumb::after {
     content: "";

@@ -46,7 +46,7 @@ async function select(index,origin,chosen) {
   tabs.forEach((t,i)=>t.setAttribute('aria-pressed',String(i===active)));
   $('message').textContent='';
   if(!ui){
-    ui=GlassomUI.mount(album,{local:true,theme:light?'light':'dark',
+    ui=GlassomUI.mount(album,{local:true,style:document.documentElement.dataset.initialStyle || 'prism',theme:light?'light':'dark',
       opacity:Number($('opacity').value),background:image});
     ui.render();
   }else{
