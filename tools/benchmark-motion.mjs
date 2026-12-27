@@ -17,6 +17,9 @@ const rounds = Number(process.env.ROUNDS || 5);
 const duration = Number(process.env.PHASE_MS || 10000);
 const transitions = Number(process.env.TRANSITIONS || 10);
 const gpu = process.env.PROFILE === 'gpu';
+const audit = process.env.GPU_AUDIT || '';
+assert.ok(!audit || (gpu && ['observe','flush'].includes(audit)),
+  'GPU_AUDIT requires PROFILE=gpu and observe or flush');
 const profile = process.env.PROFILE === '1' || gpu;
 const scenarios = (process.env.PHASES || 'home,manual,auto,scroll,opacity,sheet,open,theme').split(',');
 const sizes = {desktop:[1280,800,1],phone:[393,660,2.625]};
@@ -42,7 +45,7 @@ async function sample(build, device, phase, repeat) {
     if(repeat===0 && device===devices[0] && (home||phase===scenarios.find(s=>s!=='home')))
       writeFileSync(copy,instrument(readFileSync(html,'utf8'),home),{flag:'wx'});
     html=copy;
-    await page.addInitScript(profileCalls,gpu);
+    await page.addInitScript(profileCalls,audit||gpu);
   }
   const url=pathToFileURL(html).href+(home?'#home':poster?'#showcase':'');
   const start=performance.now();
@@ -70,7 +73,7 @@ async function sample(build, device, phase, repeat) {
     await page.mouse.move(point.x,point.y);
     await page.mouse.down();
   }
-  const stop=profile?null:await traceDisplay(page);
+  const stop=profile&&!audit?null:await traceDisplay(page);
   const finish=monitor?.begin();
   const data=await page.evaluate(async({phase,duration,point,transitions,profile})=>{
     const $=s=>document.querySelector(s);
@@ -158,7 +161,7 @@ async function sample(build, device, phase, repeat) {
   assert.deepEqual(errors,[]);
   if(data.skip)return {build,device,phase,repeat,skip:data.skip};
   if(!data.actions.length)assert.ok(data.positions>2,'Missing motion in '+phase);
-  if(!profile)assert.equal(marks.length,2,'Unmatched trace markers');
+  if(stop)assert.equal(marks.length,2,'Unmatched trace markers');
   const record={build,device,phase,repeat,width,height,surfaceSize,readyMs,...info,elapsed:data.elapsed,positions:data.positions,
     raf:cadence(data.stamps),browserDisplay:cadence(shown),overlap,
     dispatch:stats(data.dispatch),firstDispatchMs:data.dispatch[0],calls:data.calls,idle,
@@ -180,6 +183,6 @@ try{
     }
 }finally{
   monitor?.close();
-  save('report',{browser:browser.version(),rounds,duration,transitions,profile,gpu,devices,scenarios,results});
+  save('report',{browser:browser.version(),rounds,duration,transitions,profile,gpu,audit:audit||undefined,devices,scenarios,results});
   await browser.close();
 }

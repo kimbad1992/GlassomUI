@@ -85,8 +85,13 @@ export function instrument(source, home=false) {
 
 // Called inside the test page. Never poll the GPU during the timed interval.
 export function profileCalls(gpu) {
+  // Diagnostic copies only. A timer can include the wait until another
+  // command is submitted, even if draw() did not issue a draw call.
+  const audit=gpu==='observe'||gpu==='flush';
+  const work=()=>['drawArrays','drawArraysInstanced','blitFramebuffer','copyTexSubImage2D','clear']
+    .reduce((n,k)=>n+(window.calls?.[k]||0),0);
   for(const [type,names] of [[Element,['getBoundingClientRect','querySelectorAll']],
-    [WebGL2RenderingContext,['drawArrays','blitFramebuffer','drawArraysInstanced','copyTexSubImage2D']],
+    [WebGL2RenderingContext,['drawArrays','blitFramebuffer','drawArraysInstanced','copyTexSubImage2D',...(audit?['clear']:[])]],
     [CanvasRenderingContext2D,['drawImage','putImageData']],[window,['getComputedStyle']]]){
     const proto=type.prototype||type;
     for(const name of names){
@@ -98,26 +103,36 @@ export function profileCalls(gpu) {
     }
   }
   if(!gpu)return;
-  const groups=new Map();
+  const groups=new Map(),samples=audit?new Map():null;
   window.gpuProbe={
     start(gl){
       if(!groups.has(gl)){
         const ext=gl.getExtension('EXT_disjoint_timer_query_webgl2');
         if(ext)gl.getParameter(ext.GPU_DISJOINT_EXT);
-        groups.set(gl,{ext,queries:[]});
+        groups.set(gl,{ext,queries:[],id:groups.size});
       }
       const {ext,queries}=groups.get(gl);
       if(!ext)return;
       const q=gl.createQuery();
+      if(audit)samples.set(q,{context:groups.get(gl).id,index:queries.length,commands:work(),startMs:performance.now(),gpuMs:null});
       gl.beginQuery(ext.TIME_ELAPSED_EXT,q);
       queries.push(q);
     },
     stop(gl){
-      const {ext}=groups.get(gl);
-      if(ext)gl.endQuery(ext.TIME_ELAPSED_EXT);
+      const {ext,queries}=groups.get(gl);
+      if(!ext)return;
+      gl.endQuery(ext.TIME_ELAPSED_EXT);
+      if(audit){
+        const entry=samples.get(queries.at(-1));
+        entry.stopMs=performance.now();
+        entry.commands=work()-entry.commands;
+        // A separate control, never enabled for the default timer.
+        if(gpu==='flush')gl.flush();
+      }
     },
     async collect(){
       const gpuMs=[];
+      const started=audit?performance.now():0;
       let lost=0,disjoint=false;
       for(const [gl,{ext,queries}] of groups){
         if(!ext)continue;
@@ -127,12 +142,23 @@ export function profileCalls(gpu) {
         if(gl.isContextLost()||gl.getParameter(ext.GPU_DISJOINT_EXT))disjoint=true;
         for(const query of queries){
           if(disjoint||!gl.getQueryParameter(query,gl.QUERY_RESULT_AVAILABLE))lost++;
-          else gpuMs.push(gl.getQueryParameter(query,gl.QUERY_RESULT)/1e6);
+          else{
+            const ms=gl.getQueryParameter(query,gl.QUERY_RESULT)/1e6;
+            gpuMs.push(ms);
+            if(audit)samples.get(query).gpuMs=ms;
+          }
           gl.deleteQuery(query);
         }
       }
       if(disjoint){lost+=gpuMs.length;gpuMs.length=0}
-      return {gpuMs,disjoint,lost,contexts:groups.size};
+      const result={gpuMs,disjoint,lost,contexts:groups.size};
+      if(audit){
+        result.audit={mode:gpu,collectMs:performance.now()-started,
+          markMs:performance.getEntriesByName('xg-measure-start','mark')[0]?.startTime,
+          samples:[...samples.values()]};
+        if(disjoint)for(const entry of result.audit.samples)entry.gpuMs=null;
+      }
+      return result;
     }
   };
 }

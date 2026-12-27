@@ -48,6 +48,35 @@ test('measure quiet browser pulses per run and keep intentional idle out of gaps
   assert.throws(()=>groupStats(rows),/Missing reference/);
 });
 
+test('GPU audit keeps intervals without draws, missing queries and separate contexts',()=>{
+  const a=sample(0),b=sample(1);
+  const query=(context,index,commands,gpuMs)=>({context,index,commands,gpuMs,startMs:10,stopMs:11});
+  a.raw.timer={gpuMs:[10,140,2],lost:1,disjoint:false,contexts:2,
+    audit:{mode:'observe',collectMs:144,markMs:8,samples:[
+      query(0,0,1,10),query(1,0,2,2),query(0,1,0,140),query(0,2,1,null)]}};
+  a.raw.costs={gpuMs:[10,140,2]};
+  b.raw.timer={gpuMs:[],lost:1,disjoint:true,contexts:1,
+    audit:{mode:'observe',collectMs:2,markMs:9,samples:[query(0,0,1,null)]}};
+  const r=groupStats([a,b]);
+  assert.equal(r.timer.lost,2);
+  assert.equal(r.timer.disjoint,1);
+  assert.equal(r.costs.gpuMs.count,3);
+  assert.equal(r.timer.audit.withCommands.count,2);
+  assert.equal(r.timer.audit.withCommands.over10ms,0);
+  assert.equal(r.timer.audit.withoutCommands.over10ms,1);
+  assert.equal(r.timer.audit.withoutCommands.max,140);
+  assert.equal(r.timer.audit.collectionMs.max,144);
+  assert.equal(groupStats([b]).timer.audit.withCommands.count,0);
+  const bad=fn=>{const copy=structuredClone(a);fn(copy.raw.timer);return [copy,b]};
+  assert.throws(()=>groupStats(bad(t=>t.audit.mode='flush')),/Mixed GPU audit/);
+  assert.throws(()=>groupStats(bad(t=>delete t.audit)),/Mixed GPU audit/);
+  assert.throws(()=>groupStats(bad(t=>t.audit.samples[2].index=0)),/query order/);
+  assert.throws(()=>groupStats(bad(t=>t.audit.samples[1].commands=-1)),/Invalid GPU observation/);
+  assert.throws(()=>groupStats(bad(t=>t.lost=0)),/Unreported GPU/);
+  assert.throws(()=>groupStats(bad(t=>t.disjoint=true)),/Invalid GPU query/);
+  assert.throws(()=>groupStats(bad(t=>t.gpuMs=[10,2,140])),/query values/);
+});
+
 test('profile costs, disjoint observations and extra idle work stay visible',()=>{
   const make=repeat=>({repeat,style:'prism',device:'phone',count:3,sheet:false,stack:true,
     raf:cadence([0,10,20]),browserDisplay:cadence([]),calls:{drawArrays:6},idle:repeat?{drawArrays:1}:{},

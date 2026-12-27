@@ -76,9 +76,39 @@ function transitions(values,n){
   return {changed,repeated,longestRepeat};
 }
 
+// A draw wrapper may return without issuing any draw, clear, blit or
+// texture-copy command. Retain those timers in the overall distribution.
+function gpuAudit(rows) {
+  const mode=rows[0].raw.timer?.audit?.mode;
+  const withCommands=[],withoutCommands=[],collection=[];
+  for(const {raw} of rows){
+    const t=raw.timer, a=t?.audit;
+    assert.ok(a&&a.mode===mode&&['observe','flush'].includes(mode),'Mixed GPU audit modes');
+    assert.ok(Number.isFinite(a.collectMs)&&a.collectMs>=0&&Number.isFinite(a.markMs),'Invalid GPU timing marks');
+    collection.push(a.collectMs);
+    const contexts=Array.from({length:t.contexts},()=>[]);
+    for(const q of a.samples){
+      const list=contexts[q.context];
+      assert.ok(Number.isInteger(q.context)&&list&&list.length===q.index,'GPU query order changed');
+      assert.ok(Number.isInteger(q.commands)&&q.commands>=0&&Number.isFinite(q.startMs)&&
+        q.startMs>=a.markMs&&Number.isFinite(q.stopMs)&&q.stopMs>=q.startMs,'Invalid GPU observation');
+      list.push(q.gpuMs);
+      if(q.gpuMs===null)continue;
+      assert.ok(!t.disjoint&&Number.isFinite(q.gpuMs)&&q.gpuMs>=0,'Invalid GPU query result');
+      (q.commands?withCommands:withoutCommands).push(q.gpuMs);
+    }
+    const values=contexts.flat().filter(ms=>ms!==null);
+    assert.equal(a.samples.length-values.length,t.lost,'Unreported GPU query loss');
+    assert.deepEqual(values,t.gpuMs,'GPU query values changed');
+    assert.deepEqual(values,raw.costs?.gpuMs??[],'GPU cost values changed');
+  }
+  return {mode,withCommands:duration(withCommands),withoutCommands:duration(withoutCommands),
+    collectionMs:stats(collection)};
+}
+
 export function groupStats(rows) {
   const costs=Object.fromEntries([...new Set(rows.flatMap(r=>Object.keys(r.raw.costs||{})))].sort()
-    .map(k=>[k,duration(collect(rows,r=>r.raw.costs[k]))]));
+    .map(k=>[k,duration(collect(rows,r=>r.raw.costs?.[k]))]));
   const timers=rows.map(r=>r.raw.timer).filter(Boolean);
   const browser=cadence(rows,'browserDisplay',shown);
   const raf=cadence(rows,'raf',raw=>raw.stamps);
@@ -121,18 +151,19 @@ export function groupStats(rows) {
       group.closeMs=duration(collect(rows,r=>r.raw.dispatch.filter((_,i)=>i%2===1)));
     }
   }
-  if(Object.keys(costs).length){
+  if(Object.keys(costs).length||timers.length){
     group.costs=costs;
     group.calls=counter(rows,'calls');
     group.idle=counter(rows,'idle');
     group.timer={runs:timers.length,unavailable:timers.filter(t=>!t.gpuMs.length).length,
       lost:totalOf(timers,t=>t.lost),disjoint:timers.filter(t=>t.disjoint).length};
+    if(timers.some(t=>t.audit))group.timer.audit=gpuAudit(rows);
   }
   return group;
 }
 
 export function aggregate(dir){
-  const {browser,devices,rounds,profile,gpu,results,styles,scenarios,stack,alignment,duration,transitions}=read(dir,'report');
+  const {browser,devices,rounds,profile,gpu,audit,results,styles,scenarios,stack,alignment,duration,transitions}=read(dir,'report');
   assert.ok(Number.isInteger(rounds)&&rounds>0);
   const groups=new Map(),skipped=[],environments=new Set();
   const expected=rounds*devices.length*(scenarios?scenarios.length*2:styles.length*(stack?3:4));
@@ -144,6 +175,7 @@ export function aggregate(dir){
     const raw=read(dir,id.join('-'));
     assert.equal(raw.repeat,repeat);
     assert.equal(raw.device,device);
+    assert.equal(raw.raw.timer?.audit?.mode,audit,'GPU audit differs from report');
     assert.equal(raw.alignment,alignment,'Different overlap layout in raw trace');
     assert.equal(row.alignment,alignment,'Different overlap layout in row');
     assert.deepEqual(raw.browserDisplay,row.browserDisplay);
@@ -163,7 +195,7 @@ export function aggregate(dir){
     assert.deepEqual(rows.map(r=>r.repeat),Array.from({length:rounds},(_,i)=>i),'Missing or duplicate repeat');
     summaries.push(groupStats(rows));
   }
-  return {browser,profile,gpu,duration,transitions,rounds,alignment,skipped,
+  return {browser,profile,gpu,audit,duration,transitions,rounds,alignment,skipped,
     environments:[...environments].map(s=>JSON.parse(s)),groups:summaries};
 }
 
