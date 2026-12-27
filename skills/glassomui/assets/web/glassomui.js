@@ -2208,8 +2208,11 @@ function damage(before,after,w,h,sx,sy){
    float lod=min(2.6,f*f*2.5);
    vec3 scene=textureLod(photo,uv,lod).rgb;
    if(power>0. && (f>.01||foil>0.||press.w>0.)){
-     vec2 shift=clamp((.09-.038*foil*(1.-f))*bend+.08*n*ray,vec2(-3.2),vec2(3.2))/size;
-     vec2 split=vec2(textureLod(photo,uv-shift,lod).r,textureLod(photo,uv+shift,lod).b);
+     // Keep dispersion in pane pixels until the final division. Adding two
+     // normalized offsets can round to a different texel weight during scroll.
+     vec2 shift=clamp((.09-.038*foil*(1.-f))*bend+.08*n*ray,vec2(-3.2),vec2(3.2));
+     vec2 split=vec2(textureLod(photo,(px-(bend+shift))/size,lod).r,
+                     textureLod(photo,(px-(bend-shift))/size,lod).b);
      scene.rb=mix(scene.rb,split,power*(.67+.33*foil));
    }
    if(fog>0.)scene=mix(scene,textureLod(soft,uv,0.).rgb,fog);
