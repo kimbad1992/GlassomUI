@@ -6,6 +6,15 @@ html { min-width: 0; background: #102561; color-scheme: dark; }
 html:has([data-xg-theme=light]) { background: #e4edff; color-scheme: light; }
 html:has(dialog[open]) { overflow: hidden; }
 html:has(dialog[open][data-scrollbar]) { scrollbar-gutter: stable; }
+/* Match the first layout without creating a visible or focusable layer. */
+#sheet[data-prepared]:not([open]) {
+  position: fixed;
+  inset: 0 calc(100% + 8px) auto auto;
+  display: flex;
+  flex-direction: column;
+  visibility: hidden;
+  pointer-events: none;
+}
 body { margin: 0; }
 svg.icon { display: block; flex: none; width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.85; }
 i[data-icon] { display: inline-flex; line-height: 1; font-style: normal; }

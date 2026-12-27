@@ -6,6 +6,7 @@ import {createRequire} from 'node:module';
 import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 const [dist,out,...scenes]=process.argv.slice(2);
+const version=JSON.parse(readFileSync(new URL('../skills/glassomui/tokens.json',import.meta.url),'utf8')).meta.version;
 if(!out)throw Error('Expected a release directory and a destination');
 const {chromium}=createRequire(resolve('package.json'))(process.env.PLAYWRIGHT_MODULE||'playwright');
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,
@@ -32,7 +33,7 @@ async function open(name,w,h,dpr=1,motion=false){
   if(name==='-Prism')await p.waitForSelector('#prism-glassom[data-ready][data-surface]');
   else {
     await p.waitForSelector('[data-xg-engine=webgl2][data-xg-render=lens]');
-    assert.equal(await p.evaluate(()=>GlassomUI.version),'4.0.0');
+    assert.equal(await p.evaluate(()=>GlassomUI.version),version);
     if(!name)await p.waitForFunction(()=>!document.querySelector('#gallery').disabled);
   }
   await settle(p);
@@ -121,7 +122,8 @@ async function stills(){
 }
 const image=(p,dir,i,clip)=>p.screenshot({type:'jpeg',quality:97,path:join(dir,String(i).padStart(4,'0')+'.jpg'),clip});
 async function styles(){
-  await board('styles-frame',2,1,600,1290,28,106,44,[['Prism','GlassomUI 4.0'],['Dew','GlassomUI 4.0']]);
+  const label='GlassomUI '+version.split('.').slice(0,2).join('.');
+  await board('styles-frame',2,1,600,1290,28,106,44,[['Prism',label],['Dew',label]]);
   for(const mode of ['prism','dew']){
     const p=await open('',400,860,1.5,true);
     const dir=file(mode+'-frames');mkdirSync(dir);

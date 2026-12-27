@@ -2,7 +2,7 @@
 import './glassomui.js';
 
 const runtime = typeof window === 'undefined' ? null : window.GlassomUI;
-export const version = runtime?.version ?? '4.0.0';
+export const version = runtime?.version ?? '4.1.0';
 
 export function mount(root, options) {
   if (!runtime) throw new Error('Mount GlassomUI after the browser has attached the root');

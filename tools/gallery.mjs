@@ -2,22 +2,78 @@
 // Use the actual portable page. Never capture the locally chosen fourth photo.
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
-import {mkdirSync} from 'node:fs';
-import {join,resolve} from 'node:path';
+import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
+import {join,resolve,relative} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 const {chromium}=createRequire(resolve('package.json'))(process.env.PLAYWRIGHT_MODULE||'playwright');
 const motion=process.argv[4]==='--motion';
 if(!process.argv[3] || (process.argv[4]&&!motion))throw Error('Usage: node tools/gallery.mjs STILL.html NEW_DIRECTORY [--motion]');
 const url=pathToFileURL(resolve(process.argv[2])).href;
 const target=resolve(process.argv[3]);
-mkdirSync(target);
 const example=fileURLToPath(new URL('../skills/glassomui/assets/demo/wallpapers/forest.webp',import.meta.url));
+const repeats=Number(process.env.GALLERY_REPEAT||1);
+assert.ok([1,2,3].includes(repeats),'Use 1, 2 or 3 screenshots per pose.');
+// Keep the original fast input test. An explicit focus hold also exercises
+// the enlarged keyboard thumb before it returns to its resting size.
+const focusFrames=Number(process.env.GALLERY_FOCUS_FRAMES||0);
+assert.ok(Number.isInteger(focusFrames)&&focusFrames>=0&&focusFrames<=60);
+// Recreate an approach to a specific pose. Holding a pointer still cannot
+// reproduce differences caused by moving it from the previous position.
+const revisit=process.env.GALLERY_REVISIT?process.env.GALLERY_REVISIT.split(','):[];
+const passes=96;
+if(revisit.length){
+  assert.ok(motion,'GALLERY_REVISIT requires --motion');
+  assert.equal(new Set(revisit).size,revisit.length,'Duplicate revisit');
+  for(const key of revisit){
+    assert.ok(/^(mountain|city|forest)-[1-9]\d{0,2}$/.test(key)&&Number(key.split('-')[1])<150,
+      'Use a scene and an index from 1 to 149, e.g. mountain-119');
+  }
+}
+const captureCount=motion?450+2*passes*revisit.length:4;
+mkdirSync(target);
 const browser=await chromium.launch({
   headless:process.env.HEADED!=='1',
   executablePath:process.env.CHROMIUM_PATH||undefined,
   args:[...JSON.parse(process.env.EXTRA_FLAGS||'[]'),'--disable-background-networking','--disable-dev-shm-usage','--host-resolver-rules=MAP * ~NOTFOUND']
 });
 const issues=[];
+const reduced=process.env.GALLERY_REDUCED==='1';
+const captures=[];
+const baseline=process.env.GALLERY_BASELINE;
+const settings={browser:browser.version(),motion,reduced,flags:JSON.parse(process.env.EXTRA_FLAGS||'[]'),repeats};
+if(focusFrames)settings.focusFrames=focusFrames;
+if(revisit.length)Object.assign(settings,{revisit,passes});
+let complete=false;
+async function capture(page,path){
+  const file=relative(target,path),held=[];
+  await page.screenshot({path});
+  for(let n=1;n<repeats;n++){
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    const extra=file.replace(/\.png$/,'-held-'+n+'.png');
+    await page.screenshot({path:join(target,extra)});
+    held.push(extra);
+  }
+  captures.push({file,held});
+}
+// Keep decoding and pixel scans out of the live pointer sequence. Every
+// repeated pose is checked against its first capture, even on the reference.
+async function inspect(){
+  if(!baseline&&repeats===1)return;
+  const {compare}=await import('../skills/glassomui/scripts/verify/pixels.mjs');
+  function assess(a,b,id){
+    const {diff,...result}=compare(a,b,true);
+    if(diff){
+      result.difference='diff-'+id+'.png';
+      writeFileSync(join(target,result.difference),diff,{flag:'wx'});
+    }
+    return result;
+  }
+  for(const [i,row] of captures.entries()){
+    const png=readFileSync(join(target,row.file));
+    if(baseline)Object.assign(row,assess(readFileSync(join(baseline,row.file)),png,i));
+    row.stability=row.held.map((file,j)=>assess(png,readFileSync(join(target,file)),i+'-'+j));
+  }
+}
 // Each frame is a screenshot after a real pointer move. Exercise the same
 // controls as an ordinary visit, without a separate rendering path.
 async function record(page, name, lens, settle) {
@@ -30,19 +86,39 @@ async function record(page, name, lens, settle) {
   assert(rx>200&&ry>32);
   await page.mouse.move(origin.x+origin.width/2,origin.y+origin.height/2);
   await page.mouse.down();
+  const steps=[];
   for(let i=0;i<150;i++){
+    const key=String(i).padStart(4,'0');
+    steps.push([i,key]);
+    if(revisit.includes(name+'-'+i)){
+      for(let pass=1;pass<=passes;pass++){
+        steps.push([i-1,key+'-from-'+pass],[i,key+'-again-'+pass]);
+      }
+    }
+  }
+  for(const [i,key] of steps){
     const a=2*Math.PI*i/150;
     const x=cx-rx*Math.cos(a),y=cy+ry*Math.sin(2*a);
     await page.mouse.move(x,y);
     await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
     const r=await lens.boundingBox();
     assert(Math.abs(r.x+r.width/2-x)<1.6 && Math.abs(r.y+r.height/2-y)<1.6,'The lens must track the pointer');
-    await page.screenshot({path:join(dir,String(i).padStart(4,'0')+'.png')});
-    if(i%50===0) console.log(name,i,'/ 150');
+    await capture(page,join(dir,key+'.png'));
+    if(i%50===0&&key.length===4) console.log(name,i,'/ 150');
   }
   await page.mouse.up();
 }
 try{
+ if(baseline){
+   const expected=JSON.parse(readFileSync(join(baseline,'gallery.json'),'utf8'));
+   assert.deepEqual({repeats:1,...expected.settings},settings,'Mismatched gallery environments');
+   assert.notEqual(expected.complete,false,'The reference run was incomplete');
+   assert.ok(expected.captures.every(c=>!c.status||c.status==='pass'),'Unresolved reference differences');
+   assert.ok(expected.captures.every(c=>(c.stability?.length??0)===repeats-1&&
+     (c.stability??[]).every(s=>s.status==='pass')),'The reference was not stable');
+   assert.deepEqual(expected.issues,[]);
+   assert.equal(expected.captures.length,captureCount);
+ }
  for(const [width,height] of motion?[[1200,750]]:[[393,810],[1440,900],[320,640],[844,390],[768,1024]]){
   const mobile=width<900;
   const page=await browser.newPage({viewport:{width,height},isMobile:mobile,hasTouch:mobile,
@@ -50,17 +126,38 @@ try{
   page.setDefaultTimeout(16000);
   page.on('pageerror',e=>issues.push(e.message));
   await page.route(/^https?:/,r=>{issues.push('unexpected network access');return r.abort()});
+  if(reduced)await page.emulateMedia({reducedMotion:'reduce'});
   await page.goto(url);
   await page.waitForFunction(()=>document.querySelector('#album')?.dataset.xgRender==='lens');
   await page.evaluate(()=>document.fonts.ready);
   const q=selector=>page.locator(selector);
   const lens=q('#lens'),opacity=q('#opacity');
+  async function adjustOpacity(){
+    await opacity.focus();
+    await page.keyboard.press('Home');
+    if(focusFrames)await page.evaluate(async count=>{
+      for(let i=0;i<count;i++)await new Promise(requestAnimationFrame);
+    },focusFrames);
+    await page.keyboard.press('PageUp');
+    await page.keyboard.press('PageUp');
+    if(!motion)assert.equal(await opacity.inputValue(),'20');
+    await opacity.blur();
+    if(motion)assert.equal(await opacity.inputValue(),'20');
+  }
   const pick=async i=>{
     await q('#sets button').nth(i).click();
     await page.waitForFunction(i=>document.querySelectorAll('#sets button')[i].ariaPressed==='true',i);
     await page.waitForFunction(()=>!document.querySelector('.xg-previous'));
   };
   async function settle(){
+    // The root palette can lag the last slider input until a 160 ms hold
+    // expires. CSS animation promises alone do not cover that timer. Wait
+    // only at rest, before the first pointer move in a recorded sequence.
+    await page.waitForFunction(()=>{
+      const value=document.getElementById('album').style.getPropertyValue('--xg-veil');
+      return value!==''&&Number(value)===Number(document.getElementById('opacity').value)/100&&
+        !document.querySelector('.xg-previous');
+    });
     await page.evaluate(()=>Promise.allSettled(document.getAnimations().map(a=>a.finished)));
     await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
     const bad=await page.evaluate(()=>{
@@ -79,7 +176,7 @@ try{
   async function shot(name){
     await settle();
     if(width===393||width===1440&&name==='city'){
-      await page.screenshot({path:join(target,name+'-'+width+'.png')});
+      await capture(page,join(target,name+'-'+width+'.png'));
     }
   }
   if(motion){
@@ -88,13 +185,7 @@ try{
         await pick(i);
         await q('#shape').click();
       }
-      if(i===1){
-        await opacity.focus();
-        await page.keyboard.press('Home');
-        await page.keyboard.press('PageUp');
-        await page.keyboard.press('PageUp');
-        await opacity.blur();
-      }
+      if(i===1)await adjustOpacity();
       if(i===2){
         await q('#tone').click();
         await page.waitForFunction(()=>document.querySelector('#album').dataset.xgTheme==='light'&&!document.querySelector('.xg-previous'));
@@ -110,12 +201,7 @@ try{
     await pick(1);
     await q('#shape').click();
     await q('#reset').click();
-    await opacity.focus();
-    await page.keyboard.press('Home');
-    await page.keyboard.press('PageUp');
-    await page.keyboard.press('PageUp');
-    assert.equal(await opacity.inputValue(),'20');
-    await opacity.blur();
+    await adjustOpacity();
     await shot('city');
     const pos=await lens.boundingBox();
     await page.mouse.move(pos.x+pos.width/2,pos.y+pos.height/2);
@@ -149,4 +235,13 @@ try{
   await page.close();
  }
  assert.deepEqual(issues,[]);
-}finally{await browser.close()}
+ assert.equal(captures.length,captureCount);
+ await inspect();
+ complete=true;
+ assert.equal(captures.filter(c=>c.stability?.some(s=>s.status!=='pass')).length,0,'Gallery changed while held');
+ if(baseline)assert.equal(captures.filter(c=>c.status!=='pass').length,0,'Gallery pixel differences');
+}finally{
+ const report={settings,complete,compared:!!baseline,issues,captures};
+ writeFileSync(join(target,'gallery.json'),JSON.stringify(report,null,2),{flag:'wx'});
+ await browser.close();
+}

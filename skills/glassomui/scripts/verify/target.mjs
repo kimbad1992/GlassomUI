@@ -1,5 +1,7 @@
 import {createReadStream, realpathSync, statSync} from 'node:fs';
 import {createServer} from 'node:http';
+import {randomInt} from 'node:crypto';
+import {once} from 'node:events';
 import {dirname, extname, isAbsolute, relative, resolve, sep} from 'node:path';
 
 const mime = {
@@ -48,10 +50,17 @@ export async function openTarget(target, webRoot) {
       res.end('Not found');
     }
   });
-  await new Promise((done, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', done);
-  });
+  // Some OS ephemeral ranges include ports browsers reject (e.g. 6666).
+  // Bind directly in the dynamic range without a separate availability check.
+  for(let attempt=0;;attempt++){
+    try{
+      server.listen(randomInt(49152,65536),'127.0.0.1');
+      await once(server,'listening');
+      break;
+    }catch(error){
+      if(attempt>=7||!['EADDRINUSE','EACCES'].includes(error.code))throw error;
+    }
+  }
   const url = 'http://127.0.0.1:' + server.address().port + '/' + entry.split(sep).map(encodeURIComponent).join('/');
   return {url, close() {
     server.close();

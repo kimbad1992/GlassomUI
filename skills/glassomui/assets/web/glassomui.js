@@ -1,4 +1,4 @@
-/** GlassomUI 4.0.0 | 실제 배경, 굴절 유리, 전경을 별도 레이어에서 합성한다.
+/** GlassomUI 4.1.0 | 실제 배경, 굴절 유리, 전경을 별도 레이어에서 합성한다.
  * 의존성과 네트워크 요청 없음. DOM이 준비된 뒤 GlassomUI.mount(root, options).
  * 공개 API와 적용 예시는 references/web.md 및 assets/demo/를 참조한다.
  */
@@ -1193,6 +1193,30 @@ function flatInset(width,height,r) {
   return band+Math.max(0,r-band)*(1-Math.SQRT1_2);
 }
 
+// Nearly coincident panes expose a narrow rim. Extend the inner rectangle
+// into the two axial strips guaranteed to be inside the rounded corners.
+// Keep a full pixel clear of the partial coverage band (0.86 px).
+function paintExposedRim(draw,next,res,radius,inset,x,y,x2,y2,t,b){
+  const row=(a,z,pad)=>{
+    if(z<=a)return;
+    const l=Math.max(x,Math.ceil(next.left*res+pad));
+    const r=Math.min(x2,Math.floor(next.right*res-pad));
+    if(r<=l){draw({x,x2,y:a,y2:z});return}
+    if(l>x)draw({x,y:a,x2:l,y2:z});
+    if(r<x2)draw({x:r,x2,y:a,y2:z});
+  };
+  const top=Math.max(y,Math.ceil(next.top*res+1));
+  const bottom=Math.min(y2,Math.floor(next.bottom*res-1));
+  if(top>y)draw({x,y,x2,y2:top});
+  if(bottom<y2)draw({x,y:bottom,x2,y2});
+  row(top,t,radius+1);row(b,bottom,radius+1);
+  const core=Math.max(t,Math.ceil(next.top*res+radius+1));
+  const end=Math.min(b,Math.floor(next.bottom*res-radius-1));
+  if(core<end){
+    row(t,core,inset);row(core,end,1);row(end,b,inset);
+  }else row(t,b,inset);
+}
+
 const ramp=(lo,hi,x)=>{
   const t=Math.max(0,Math.min(1,(x-lo)/(hi-lo)));
   return t*t*(3-2*t);
@@ -1444,7 +1468,7 @@ const RasterLens=(()=>{
  }
  // Canvas 2D에서는 고정 광원을 사용하고 색 분산은 좁은 테두리에만 계산한다.
  // 화면이 멎으면 배경과 판 모두 같은 화소를 재사용한다.
- function tactileRim(x,y,u,v,nx,ny,d,bevel,reach,ratio,mode,power,veil,mist,paper,dest,output,coverage){
+ function tactileRim(x,y,u,v,nx,ny,d,bevel,reach,ratio,mode,power,veil,mist,paper,dest,output,coverage,guard,copies){
    const f=Math.max(0,1-d/bevel),s=f*(.46+.48*f),c=Math.sqrt(1-s*s),st=s/1.48;
    const ct=Math.sqrt(1-st*st),ray=bevel*(1.26+.54*c)*(s*ct-c*st)/(c*ct+s*st);
    const along=v*nx-u*ny,arc=nx*ny,foil=mode===1,skin=1-ramp(0,reach,d);
@@ -1471,10 +1495,19 @@ const RasterLens=(()=>{
      const t=hue-k/3,color=ramp(1,2,Math.abs((t-Math.floor(t))*6-3));
      const bg=mid[k]+mist*(envOut[k]-mid[k]);
      const lit=Math.min(255,255*(bg*(1-veil)+shine+color*glow)+paper[k]*veil);
-     output[dest+k]+=coverage*(lit-output[dest+k]);
+     // Preserve the byte rounding of each coincident pane, including the backing pixel.
+     if(guard&&lit<128&&lit+256===(lit|0)+256.5&&lit!==(lit|0)+.5){
+       guard.x=Math.min(guard.x,x);guard.y=Math.min(guard.y,y);
+       guard.x2=Math.max(guard.x2,x+1);guard.y2=Math.max(guard.y2,y+1);
+     }
+     for(let i=0;i<copies;i++){
+       const before=output[dest+k];
+       output[dest+k]+=coverage*(lit-before);
+       if(output[dest+k]===before)break;
+     }
    }
  }
- function tile(r,radius,ratio,veil,power,clip,dst,beam){
+ function tile(r,radius,ratio,veil,power,clip,dst,beam,guard,copies=1){
    const x0=r.left*ratio,y0=r.top*ratio,wide=r.width*ratio,tall=r.height*ratio;
    const x1=dst?dst.left:Math.max(clip?.x??0,Math.floor(x0)-1);
    const x2=dst?x1+dst.image.width:Math.min(clip?.x2??W,Math.ceil(x0+wide)+1);
@@ -1538,7 +1571,7 @@ const RasterLens=(()=>{
        const nx=n?Math.sign(ox)*hd/n:0,ny=n?Math.sign(oy)*vd/n:0;
        const d=Math.max(0,edge/ratio),u=2*ox/wide,v=2*oy/tall;
        if(tactile){
-         tactileRim(x,y,u,v,nx,ny,d,bevel,band/ratio,ratio,beam[2],power,alpha,mist,milk,dest,output,ramp(-.8,.8,edge));
+         tactileRim(x,y,u,v,nx,ny,d,bevel,band/ratio,ratio,beam[2],power,alpha,mist,milk,dest,output,ramp(-.8,.8,edge),guard,copies);
          continue;
        }
        tracePane(opt,field,ox/ratio,oy/ratio,nx,ny,d);
@@ -1584,7 +1617,26 @@ const RasterLens=(()=>{
          const tinted=Math.min(1,rimTint[c]*1.18+.14);
          const sc=255*(1+(tinted-1)*tintMix);
          const lit=Math.min(255,channel*(1-shine)+sc*shine+sc*pinAdd);
+         // For opaque coverage, p+(lit-p) can depend on the backing byte
+         // only when the subtraction rounds to a half-integer. Mark those
+         // rare pixels for an exact replay with the original backing.
+         // At lit >= 128, subtracting a byte is exact. Below that, adding
+         // 256 rounds to a 2^-44 grid, enclosing any half-byte boundary
+         // hit by subtraction. Exact halves are already independent of p.
+         if(guard&&lit<128&&lit+256===(lit|0)+256.5&&lit!==(lit|0)+.5){
+           guard.x=Math.min(guard.x,x);guard.y=Math.min(guard.y,y);
+           guard.x2=Math.max(guard.x2,x+1);guard.y2=Math.max(guard.y2,y+1);
+         }
          output[dest+c]+=coverage*(lit-output[dest+c]);
+         // A stack with coincident edges still blends every translucent
+         // byte in order, including the Uint8ClampedArray rounding step.
+         if(copies>1){
+           for(let layer=1;layer<copies;layer++){
+             const before=output[dest+c];
+             output[dest+c]+=coverage*(lit-before);
+             if(output[dest+c]===before)break;
+           }
+         }
        }
      }
    }
@@ -2809,16 +2861,26 @@ function damage(before,after,w,h,sx,sy){
        const full=tactile&&(p.beam[2]===1||p.beam.length>4);
        const reach=tactile?Math.min(64,.62*short):Math.min(20,.72*short);
        const center=2*pixel+(dew||tactile?Math.max(reach,rad-(rad-reach)*.7071):
-         flatInset(width,height+(open?(open[0]+open[1])*(rad+110):0),rad)),inset=!full&&short>center+1?center:short;
+         flatInset(width,height+(open?(open[0]+open[1])*(rad+110):0),rad)),fullInset=!full&&short>center+1?center:short;
        if(tactile){
          const b=p.beam;
          beams.push(b[0],b[1],b[2],b[3]);
          for(let i=4;i<12;i++)motion.push(b[i]??0);
        }
+       // Each pane samples the fixed scene. Only the fully covered interior
+       // may be skipped. Keep every blended corner in its original order.
+       // The inset at 45 degrees is (1 - 1/sqrt(2)) times the radius, plus
+       // two device pixels to stay clear of coverage and raster rounding.
+       const next=list[from+1];
+       const hidden=next&&!open&&!next.open?
+         .293*next.rad+2*pixel+Math.max(0,next.x-x,next.y-y,
+           x+width-next.x-next.width,y+height-next.y-next.height):Infinity;
+       const inset=Math.min(hidden,fullInset);
        batch.push(p);
        areas.push(x,y,width,height);shapes.push(rad,inset);
        if(dew)shapes.push(p.covered||0);
        if(inset<short){
+         if(inset<fullInset)continue; // The next pane fills this hole.
          // 곡면이 위에 덮이므로 그 밑으로 조금 넣어 두 셰이더의 반올림이 달라도 틈이 없게 한다.
          const k=inset-1;
          flats.push(x+k,y+k,x+width-k,y+height-k);
@@ -2960,11 +3022,15 @@ function damage(before,after,w,h,sx,sy){
  }
  // 떠 있는 판은 스크롤되는 글자를 가려야 하므로 자기 캔버스가 따로 필요하다.
  // 같은 텍스처로 이 캔버스의 왼쪽 위에 그린 뒤 GPU에서 옮긴다. 장면은 그다음에 다시 그린다.
+ function dockCoordinate(position,size){
+   const scale=Math.max(1,Math.round(size*res))/size;
+   return Math.round(position*scale)/scale;
+ }
  function paintDock({layer,x,y,width,height,rad,open,frosted,lenses,beam},key,power,coat){
    const {width:cw,height:ch}=surfaceCanvas;
    const W=Math.max(1,Math.round(width*res)),H=Math.max(1,Math.round(height*res)),kx=W/width,ky=H/height;
    // 브라우저가 레이어를 물리 화소에 맞추므로 배경도 같은 화소에서 읽는다.
-   x=Math.round(x*kx)/kx;y=Math.round(y*ky)/ky;
+   x=dockCoordinate(x,width);y=dockCoordinate(y,height);
    if(layer.width!==W)layer.width=W;
    if(layer.height!==H)layer.height=H;
    const g=layer.getContext('2d',{alpha:false});
@@ -3003,7 +3069,12 @@ function damage(before,after,w,h,sx,sy){
    let dirty=force;
    for(const dock of docks){
      const {layer,x,y,width,height,rad,open,frosted,lenses}=dock;
-     const at=[key,epoch,state.contrast,x,y,width,height,rad,open,dock.beam,frosted?1:0,...lenses.map(l=>l.key)].join('/');
+     // A sheet can move several times within the same physical pixel.
+     // Its bitmap already samples the snapped origin. Active lenses also
+     // depend on unsnapped local edges, so keep those invalidations exact.
+     const left=lenses.length?x:dockCoordinate(x,width);
+     const top=lenses.length?y:dockCoordinate(y,height);
+     const at=[key,epoch,state.contrast,left,top,width,height,rad,open,dock.beam,frosted?1:0,...lenses.map(l=>l.key)].join('/');
      if(layer.dataset.at===at)continue;
      dirty=true;
      paintDock(dock,at,power,{...coat,alpha:shadeAlpha(light,veil,state.contrast)});
@@ -3038,10 +3109,13 @@ function damage(before,after,w,h,sx,sy){
      return r;
    };
    const screen={top:0,left:0,right:innerWidth,bottom:innerHeight};
+   if(scrollMarkers.size)for(const marker of scrollMarkers.values()){
+     marker.x=marker.source.scrollLeft;marker.y=marker.source.scrollTop;
+   }
    const movingLight=tactile&&advanceLight(),again=animating()||movingLight,flow=scrolled;
    scrolled=false;
    const body=[],docks=[],tinted=[],filters=[],lenses=new Map([[null,[]]]);
-   for(const [el,entry] of items){
+   for(const [el,entry] of paintOrder?paintOrder():items){
      if(gl&&entry.lens){
        const spot=lensAt(entry,place,entry.host?screen:origin,flow);
        if(spot){
@@ -3132,6 +3206,7 @@ function damage(before,after,w,h,sx,sy){
    const enabled=!opaque.matches && !!(renderGL || renderCPU);
    clearTimeout(resting);
    const geom=preRead??(enabled?readGeometry():null);
+   if(!geom)releasePins();
    if(geom){w=geom.w;h=geom.h}
    else if(!enabled){w=canvas.clientWidth;h=canvas.clientHeight}
    if(!w||!h)return;
@@ -3175,7 +3250,8 @@ function damage(before,after,w,h,sx,sy){
      compose({key,light,veil,power,body,docks,lenses},force);
      // 자바스크립트로 옮기는 조작부는 시작을 알 수 없다. 자리가 달라졌으면 한 번 더 보고, 그대로면 멈춘다.
      const now=[...body.map(({r})=>[r.left,r.top]),...docks.map(({x,y})=>[x,y]),...[lenses,...docks.map(d=>d.lenses)].flat().map(({key})=>key)].join('/');
-     if(again||wave||now!==places&&!carried)request();
+     if(again||wave)request();
+     else if(now!==places&&!carried)followPosition();
      else if(!adjusting)resting=setTimeout(guard,120);
      places=now;
      return;
@@ -3205,11 +3281,55 @@ function damage(before,after,w,h,sx,sy){
    const sameOrder=previous?.key===key&&body.length===previous.body.length&&
      body.every(({el,beam},i)=>el===previous.body[i].el&&beam?.[2]===previous.body[i].beam?.[2]);
    const last=body.length-1;
-   const paintRange=(from,to,clip)=>{
+   const paintRange=(from,to,clip,deep=true)=>{
+     let guard=null,repair=null;
      for(let i=from;i<to;i++){
        const {r,rad,beam}=body[i];
-       if(!clip||r.left*res<clip.x2+2&&r.right*res>clip.x-2&&r.top*res<clip.y2+2&&r.bottom*res>clip.y-2)
-         RasterLens.tile(r,rad,res,veil,power,clip,null,beam);
+       if(clip&&(r.left*res>=clip.x2+2||r.right*res<=clip.x-2||r.top*res>=clip.y2+2||r.bottom*res<=clip.y-2))continue;
+       // At zero veil a flat center can leave the underlying pixels in place.
+       // When building a cache, never subtract the moving foreground pane.
+       // Consecutive coincident shapes share a ray. Never merge separate
+       // sheets, a changed radius, fractional offsets or an intervening pane.
+       const first=i;
+       while(i+1<to){
+         const next=body[i+1],a=next.r;
+         if(beam?.[2]!==next.beam?.[2]||next.rad!==rad||a.left!==r.left||a.top!==r.top||a.width!==r.width||a.height!==r.height)break;
+         i++;
+       }
+       const copies=i-first+1;
+       const draw=area=>RasterLens.tile(r,rad,res,veil,power,area,null,beam,guard,copies);
+       const cover=veil>0&&i+1<to?body[i+1]:null;
+       const next=cover?.r;
+       if(next&&r.left<next.right&&r.right>next.left&&r.top<next.bottom&&r.bottom>next.top){
+         // Round inwards from the 45-degree corner, keeping two extra
+         // physical pixels outside the fully covered region.
+         const k=(deep?cover.rad*(1-Math.SQRT1_2):flatInset(next.width,next.height,cover.rad))*res+2;
+         const x=Math.max(clip?.x??0,Math.floor(r.left*res)-2);
+         const y=Math.max(clip?.y??0,Math.floor(r.top*res)-2);
+         const x2=Math.min(clip?.x2??width,Math.ceil(r.right*res)+2);
+         const y2=Math.min(clip?.y2??height,Math.ceil(r.bottom*res)+2);
+         const l=Math.max(x,Math.ceil(next.left*res+k)),t=Math.max(y,Math.ceil(next.top*res+k));
+         const q=Math.min(x2,Math.floor(next.right*res-k)),b=Math.min(y2,Math.floor(next.bottom*res-k));
+         if(q>l&&b>t&&(q-l)*(b-t)>4096){
+           const fraction=(q-l)*(b-t)/((x2-x)*(y2-y));
+           if(deep&&fraction>=.75&&fraction<1&&cover.rad*res>2){
+             paintExposedRim(draw,next,res,cover.rad*res,k,x,y,x2,y2,t,b);
+           }else{
+             if(t>y)draw({x,y,x2,y2:t});
+             if(b<y2)draw({x,y:b,x2,y2});
+             if(l>x)draw({x,y:t,x2:l,y2:b});
+             if(q<x2)draw({x:q,y:t,x2,y2:b});
+           }
+           if(deep){repair??={x:width,y:height,x2:0,y2:0};guard=repair}
+           continue;
+         }
+       }
+       draw(clip);
+       guard=null;
+     }
+     if(repair?.x2){
+       RasterLens.restore(repair);
+       paintRange(from,to,repair,false);
      }
    };
    // 맨 위 판만 움직이고 아래와 겹칠 때 한 겹만 보관한다. 처음에는 이전
@@ -3378,7 +3498,8 @@ function damage(before,after,w,h,sx,sy){
  }
  // 조작부나 판을 옮기거나 드러내는 애니메이션이 도는 동안에는 다음 프레임도 이어서 본다.
  // 끝이 없는 애니메이션은 화면에 보이는 조작부를 직접 옮길 때만 따라간다. 스크롤에 연결된 애니메이션은 스크롤할 때 그린다.
- const kinds=new Map(),named=new WeakMap();
+ const kinds=new Map();
+ let animationNames;
  function kindOf(name){
    let kind=kinds.get(name);
    if(!kind)kinds.set(name,kind={
@@ -3387,33 +3508,80 @@ function damage(before,after,w,h,sx,sy){
      fades:/^(opacity|visibility|display|filter|clip-?path|mask|overflow|content-?visibility)/i.test(name)});
    return kind;
  }
+ // In Chromium a compositor transform can advance the caption without
+ // the new canvas. A second effect on that property prevents independent
+ // advancement. It is already finished, has no fill, and contributes no
+ // style. Leave the application's keyframes, timeline and timing intact.
+ const pins=new Map();
+ let motionFrame=0;
+ let canPair=typeof KeyframeEffect==='function'&&typeof Animation==='function'&&'composite' in KeyframeEffect.prototype;
+ function syncTransform(el,names){
+   for(const name of names){
+     if(!/^(transform|translate|rotate|scale)$/.test(name))continue;
+     let props=pins.get(el);
+     const current=props?.get(name);
+     if(current){current.frame=motionFrame;continue}
+     try{
+       const identity={[name]:'none'};
+       const effect=new KeyframeEffect(el,[identity,identity],{duration:0,fill:'none',composite:'add'});
+       if(effect.composite!=='add'){canPair=false;return}
+       const pin=new Animation(effect,document.timeline);
+       pin.finish();
+       if(!props)pins.set(el,props=new Map());
+       props.set(name,{pin,frame:motionFrame});
+     }catch{
+       // Partial Web Animations implementations still get geometry tracking.
+       canPair=false;return;
+     }
+   }
+ }
+ function releasePins(used){
+   if(!pins.size)return;
+   for(const [el,props] of pins){
+     for(const [name,{frame,pin}] of props)if(frame!==used){
+       pin.cancel();pin.effect=null;props.delete(name);
+     }
+     if(!props.size)pins.delete(el);
+   }
+ }
  let faded=false,moved=false;
  function animating(){
+   motionFrame++;
    let again=false,fading=false,moving=false;
    pulsing.clear();
    for(const animation of root.getAnimations({subtree:true})){
      const {effect}=animation,el=effect?.target;
      if(!el||animation.playState!=='running')continue;
      const track=!effect.pseudoElement&&tracks.get(el);
-     let names=named.get(animation);
-     if(!names)named.set(animation,names=animation.transitionProperty?[animation.transitionProperty]:[...new Set(effect.getKeyframes().flatMap(Object.keys))]);
+     let names=animationNames?.get(animation);
+     if(!names){
+       names=animation.transitionProperty?[animation.transitionProperty]:[...new Set(effect.getKeyframes().flatMap(Object.keys))];
+       (animationNames??=new WeakMap()).set(animation,names);
+     }
      const is=what=>!effect.pseudoElement&&names.some(name=>kindOf(name)[what]);
      // 루트가 통째로 떠다니거나 깜박이면 캔버스도 함께 그렇게 된다. 언젠가 끝나는 움직임은 캔버스의 기준을 바꿀 수 있어 끝까지 따라간다.
      const endless=effect.getComputedTiming().endTime===Infinity,own=el===root&&endless;
-     const sizes=is('sizes'),moves=sizes||!own&&is('moves'),fades=!own&&is('fades');
+     const sizes=is('sizes'),moves=sizes||!own&&(is('moves')||
+       paintOrder&&names.some(n=>/^(z-index|zIndex|order)$/.test(n))),fades=!own&&is('fades');
      if(!track&&!moves&&!fades)continue;
-     let holds=false,shows=false;
+     let holds=false,shows=false,pane=false;
      for(const {node,lens,near,strength,isPane,paneNear} of items.values())if(el.contains(lens||node)){
        holds=true;
+       // A generated tab highlight can move inside a stationary pane.
+       // Pair the pane and its ancestors only. The highlight has its own
+       // interpolation and does not carry the page's foreground.
+       pane||=(isPane??node.matches(paneSelector))&&(!lens||el.contains(node));
        shows||=!!(lens&&near&&strength!==0||isPane&&paneNear);
      }
      const timed=animation.timeline===document.timeline;
+     if(canPair&&timed&&pane&&moves&&el!==root&&(!endless||shows))syncTransform(el,names);
      if(fades&&holds){if(timed&&endless)pulsing.add(el);else fading=true}
      if(moves&&holds&&!endless)moving=true;
      if(track)track.stale=true;
      if(timed&&(endless ? shows&&(moves||track) : sizes||holds||track))again=true;
    }
    // 끝난 다음 프레임에 한 번 더 읽어야 마지막 값이 남는다. 스크립트로 시작한 움직임은 끝을 알리는 이벤트가 없다.
+   releasePins(motionFrame);
    const still=moved&&!moving;
    if(fading||faded||still)styled++;
    if(still)for(const track of tracks.values())track.stale=true;
@@ -3442,13 +3610,21 @@ function damage(before,after,w,h,sx,sy){
    lightKey='';
    equip();
  }
- return {setup,draw,readGeometry,swapStyle,supports:name=>!refused.has(name)&&(name!=='dew'||!!gl),
+ // setKeyframes can start a compositor transform on a running Animation
+ // before the next rAF. Revisit known animations once, after the app's
+ // writes. Geometry and drawing still happen on the requested frame.
+ function recheckMotion(){
+   if(!animationNames)return;
+   animationNames=null;
+   queueMicrotask(()=>{if(!dead&&!animationNames&&scheduled>0&&follows())animating()});
+ }
+ return {setup,draw,readGeometry,swapStyle,recheckMotion,supports:name=>!refused.has(name)&&(name!=='dew'||!!gl),
    get accelerated(){return !!gl},get hasGL(){return !!(gl&&!gl.isContextLost())},
    // 지금 그린 장면을 이전 장면으로 담아 두고, 다음에 그리는 장면부터 물결로 드러낸다. 값이 없으면 전환을 끝낸다.
    keep:()=>snapshot(PREV),ripple(next){wave=next;shown=''},
    dispose(){
      clearTimeout(warmTimer);warmTimer=0;clearTimeout(resting);
-     disperse();traits.clear();pulsing.clear();
+     releasePins();disperse();traits.clear();pulsing.clear();
      dropThemes();
      gl?.getExtension('WEBGL_lose_context')?.loseContext();
      Wallpaper.release();RasterLens.dispose();previous=null;surface=null;gl=null;ctx2=null;paper=null;soft=null;radiance=null;backdrop=null;
@@ -3568,7 +3744,10 @@ function unregister(entry) {
   tints.delete(entry.node);
   items.delete(entry.node);
 }
-function syncOptions() {
+// Only the range input's own text replacements can use its scheduled draw.
+// Keep host changes in the same observer batch on the before-paint path.
+const rangeLabels=new Set();
+function syncOptions(fromRange=false) {
   noticed(looks.takeRecords());
   assign(root,'data-xg-theme',isLight()?'light':'dark');
   assign(root,'data-xg-background',Wallpaper.hasImage?'photo':'paint');
@@ -3585,11 +3764,73 @@ function syncOptions() {
     assign(input,'aria-valuetext',percent);
     syncDisabled(entry);
   }
-  for(const out of root.querySelectorAll('[data-xg-output]'))if(out.textContent!==percent)out.textContent=percent;
+  for(const out of root.querySelectorAll('[data-xg-output]'))if(out.textContent!==percent){
+    out.textContent=percent;
+    if(fromRange)rangeLabels.add(out.firstChild);
+  }
   // 라이브러리가 스스로 바꾼 속성은 앱의 변경으로 세지 않는다.
   looks.takeRecords();
 }
 const topLayer=el=>[':modal',':popover-open'].some(name=>{try{return el.matches(name)}catch{return false}});
+// Optional sibling ordering for apps that raise a card without moving its
+// DOM node. Keep focus, reading order and the registration map untouched.
+let paintOrder;
+// Some engines paint isolated grid items in DOM order. Probe an actual
+// overlap before sorting so that comparisons stay consistent for a group.
+function honorsOrder(cards){
+  for(let k=1;k<cards.length;k++){
+    const a=cards[k-1],b=cards[k];
+    if(a.z!==b.z||a.order<=b.order)continue;
+    const p=a.pane.getBoundingClientRect(),q=b.pane.getBoundingClientRect();
+    const l=Math.max(0,p.left,q.left),t=Math.max(0,p.top,q.top);
+    const r=Math.min(innerWidth,p.right,q.right),d=Math.min(innerHeight,p.bottom,q.bottom);
+    if(l<r&&t<d){
+      const at=a.pane.getRootNode().elementsFromPoint?.((l+r)/2,(t+d)/2);
+      const i=at?.indexOf(a.pane),j=at?.indexOf(b.pane);
+      if(i>=0&&j>=0)return i<j;
+    }
+  }
+}
+function siblingOrder(){
+  const rows=[...items],groups=new Map();
+  rows.forEach((pair,index)=>{
+    const [node,entry]=pair,pane=entry.glass||node,parent=pane.parentElement;
+    if(parent?.getAttribute('data-xg-stack')!=='z-index'||!pane.hasAttribute('data-xg-pane')||
+        pane.hasAttribute('data-xg-float'))return;
+    if(!groups.has(parent))groups.set(parent,{slots:[],cards:new Map()});
+    const {slots,cards}=groups.get(parent);
+    slots.push(index);
+    if(!cards.has(pane))cards.set(pane,{pane,pairs:[],index});
+    cards.get(pane).pairs.push(pair);
+  });
+  const sets=[];
+  for(const [parent,{slots,cards}] of groups)if(cards.size>1)
+    sets.push({parent,slots,cards:[...cards.values()]});
+  if(!sets.length)return null;
+  return ()=>{
+    for(const group of sets){
+      const {parent,slots,cards}=group;
+      const display=getComputedStyle(parent).display,layout=/flex|grid/.test(display);
+      let changed=display!==group.display;
+      if(changed){group.display=display;group.useOrder=undefined}
+      for(const card of cards){
+        const css=getComputedStyle(card.pane);
+        const z=layout||css.position!=='static'?Number(css.zIndex)||0:0;
+        const order=layout&&css.position!=='absolute'&&css.position!=='fixed'?Number(css.order)||0:0;
+        if(card.z!==z||card.order!==order){changed=true;card.z=z;card.order=order}
+      }
+      if(!changed)continue;
+      cards.sort((a,b)=>a.z-b.z||a.index-b.index);
+      if(layout){
+        group.useOrder??=honorsOrder(cards);
+        if(group.useOrder!==false)cards.sort((a,b)=>a.z-b.z||a.order-b.order||a.index-b.index);
+      }
+      let i=0;
+      for(const card of cards)for(const pair of card.pairs)rows[slots[i++]]=pair;
+    }
+    return rows;
+  };
+}
 function layout() {
   layoutNeeded=false;
   for(const [node,entry] of items){
@@ -3600,10 +3841,11 @@ function layout() {
     else {entry.styleDirty=true;entry.isPane=undefined;}
   }
   const nodes=root.querySelectorAll(query),order=items.keys();
-  let reordered=false;
+  let reordered=false,stacked=false;
   for(const node of nodes){
     const entry=items.get(node)||register(node);
     if(!reordered&&order.next().value!==node)reordered=true;
+    stacked||=node.parentElement?.getAttribute('data-xg-stack')==='z-index';
     entry.styleDirty=true;entry.isPane=undefined;
     if(entry.drop)move(entry);
   }
@@ -3620,12 +3862,76 @@ function layout() {
     const host=items.get(entry.glass=top);
     entry.host=host?.wash?host:null;
   }
+  syncScrollMarkers();
+  paintOrder=stacked?siblingOrder():null;
   syncOptions();
   if(hasCanvas)syncPanes();
 }
+// The compositor can scroll text before the next canvas submission. Opt in
+// per scroller. ScrollTimeline catches late scrollTop/Left writes, even from
+// a host rAF. Observe both axes once per layout and only redraw on movement.
+const scrollMarkers=new Map();
+let scrollUpdates,scrollDirty=true;
+function followScroll(){
+  if(dead||!follows()||scheduled<0)return;
+  for(const {source,x,y} of scrollMarkers.values()){
+    if(source.scrollLeft===x&&source.scrollTop===y)continue;
+    cancelWave?.();scrolled=true;frame();break;
+  }
+}
+function forgetScroll(marker){
+  scrollUpdates?.unobserve(marker.target);
+  for(const animation of marker.animations){animation.cancel();animation.effect=null}
+  marker.holder.remove();
+}
+function syncScrollMarkers(){
+  if(!scrollDirty||!hasCanvas||typeof ScrollTimeline!=='function')return;
+  scrollDirty=false;
+  const list=root.querySelectorAll('[data-xg-scroll]');
+  if(!list.length&&!root.hasAttribute('data-xg-scroll')&&!scrollMarkers.size)return;
+  const hosts=new Set(list);
+  if(root.hasAttribute('data-xg-scroll'))hosts.add(root);
+  for(const [node,marker] of scrollMarkers){
+    if(hosts.has(node)&&marker.holder.parentNode===node&&marker.mode===node.dataset.xgScroll)continue;
+    forgetScroll(marker);scrollMarkers.delete(node);
+  }
+  for(const node of hosts){
+    if(scrollMarkers.has(node))continue;
+    const mode=node.dataset.xgScroll;
+    if(mode==='viewport'?node!==root:mode!==''&&mode!=='self')continue;
+    const source=mode==='viewport'?document.scrollingElement:node;
+    if(!source||!(node instanceof HTMLElement)||node.closest('[data-xg-root]')!==root)continue;
+    // In Blink a rounded fixed background avoids the independent scroll
+    // layer even at high DPR. Zero area preserves the app's paint bounds.
+    // Keep the measurement animations out of document.getAnimations().
+    const holder=generated('span','xg-scroll-marker');
+    holder.style.cssText='all:initial;display:block;position:absolute;left:0;top:0;'+
+      'width:0;height:0;border-radius:50%;visibility:hidden;'+
+      'pointer-events:none;overflow:clip;contain:strict;forced-color-adjust:none;'+
+      'background:linear-gradient(transparent,transparent) fixed';
+    const target=document.createElement('span');
+    target.style.cssText='display:block;position:absolute;left:0;top:0;visibility:hidden;width:1px;height:1px';
+    const marker={mode,source,holder,target,animations:[]};
+    try{
+      holder.attachShadow({mode:'closed'}).append(target);
+      for(const axis of ['x','y']){
+        const timeline=new ScrollTimeline({source,axis});
+        // Leave both ends in the active interval for a reversal at an edge.
+        const anim=target.animate({[axis==='y'?'height':'width']:['1px','16385px']},
+          {timeline,fill:'both',rangeStart:'-5%',rangeEnd:'105%'});
+        marker.animations.push(anim);
+        if(anim.timeline!==timeline)throw Error('Scroll timeline not active');
+      }
+      if(node===root)surfaceCanvas.after(holder);else node.append(holder);
+      scrollUpdates??=new ResizeObserver(followScroll);
+      scrollUpdates.observe(target);
+      scrollMarkers.set(node,marker);
+    }catch{forgetScroll(marker)} // Keep the existing native scroll handler.
+  }
+}
 function frame(force,geom){
   if(dead)return;
-  if(waiting){beforePaint.disconnect();waiting=false}
+  waiting=false;following=0;
   // 그리기 전에 생긴 요청은 이 프레임이 함께 처리한다.
   cancelAnimationFrame(scheduled);scheduled=-1;
   try{
@@ -3657,7 +3963,7 @@ function request(layoutChange=false) {
   if(layoutChange===true)layoutNeeded=true;
   // 이번 화면을 이미 그렸으면 앱이 그사이 등록한 콜백 뒤로 다시 선다. 앱이 프레임마다 조작부를 옮기면 옮긴 뒤에 재고,
   // 앱이 프레임마다 render()를 부르면 두 번 그리지 않는다.
-  if(scheduled>0&&document.timeline.currentTime===drawnAt){cancelAnimationFrame(scheduled);scheduled=0}
+  if(scheduled>0&&scheduled!==following&&document.timeline.currentTime===drawnAt){cancelAnimationFrame(scheduled);scheduled=0}
   if(!scheduled)scheduled=requestAnimationFrame(frame);
 }
 function refresh(){styled++;requestPaint();request(true)}
@@ -3694,32 +4000,69 @@ function update(patch={}) {
 }
 const sizeObserver=new ResizeObserver(refresh);
 const changes=new MutationObserver(list=>{
+  const labelsOnly=rangeLabels.size>0&&list.every(m=>m.addedNodes.length===1&&rangeLabels.has(m.addedNodes[0]));
+  rangeLabels.clear();
+  if(list.some(m=>m.type==='childList'||m.attributeName==='data-xg-scroll'))scrollDirty=true;
+  if(scrollMarkers.size&&list.some(m=>m.type==='childList'&&[...m.removedNodes].some(
+      n=>n===scrollMarkers.get(m.target)?.holder)))layoutNeeded=true;
   if(list.some(m=>m.type==='attributes' ? !m.target.hasAttribute('data-xg-own') :
     [...m.addedNodes,...m.removedNodes].some(
       n=>n.nodeType===1&&!n.matches('[data-xg-own],.xg-field,svg[aria-hidden]'))))refresh();
   else if(follows())request(); // 글자만 바뀌어도 아래의 판과 조작부는 밀릴 수 있다.
-  flushLateChange();
+  // The range already requests a frame. A second draw between key events
+  // can grow the shared lens texture for a transient focused thumb and
+  // change rounding even after blur. Keep the normal layout request.
+  if(!labelsOnly)flushLateChange();
 });
 // 조작부의 렌즈는 렌더러가 그리므로 앱의 CSS가 조작부를 옮기거나 바꾸는 순간을 알아야 한다.
 // 달라진 것이 없으면 그리지 않는다. 정지한 화면에서는 아무것도 요청하지 않는다.
 let styled=0,scrolled=false,waiting=false;
 function follows(){return hasCanvas&&items.size>0&&root.dataset.xgRender==='lens'}
-// An app can move a pane from an rAF callback after we drew it. In that
-// case another rAF misses this paint. Observe the already visible canvas
-// once, after layout. An earlier normal frame cancels this observation.
+// An app rAF can move panes after we drew them. Arm the one-shot
+// observer from rAF, above every pane in resize delivery order. Calling
+// observe() from a host resize callback can skip same-depth siblings.
+let prepare=0,requestedAt,watching=false,renew=false,following=0;
+function observeLayout(){
+  if(watching||dead)return;
+  watching=true;
+  beforePaint.observe(document.documentElement);
+}
+function arm(){
+  const now=document.timeline.currentTime;
+  // Some app callbacks ran before this frame's observer was armed.
+  if(prepare){if(requestedAt!==now)renew=true;return}
+  requestedAt=now;
+  prepare=requestAnimationFrame(()=>{
+    prepare=0;observeLayout();
+    if(renew){renew=false;arm()}
+  });
+}
+// Keep the final location check after all the app's position updates.
+function followPosition(){
+  if(!dead&&!scheduled)following=scheduled=requestAnimationFrame(()=>{
+    waiting=true;observeLayout();
+  });
+}
+function flush(){
+  if(waiting&&!dead&&scheduled>0)frame();
+}
 const beforePaint=new ResizeObserver(()=>{
-  beforePaint.disconnect();waiting=false;
-  if(scheduled>0)frame();
+  beforePaint.disconnect();watching=false;
+  flush();
 });
 function flushLateChange(){
   if(!dead&&!waiting&&scheduled>0&&follows()){
     waiting=true;
-    beforePaint.observe(surfaceCanvas);
+    // Cold start or a callback after this frame's delivery. A normal
+    // frame or an explicit render consumes the same request.
+    if(!watching&&(!prepare||requestedAt===document.timeline.currentTime))queueMicrotask(flush);
+    arm();
   }
 }
 function wake(event){
   // 불투명도를 끄는 입력은 아래의 input 처리기가 맡는다.
   if(follows()&&!(/^(input|change)$/.test(event?.type)&&event.target.closest('[data-xg-opacity]'))){
+    if(event?.type==='pointerdown')arm(); // Prime the first drag.
     styled++;requestPaint();
     if(!renderer.accelerated)request();
   }
@@ -3739,11 +4082,16 @@ const looks=new MutationObserver(noticed);
 function destroy() {
   if(dead)return;
   dead=true;controller.abort();cancelWave?.();ripples.clear();
+  scrollUpdates?.disconnect();
+  for(const marker of scrollMarkers.values())forgetScroll(marker);
+  scrollMarkers.clear();
+  paintOrder=null;
   changes.disconnect();looks.disconnect();sizeObserver.disconnect();watcher.disconnect();beforePaint.disconnect();
+  rangeLabels.clear();
   for(const el of mounted) panes.get(el)?.destroy();
   mounted.clear();
   for(const item of items.values())unregister(item);
-  cancelAnimationFrame(scheduled);cancelAnimationFrame(requested);settle();release();
+  cancelAnimationFrame(prepare);cancelAnimationFrame(scheduled);cancelAnimationFrame(requested);settle();release();
   renderer.dispose();surfaceCanvas.remove();
   for(const name of ['Root','Style','Motion','Theme','Background','Tone','Engine','Render','Contrast',''])delete root.dataset['xg'+name];
   for(const [name,value,priority] of properties){
@@ -3834,7 +4182,8 @@ function transition(patch,from) {
   cancelWave=stop;
   wave.finished.then(stop,stop);
 }
-const api=Object.freeze({refresh,invalidate,update,transition,render,destroy,
+function appRefresh(){renderer.recheckMotion();refresh()}
+const api=Object.freeze({refresh:appRefresh,invalidate,update,transition,render,destroy,
   get style(){return currentStyle()},get opacity(){return state.opacity},get engine(){return root.dataset.xgEngine},
   get motion(){return enabledMotion()}});
 instances.set(root,api);
@@ -3843,10 +4192,21 @@ try {
   sizeObserver.observe(root);sizeObserver.observe(surfaceCanvas);
   changes.observe(root,{subtree:true,childList:true,characterData:true,attributes:true,
     attributeFilter:['aria-checked','aria-current','aria-pressed','aria-selected','hidden','open',
-      'data-xg-pane','data-xg-float','data-xg-finish','data-xg-tabs','data-xg-opacity','data-xg-switch']});
+      'data-xg-pane','data-xg-float','data-xg-finish','data-xg-tabs','data-xg-opacity','data-xg-switch','data-xg-stack','data-xg-scroll']});
   for(const media of [scheme,opaque,reduce])listen(media,'change',refresh);
   listen(global,'resize',()=>{cancelWave?.();refresh()});
-  listen(global,'scroll',()=>{cancelWave?.();scrolled=true;request()},{capture:true,passive:true});
+  listen(global,'scroll',event=>{
+    if(scrollMarkers.size){
+      const source=event.target===document?document.scrollingElement:event.target;
+      for(const marker of scrollMarkers.values())if(marker.source===source){
+        if(marker.x!==source.scrollLeft||marker.y!==source.scrollTop){
+          cancelWave?.();scrolled=true;followPosition();
+        }
+        return;
+      }
+    }
+    cancelWave?.();scrolled=true;request();
+  },{capture:true,passive:true});
   if(hasCanvas){
     for(const name of ['pointermove','pointerdown','click'])listen(root,name,followLight,{passive:true});
     for(const name of ['pointerout','pointerup','pointercancel'])listen(root,name,releaseLight,{passive:true});
@@ -3868,12 +4228,12 @@ try {
     if(!input.matches?.('[data-xg-opacity] > input[type=range]') || input.disabled)return;
     cancelWave?.();
     state.opacity=clamp(Math.round(input.valueAsNumber),0,100);
-    syncOptions();request();
+    syncOptions(true);request();
   });
   document.fonts?.ready.then(refresh);
   frame();
 } catch(error) {destroy();throw error}
 return api;
 }
-global.GlassomUI=Object.freeze({mount,version:'4.0.0'});
+global.GlassomUI=Object.freeze({mount,version:'4.1.0'});
 })(typeof window === 'undefined' ? null : window);

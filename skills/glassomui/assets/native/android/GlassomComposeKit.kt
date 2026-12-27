@@ -120,7 +120,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * GlassomUI 4.0.0 Official Jetpack Compose Design System Kit.
+ * GlassomUI 4.1.0 Official Jetpack Compose Design System Kit.
  *
  * Assembly-First Lock:
  * - Wrap every screen in [GlassomBackdrop]. It automatically creates and binds [GlassomScene]
@@ -396,6 +396,12 @@ fun GlassomBackdrop(
     val builder = remember { Mutex() }
     val pending = remember(state, sizePx, darkTheme, wallpaper, preset) {
         mutableStateOf<GlassomScene?>(null)
+    }
+    // A replacement may leave composition between completion on Main and
+    // publication in SideEffect. Release only the unpublished, private scene.
+    // Published bitmaps belong to the display list and are detached below.
+    DisposableEffect(pending) {
+        onDispose { pending.value?.release() }
     }
     val completed = pending.value
     val shownDark = if (completed != null || !state.scene.isReady) darkTheme else state.darkTheme

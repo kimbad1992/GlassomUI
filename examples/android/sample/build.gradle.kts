@@ -24,6 +24,10 @@ android {
         }
         testBuildType = "probe"
         defaultConfig.testInstrumentationRunner = "dev.glassomui.sample.SceneProbe"
+        // Package the local web runtime only in the opt-in instrumentation APK.
+        sourceSets["androidTest"].assets.srcDir(
+            providers.gradleProperty("glassomWebAssets").getOrElse("../../../skills/glassomui/assets/web")
+        )
     }
 
     sourceSets["main"].assets.srcDir("../../../skills/glassomui/assets/demo/wallpapers")

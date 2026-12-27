@@ -27,6 +27,10 @@ for (const [kind, name] of [['prism','prism.html'], ['demo','demo.html'], ['gall
 // detected device. Do not use these switches for real-time measurements.
 const args=['--disable-background-networking','--force-color-profile=srgb',
   '--disable-gpu-compositing','--disable-gpu-rasterization','--disable-accelerated-2d-canvas'];
+// A second comparison can isolate damage-dependent backdrop blur in Blink.
+// Both builds need their own fresh repeats under these exact flags. Never
+// compare those bitmaps with a run that used incremental rasterization.
+if(process.env.FULL_RASTER==='1')args.push('--disable-partial-raster','--disable-partial-swap');
 const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args});
 const report = {browser:browser.version(), args, errors:[], captures:[]};
 const old = reference && JSON.parse(readFileSync(previous('report.json')));
@@ -69,7 +73,10 @@ async function scenario(app, [width,height,dpr], cpu, run) {
       desynchronized:gl?.getContextAttributes().desynchronized, dpr:devicePixelRatio};
   });
   assert.equal(!!info.gpu, !cpu, group);
-  if (!cpu) report.gpu = info.gpu;
+  if (!cpu) {
+    report.gpu ??= info.gpu;
+    assert.equal(info.gpu,report.gpu,'Renderer changed during capture');
+  }
   const click = selector => p.locator(selector).first().evaluate(el => el.click());
   const capture = async name => {
     await settle(p);

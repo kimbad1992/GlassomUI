@@ -158,12 +158,12 @@
 
   // Toast & sample form
   function showToast(msg) {
-    toast.textContent = msg;
+    toast.replaceChildren(msg);
     toast.hidden = false;
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { toast.hidden = true; }, 2600);
   }
-  $('#cat-toast-btn').onclick = () => showToast('GlassomUI 4.0.0 · 알림 예제');
+  $('#cat-toast-btn').onclick = () => showToast($('#cat-version-toast').content.cloneNode(true));
   $('#cat-form').onsubmit = e => {
     e.preventDefault();
     const input = e.currentTarget.querySelector('input');

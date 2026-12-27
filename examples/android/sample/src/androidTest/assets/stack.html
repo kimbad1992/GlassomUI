@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GlassomUI WebView</title>
+<style>/* KIT_STYLE */</style>
+<style>
+  html,body,main { margin:0;width:100%;height:100%;overflow:hidden }
+  article { position:absolute;width:68%;height:33%;padding:18px;border-radius:25px }
+  #a { left:4%;top:17% }
+  #b { left:14%;top:27% }
+  #c { left:25%;top:37% }
+  [hidden] { display:none!important }
+</style>
+<main>
+  <article id="a" data-xg-pane><strong>첫째</strong></article>
+  <article id="b" data-xg-pane><strong>둘째</strong></article>
+  <article id="c" data-xg-pane><strong>셋째</strong>
+    <button data-xg-switch role="switch" aria-label="알림" aria-checked="true"></button>
+  </article>
+</main>
+<script>
+  const fail=e=>{window.observation={error:String(e?.message||e)}};
+  addEventListener('error',fail);
+  addEventListener('unhandledrejection',e=>fail(e.reason));
+  addEventListener('xg-error',e=>fail(e.detail),true);
+</script>
+<script>/* KIT_SCRIPT */</script>
+<script>
+  const host=document.querySelector('main');
+  const cards=[...host.querySelectorAll('article')];
+  const control=host.querySelector('button');
+  const tick=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+  const individual=CSS.supports('translate','1px 2px');
+  function place(el,x=0,y=0){
+    const pos=x||y;
+    if(individual)el.style.translate=pos?x+'px '+y+'px':'none';
+    else el.style.transform=pos?'translate('+x+'px,'+y+'px)':'none';
+  }
+  const settings=style=>({style,theme:'light',opacity:50,local:true,
+    background(ctx,w,h){
+      ctx.fillStyle='#9ce0d0';ctx.fillRect(0,0,w,h);
+      for(let x=0;x<w;x+=37){ctx.fillStyle='#6783c3';ctx.fillRect(x,0,9,h)}
+      for(let y=0;y<h;y+=49){ctx.fillStyle='#ffc667';ctx.fillRect(0,y,w,11)}
+    }});
+  let ui=GlassomUI.mount(host,settings('prism'));
+  window.runStep=async(style,step)=>{
+    window.observation=null;
+    const times=[],positions=[];
+    try{
+      if(step==='single'||step==='restore'){
+        ui.update({style});
+        for(const [i,el] of cards.entries()){
+          place(el);
+          el.hidden=i<2;
+          host.append(el);
+        }
+      }else if(step==='double')cards[1].hidden=false;
+      else if(step==='triple')cards[0].hidden=false;
+      else if(step==='off'||step==='on')control.setAttribute('aria-checked',String(step==='on'));
+      else if(step==='move')place(cards[2],-44.5,-38.25);
+      else if(step==='reorder')host.append(cards[0]);
+      else if(step==='fresh'){ui.destroy();ui=GlassomUI.mount(host,settings(style))}
+      else if(step==='motion'){
+        const start=await tick();
+        for(let t=start;t-start<2200;t=await tick()){
+          positions.push(cards[1].getBoundingClientRect().left);
+          times.push(t-start);
+          const f=Math.sin((t-start)*.007);
+          cards.forEach((el,i)=>place(el,(i===1?-34:15)*f,(i-1)*31*f));
+        }
+        cards.forEach(el=>place(el));
+      }
+      await document.fonts.ready;
+      for(let i=0;i<6;i++)await tick();
+      // Finishing the switch travel can start a separate settling transition.
+      // Wait for both, plus the shader's exponential decay.
+      const start=performance.now();
+      let quiet=start;
+      const settle=style==='dew'&&(step==='on'||step==='off')?400:40;
+      do{
+        await tick();
+        const now=performance.now();
+        if(now-start>5500)throw Error('Animation did not settle '+step);
+        if(host.querySelector('[data-xg-lifted]')||document.getAnimations().some(a=>
+          a.effect?.getComputedTiming().endTime<Infinity&&a.playState!=='finished'))quiet=now;
+      }while(performance.now()-quiet<settle);
+      const canvas=host.querySelector('.xg-surface');
+      const frame=canvas.getBoundingClientRect();
+      const version=getComputedStyle(host).getPropertyValue('--xg-ds-version').replace(/["']/g,'').trim();
+      if(!version||version!==GlassomUI.version)throw Error('Inactive or mismatched CSS. Check @layer support');
+      if(Math.abs(frame.width-innerWidth)>2||Math.abs(frame.height-innerHeight)>2)
+        throw Error('Unexpected surface '+frame.width+'x'+frame.height);
+      const knob=control.querySelector('.xg-knob').getBoundingClientRect();
+      const button=control.getBoundingClientRect();
+      const gl=canvas.getContext('webgl2');
+      if(gl&&(gl.isContextLost()||gl.getError()!==gl.NO_ERROR))throw Error('WebGL state lost');
+      if(!window.observation?.error)window.observation={
+        id:style+'-'+step,style:ui.style,engine:ui.engine,render:host.dataset.xgRender,
+        version,knob:[knob.x-button.x,knob.width,knob.height],
+        dpr:devicePixelRatio,width:innerWidth,height:innerHeight,surface:[canvas.width,canvas.height],
+        pixel:Math.max(frame.width/canvas.width,frame.height/canvas.height),
+        cards:cards.filter(el=>!el.hidden).map(el=>{
+          const r=el.getBoundingClientRect();
+          return {id:el.id,x:r.x,y:r.y,w:r.width,h:r.height,
+            radius:parseFloat(getComputedStyle(el).borderTopLeftRadius)};
+        }),times,positions,individual};
+    }catch(e){fail(e)}
+  };
+  runStep('prism','single');
+</script>
+</html>

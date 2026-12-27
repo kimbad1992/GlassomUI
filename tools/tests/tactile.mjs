@@ -5,6 +5,7 @@ import {createRequire} from 'node:module';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {auditRoots} from '../../skills/glassomui/scripts/verify/ui.mjs';
+import {version} from '../../skills/glassomui/scripts/verify/bundles.mjs';
 import {decode} from '../../skills/glassomui/scripts/verify/pixels.mjs';
 
 const require=createRequire(resolve('package.json'));
@@ -63,7 +64,7 @@ async function open(width,height,{scale=1,cpu=false,reduce=false}={}){
 
 async function audit(p,stage){
   await settle(p);
-  const reports=await p.evaluate(auditRoots,'4.0.0');
+  const reports=await p.evaluate(auditRoots,version);
   assert(reports.length);
   for(const r of reports)assert.deepEqual(r.violations,[],stage+' '+JSON.stringify(r.violations));
   const overflow=await p.evaluate(()=>[...document.querySelectorAll('#modules,.xg-hero,.xg-quick-grid,.xg-segment,dialog,button')]

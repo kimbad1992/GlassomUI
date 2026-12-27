@@ -76,16 +76,26 @@ GlassomBackdrop(
             GlassomCard {
                 GlassomSlider(label = "진동 세기", value = power, onValueChange = { power = it })
             }
-            GlassomButton(text = "타이머 시작", variant = GlassomButtonVariant.Primary, fullWidth = true) { }
+            GlassomButton(text = "타이머 시작", onClick = { startTimer() },
+                variant = GlassomButtonVariant.Primary, fullWidth = true)
         }
         GlassomPillNav(items = tabs, selectedIndex = tab, onSelect = { tab = it })
     }
     GlassomSheet(visible = showSheet, title = "새 알람 추가", onDismiss = { showSheet = false }) {
         GlassomInputPill(value = name, onValueChange = { name = it }, placeholder = "알람 이름", onGlassSurface = true)
-        GlassomButton(text = "알람 저장", variant = GlassomButtonVariant.Primary, fullWidth = true) { }
+        GlassomButton(text = "알람 저장", onClick = { saveAlarm() },
+            variant = GlassomButtonVariant.Primary, fullWidth = true)
     }
 }
 ```
+
+`startTimer`, `saveAlarm`과 탭·입력 상태는 앱이 제공한다. `GlassomButton`의 마지막 람다는 `leadingIcon`이다. 클릭 동작은 `onClick`에 연결한다.
+
+### 장면 갱신과 진단
+
+- Compose의 `GlassomBackdrop`은 크기·테마·배경이 바뀌면 백그라운드에서 루트당 한 장면씩 준비한다. 완료된 최신 장면과 팔레트를 함께 적용한다. 매 프레임 새 비트맵을 만들지 말고 디코딩한 사진을 재사용한다. 사용 중인 사진은 수정하거나 직접 `recycle()`하지 않는다.
+- `sceneRevision`은 새 장면을 연결한 횟수다. `supportsRefraction()`은 AGSL 엔진 생성 가능 여부다. 첫 그리기 이후 `getLastSurfacePath()`로 마지막 유리 표면의 실제 경로를 확인한다. `NONE`은 연결 후 아직 그리지 않은 상태다. `AGSL`은 하드웨어 굴절, `BITMAP`은 API 31·32 또는 소프트웨어 캔버스 등의 대체 경로다. `SOLID_UNREADY`와 `SOLID_REDUCED`는 각각 장면 준비 중과 투명도 줄이기를 뜻한다. 초기화 오류는 `getLastError()`에서 확인한다.
+- [적용 프로젝트 검사](verification.md)에서 플랫폼별 소스, 빌드, 화면과 시간을 따로 확인한다. 설치한 스킬 경로와 빌드한 소스의 커밋을 기록한다. 화면 캡처는 같은 기기·배율·엔진에서 대조한다.
 
 ### Android Views 직접 사용법 (`GlassomScene` + `GlassOptics`)
 
@@ -95,10 +105,11 @@ Java 17 문법을 쓰며 compileSdk 33 이상이 필요하다. [Android RuntimeS
 // View가 초기화될 때 한 번 생성한다.
 float density = getResources().getDisplayMetrics().density;
 GlassOptics glass = new GlassOptics(density);
-GlassomScene scene = new GlassomScene(density);
 
-// onSizeChanged 등에서 사진 또는 프리셋 배경으로 4장 BitmapShader를 한 번에 준비한다.
+// 사진·크기·테마가 바뀔 때 전용 작업 스레드에서 새 장면을 준비한다.
+GlassomScene scene = new GlassomScene(density);
 scene.buildFromBitmap(w, h, wallpaperBitmap, lightMode); // 또는 scene.buildPreset(w, h, GlassomScene.Preset.AZURE, lightMode);
+// UI 스레드에서 최신 요청인지 확인하고 소유권을 넘긴 다음 View를 다시 그린다.
 scene.bindTo(glass);
 
 // onDraw에서 배경을 먼저 그린 뒤 호출한다. bounds와 radius는 실제 px이다.
@@ -128,7 +139,9 @@ import SwiftUI
 struct ReadingPanel: View {
     var body: some View {
         GeometryReader { proxy in
-            let pane = CGRect(x: 16, y: 32, width: max(0, proxy.size.width - 32), height: 96)
+            let inset = GlassomTokens.Spacing.s4
+            let pane = CGRect(x: inset, y: GlassomTokens.Spacing.s6,
+                              width: max(0, proxy.size.width - 2 * inset), height: 96)
             Image("Alpine")
                 .resizable().scaledToFill()
                 .frame(width: proxy.size.width, height: proxy.size.height)
@@ -159,7 +172,17 @@ SwiftUI는 `maxSampleOffset`을 계산할 때 2단 TIR 윤곽선 광도파관의
 
 ## 검증 범위
 
-3.5 기준 크로스 플랫폼 검증 결과:
+앱 코드가 있는 디렉터리에서 플랫폼을 하나씩 검사한다. 키트 자체와 함께 배포된 런타임 파일만 있는 경로는 연동을 확인할 수 없다. Android와 Apple이 섞여 있으면 각 대상의 소스와 기기 기록을 분리한다.
+
+```sh
+node /path/to/glassomui/scripts/check-native.mjs --platform android path/to/android-app
+node /path/to/glassomui/scripts/check-native.mjs --platform apple path/to/apple-app
+node /path/to/glassomui/scripts/verify-project.mjs --config project.json
+```
+
+[프로젝트 검증 설정](verification.md)으로 기준·후보 PNG 폴더를 비교한다. [빌드·실행과 기기 측정](measurements.md)은 같은 플랫폼, 기기, 빌드, 시나리오 식별자를 사용한다. Apple의 Metal 출력은 Apple 기기에서, GLSL의 재질은 실제 호스트 텍스처와 배경 좌표에서 별도로 확인한다.
+
+### 이전 기록 (3.5)
 - **웹 (Vanilla 1-Link · Tailwind Preset · Catalog · Demo · Prism):** Windows Chrome 159 WebGL 2 / Canvas 2D (`sync_tokens.py --check`, `check.mjs`, `prism.mjs`, `check-ui.mjs`) 실측 통과 — `.xg-sheet` Layer 2 `+22%` 프로스티드 밉맵 블러 및 Prism Eclipse 크리스털 스위치 검증.
 - **독립 GLSL (`glass.frag` + `tokens.json`):** Windows Chrome 159 WebGL 2에서 원본 셰이더 무수정 컴파일(`glErr: 0`), `frostLevel` / `tintRgba` / Prism `selection()` 렌더링 확인.
 - **Android 네이티브 (`GlassomTokens.java` + `GlassOptics.java` + `GlassomScene.java` + `GlassomComposeKit.kt`):** JDK 21(`--release 17`) + Android SDK 36(`aapt2`/`d8`/`apksigner`) 무오류 컴파일, 실구동 Android API 36 에뮬레이터(`1440×3120 @ 560dpi`)에서 4-셰이더 AGSL(`sharp`/`mist`/`frosted`/`illumination`) + `drawPrismSwitch` + `drawPrismSlider` + Layer 2 프로스티드 시트 + 틴트 리퀴드 글래스 CTA 실렌더링 확인 및 `check-native.mjs` 통과.

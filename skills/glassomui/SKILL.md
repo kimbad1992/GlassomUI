@@ -1,76 +1,59 @@
 ---
 name: glassomui
-description: '웹과 네이티브 앱에 GlassomUI를 적용하거나 검토할 때 사용한다. 웹과 Android에서 Prism, Dew, Tactile의 선택, 유리 불투명도, 조작부와 시트, 배경 굴절과 접근성을 구현한다. Apple에서는 Prism과 공통 디자인 토큰을 사용한다. Use for GlassomUI 4, interactive ripples, refractive surfaces, the web kit, Android Compose, SwiftUI and GLSL.'
+description: '웹과 네이티브 앱에 GlassomUI를 적용하거나 기존 연동을 검토할 때 사용한다. 웹과 Android의 Prism·Dew·Tactile, Apple과 GLSL의 Prism, 유리와 글자의 이동 지연, 중첩 렌더링, 접근성, 실앱 동작과 픽셀 회귀 검사를 다룬다. Use for GlassomUI 4, WebGL, React, Vue, Android Compose, SwiftUI and GLSL integration or verification.'
 ---
 
-# GlassomUI Unified Design System (`v4.0.0`)
+# GlassomUI 4.1.0
 
-요청한 앱의 구조와 기능을 유지하면서 **웹과 네이티브 앱 모두 동일한 GlassomUI 외관·비례·재질을 공유하도록** 공식 디자인 토큰([tokens.json](tokens.json))과 플랫폼별 공식 컴포넌트 키트(웹 `glassomui-all.css`, Android `GlassomComposeKit.kt` + `GlassomScene.java` + `GlassOptics.java`, Apple `GlassomSwiftUIKit.swift` + `GlassomUI.metal`)로 UI를 조립한다. 글자, 아이콘, 입력, 포커스는 평평한 전경에 둔다.
+앱의 기능·문구·데이터·접근성 이름을 유지한다. [공식 토큰](tokens.json)과 [화면 구성 규칙](references/design.md)을 사용한다. 글자, 아이콘, 포커스, 입력은 유리와 같은 요소 안의 평평한 전경에 둔다.
 
-## 적용 순서 (전 플랫폼 조립 우선 규약)
+## 먼저 확인할 사항
 
-1. **공식 번들 내보내기:**
-   - **웹:** `python3 scripts/export.py web <dest>` (`glassomui-all.css`, `glassomui.js`, `glassomui-icons.svg`, `glassomui-tailwind.preset.js`)
-   - **Android (Compose / Views):** `python3 scripts/export.py android <dest>` (`GlassomTokens.java`, `GlassOptics.java`, `GlassomScene.java`, `GlassomComposeKit.kt` — 패키지 `dev.glassomui`)
-   - **Apple (iOS 17+ / macOS 14+):** `python3 scripts/export.py apple <dest>` (`GlassomTokens.swift`, `GlassomUI.swift`, `GlassomUI.metal`, `GlassomSwiftUIKit.swift`)
-   - **독립 GLSL:** `python3 scripts/export.py glsl <dest>` (`glass.frag`)
-2. **루트 마운트 & 실제 광학 엔진 연결:**
-   - **웹:** `glassomui-all.css` + `glassomui.js` 1-Link 연결, `<div class="xg-shell">`에 `GlassomUI.mount(root, options)` 호출. `style`은 `prism`(기본), `dew`, `tactile` 중 하나로 설정한다. [스타일 선택](references/web.md#유리-스타일-고르기)과 [Tactile 마감 및 동작](references/tactile.md)을 참고한다.
-   - **Android Compose:** 화면 루트를 `GlassomBackdrop(glassStyle = style, darkTheme = dark, opacityPercent = opacity)`로 감싸 `GlassomScene` + `GlassOptics`(실제 AGSL `RuntimeShader`)를 자동 바인딩한다. `GlassStyle.Prism`은 기본 22%, `GlassStyle.Dew`와 `GlassStyle.Tactile`은 기본 50%로 시작하고 불투명도는 스타일별로 기억한다. (`GlassOptics.supportsRefraction()` 로그로 하드웨어 AGSL 가동 확인 필수.)
-   - **Android Views:** `GlassomScene`으로 `sharp`/`mist`/`frosted`/`illumination` 4장 셰이더를 생성해 `scene.bindTo(glassOptics)`로 연결한다.
-   - **Apple SwiftUI:** `GlassomPresetBackdrop` 또는 불투명 배경 이미지에 `.glassomUI(...)`와 `.glassomTheme(isDark:brand:)`를 적용한다.
-3. **표준 컴포넌트 & 템플릿 조립 (커스텀 흉내 금지):**
-   - **웹:** [templates/](templates/) 및 [공식 클래스 표](references/design.md#화면을-구성한다-공식-컴포넌트-카탈로그)의 `.xg-*` 조합.
-   - **Android Compose:** `GlassomTopBar`, `GlassomCard`(Layer 1 초투명), `GlassomHeroBanner`, `GlassomPillNav`(Prism `Role.SELECTION` 크리스털 활성 탭), `GlassomButton`(Primary 틴트 리퀴드 글래스 / 카드 위 중첩 버튼 Layer 2 프로스티드), `GlassomIconButton`, `GlassomSegment`, `GlassomChoicePill`, `GlassomQuickTile`, `GlassomSlider`, `GlassomRangeSlider`, `GlassomSwitch`(Prism·Tactile 크리스털 렌즈 또는 Dew 흰색 손잡이), `GlassomInputPill`, `GlassomSheet`(Layer 2 최상단 겹침 `+22%` 프로스티드 시트), `GlassomRow`, `GlassomMeter`, `GlassomBadge`만 조합한다.
-   - **Apple SwiftUI:** `GlassomSwiftUIKit.swift`의 공식 컴포넌트 + `.glassomUI(...)` 조합.
-4. **호스트 기능 연결:** 기존 이벤트, 라우팅, 접근성 이름, 실제 데이터에 연결한다. 예제의 가짜 데이터·사진·내비게이션 문구는 제품에 옮기지 않는다.
-5. **자동 정합성 검증 (필수 게이트):**
-   - **웹:** `node scripts/check-ui.mjs <page>` 통과 + 실렌더링 스크린샷 확인.
-   - **Android / iOS:** `node scripts/check-native.mjs <src-dir>` 통과(가짜 그라데이션·불투명 흰 시트·흰 테두리 링·44dp 미만 칩 자동 차단) + 실구동 스크린샷 확인.
+1. 프로젝트의 실제 실행 경로, 대상 화면, 기존 테스트, 렌더러와 설치된 키트의 위치를 찾는다. 같은 버전에도 배포 후 변경이 있을 수 있어 커밋과 실제 로드된 파일을 기록한다.
+2. 기존 앱이면 변경 전에 같은 환경과 조작으로 기준 화면을 남긴다. 사용자 승인 없이 기준을 교체하거나 디자인 차이에 허용 오차를 주지 않는다. 성능 작업에서 색, 반경, 광학식, 글꼴, 렌더링 배율, 모션을 바꾸지 않는다.
+3. 아래 명령은 이 파일이 있는 폴더에서 실행한다. Python 3.9 이상이 필요하다. Windows에서는 환경에 맞게 `python3`을 `python` 또는 Python 실행 경로로 바꾼다. 기존 프로젝트는 빈 임시 경로에 내보낸 뒤 필요한 파일만 연동한다. 사용자가 수정한 파일을 보존한다.
 
-## 통일성 잠금 규칙 (Allowed vs Forbidden)
+## 웹
 
-스킬을 붙인 모든 웹·네이티브 앱이 **동일한 UI 정체성**을 유지하기 위해 아래 경계를 엄격히 지킨다.
-
-| 구분 | 허용 (Brand Accent Slots & 마운트 옵션) | 금지 (통일성 훼손 항목 — 자동 린터 차단) |
-| --- | --- | --- |
-| **브랜드 컬러·글꼴** | 웹 `--xg-brand-accent[-dark]`, `--xg-brand-progress[-dark]`, `--xg-brand-font` / 네이티브 `GlassomBrandSlots` | **임의의 그라데이션 버튼(`Brush.linearGradient` / `LinearGradient`)**, 카드/버튼 배경색·`--xg-ink`·테두리색 임의 재정의 |
-| **유리 표면 & 모달** | 웹 `GlassomUI.mount` / Android `GlassomBackdrop` + `GlassomSheet` / Apple `.glassomUI(...)` | CSS `backdrop-filter` 중복, **불투명 흰색 다이얼로그(`AlertDialog`/`Dialog`/`Color.White.copy(0.9f)`)**, **흰 테두리 링(`.border(..., Color.White)`)으로 가짜 글래스 흉내** |
-| **컴포넌트 규격** | 공식 `.xg-*` · `GlassomComposeKit` · `GlassomSwiftUIKit` 조합 | **44dp/pt/px 미만 작은 칩·버튼(`26~42dp`)**, 사각 실선 입력창, 카드 안 유리/테두리 3중 중첩, 반경 임의 변경 |
-| **아이콘** | `glassomui-icons.svg` 24종 또는 동일 규격(`viewBox="0 0 24 24"`, `stroke-width: 1.85`) | 이모지 혼용, 선 굵기·크기가 제각각인 아이콘 혼용 |
-
-## 재질과 렌더링
-
-- **라이트 테마의 사진**은 유리 밖에서 원래 색과 밝기를 유지한다. 사진 전체에 흰 막을 덧씌우지 않는다. 유리 안의 깊은 그늘과 사진 위에 직접 올린 글자의 대비를 따로 확인한다.
-- **4도형 풀바디 3D 곡면 (`prismRay` / `tracePane`):** 사각형 카드(`slab`), 둥근 정사각(`squircle`), 캡슐(`capsule`), 원형(`disk`) 각각에 고유한 단조 소프트캡 Snell 굴절을 적용한다.
-- **윤곽선 추적 TIR 테두리 광도파관:** 배경의 밝은 영역과 색을 도형 윤곽을 따라 전도해 테두리를 타고 빛이 번지게 하며, 밝은 파스텔 배경에서는 `pastelGuard`로 백탁을 억제한다. 색수차는 단일 패스(`span ≤ 3.2px`)로 절제한다.
-- **2단 광학 레이어링 (이중 겹침 시 최상단만 프로스티드 글래스):** 1중 기본 유리(카드·도크·상단 버튼)는 `22%` 초투명 리퀴드 글래스를 유지하고, 유리 위에 유리가 겹치는 최상단 요소(모달 `GlassomSheet` / `.xg-sheet`, 카드 위 중첩 버튼)만 자동으로 불투명도를 `+14~22%` 높이고 `9.5dp/px` 프로스티드 글래스로 승격해 시인성과 깊이감을 확보한다.
-- **Prism 크리스털 컨트롤 (`GlassomSwitch` · `GlassomSlider` · `Role.SELECTION`):** 두꺼운 흰 테두리("껍데기")나 오프스크린 블러 비트맵 대신, 외곽 베벨은 맑게 굴절되고 중심부만 은은히 빛나는 Prism 역그라데이션과 `0.46px` 정밀 스페큘러 헤어라인을 쓴다. 토글 스위치는 반투명 크리스털 캡슐 안에서 `sin(π·t)` 탄성 신축으로 이동하며, 슬라이더는 `6.2dp/px` 얇은 벡터 레일을 역굴절 좌표 `q`에서 직접 평가해 선명하게 굴절시킨다.
-- **선명한 라이트 모드 & 가장자리(`d = 0`)까지 균일한 불투명도:** 밝은 테마에서도 `SOFT 2.35px` 맑은 리퀴드 글래스 투과를 유지한다. 사용자 조절 값은 **유리 불투명도** 하나이며 `0~100%` 전 구간이 중앙부터 테두리 끝단(`d = 0`)까지 균일하게 적용된다. 불투명도 변경으로 글자색이나 테마를 뒤집지 않는다.
-- **스크롤과 드래그** 스타일 쓰기와 지오메트리 읽기를 각각 한데 모으고, 스코프 CSS 변수 + `contain: style`, 이중 테마 GPU 캐시, 순수 WebGL 리플 전환을 유지한다. 스크롤·드래그 중 프레임당 `getComputedStyle()`이나 전체 DOM 리플로우, 글자가 있는 판의 배경색 변경, 조작부의 `backdrop-filter`를 유발하지 않는다. 동작 줄이기·투명도 줄이기·강제 색상을 항상 우선한다.
-
-## 실행, 내보내기 및 검증
-
-이 파일이 있는 폴더를 기준으로 Python 3.9+ 표준 라이브러리로 실행한다. 출력은 스킬 원본 밖의 비어 있는 새 경로를 쓴다.
+[웹 적용법](references/web.md)을 확인한다. 새 예제 앱은 **빈 앱 루트에 템플릿부터** 내보낸다. 이미 있는 앱에는 `web` 번들만 필요하다.
 
 ```sh
-python3 scripts/sync_tokens.py --check
-python3 scripts/export.py catalog ../GlassomUI-Catalog.html
-python3 scripts/export.py prism ../GlassomUI-Prism.html
+python3 scripts/export.py templates ../my-app
+python3 scripts/export.py web ../my-app/glass
+node scripts/check-ui.mjs ../my-app/starter-minimal.html
+```
+
+- `glassomui-all.css`와 `glassomui.js` 또는 `glassomui.mjs`를 같은 내보내기에서 사용한다. ES 모듈은 TypeScript 선언을 포함한다. React·Vue·SSR에서는 브라우저에서 DOM 연결 후 한 번 마운트하고 해당 루트를 제거할 때 `destroy()`한다.
+- 구형 Android WebView가 `@layer`를 무시해 버전 토큰과 조작부가 사라지면 [보조 CSS](references/web.md#구형-android-webview)를 검토한다. 실제 호스트의 캔버스 크기와 스위치 양쪽 위치를 확인한다.
+- `GlassomUI.mount(root, {style:'prism'})`의 웹 기본 불투명도는 50이다. 데모는 Prism 22, Dew와 Tactile 50으로 시작한다. 스타일별 값을 따로 기억한다. WebGL 2가 없으면 Canvas 2D에서 Dew는 Prism으로 대체되고 Tactile은 고정 굴절을 쓴다. 실제 `ui.style`, `ui.engine`, `data-xg-render`를 확인한다.
+- 한 화면에 별개 루트가 여러 개면 서로 형제 관계로 둔다. 겹칠 카드는 실제 그릴 순서로 배치한다. CSS로 형제 카드의 앞뒤를 바꾸는 앱에는 필요할 때만 부모에 `data-xg-stack="z-index"`를 지정한다. 독립적인 시트는 루트 안에서 카드 옆에 `data-xg-float`로 둔다. 같은 카드 안에 유리와 흰 테두리를 반복해서 쌓지 않는다.
+- 드래그할 때 판과 글자를 담은 노드의 위치를 함께 갱신한다. DOM 변경, 스크롤, CSS 전환은 자동 감지한다. 앱이 제어하는 Web Animations는 시작·재생 재개·키프레임 교체 직후 `refresh()`로 알린다. `refresh()`는 다음 프레임, `render()`는 즉시 그리기, `invalidate()`는 배경 내용이 바뀔 때 쓴다. 복사 직전에만 필요한 즉시 그리기를 매 프레임 중복 호출하지 않는다.
+- 스크롤할 때만 글자와 유리가 어긋나면 [스크롤되는 영역](references/web.md#문서와-내부-목록을-스크롤할-때)을 먼저 확인한다. 고정 캔버스를 둔 루트는 `data-xg-scroll="viewport"`, 내부 스크롤 요소는 `data-xg-scroll="self"`로 지정한다. 적용 전후를 [휠 검사](references/verification.md#휠-입력으로-확인하기)와 기기별 표시 간격으로 비교한다.
+
+### Tactile 시안
+
+[마감, 입력, 갤러리와 스크롤](references/tactile.md)을 확인한다. 포인터를 움직이면 유리판 전체가 연속으로 휘고, 누르면 그 위치에서 물결이 한 번 퍼진다. 강조 판에 `data-xg-finish="spectrum"`, 사진에 `clear`를 쓴다. 아래 시안에서 실제 판의 스크롤과 3D 영상 굴절을 확인한다.
+
+```sh
 python3 scripts/export.py tactile ../GlassomUI-Tactile.html
 python3 scripts/export.py tactile ../GlassomUI-Gallery.html --view gallery
 python3 scripts/export.py tactile ../GlassomUI-Scroll.html --view scroll
-python3 scripts/export.py catalog ../Tactile-Catalog.html --style tactile
-python3 scripts/export.py demo ../glassomui-demo.html
-python3 scripts/export.py gallery ../STILL.html
-python3 scripts/export.py web ../my-app/glass
-python3 scripts/export.py templates ../my-app/templates
 ```
 
-- **카탈로그 확인:** `GlassomUI-Catalog.html`을 열어 모든 공식 토큰, 4도형, `.xg-*` 컴포넌트, 브랜드 슬롯 전환, 24종 아이콘을 한눈에 확인한다.
-- **Tactile 시안**은 마우스를 움직일 때 판 전체가 연속해서 휘고 누를 때만 물결이 한 번 퍼지는지 확인한다. 강조할 판 하나에 `data-xg-finish="spectrum"`을 붙인다. 사진에는 `clear`, 정보 패널에는 기본 마감을 쓴다. **스크롤**에서 ‘빛의 산책’과 투명 카드가 배경 위를 움직일 때의 굴절을 확인한다. **갤러리**에서 가로세로로 끌어 사진과 재생 중인 영상의 곡면, 두께와 반사광을 확인한다. 3D 갤러리와 예시 영상은 [전용 시안](references/tactile.md)에만 포함된다. 시스템의 동작 줄이기, 고대비, 투명도 줄이기를 우선한다.
-- **자동 검증 게이트:**
-  - `node scripts/check-ui.mjs <target.html>` — 웹 디자인 시스템 토큰 로드, 금지 스타일 부재, 44px 터치 영역, 반경 규격, 데스크톱/모바일 오버플로 `0` 검사.
-  - `node scripts/check-native.mjs <src-dir>` — Android(Kotlin/Java) · Apple(SwiftUI) 네이티브 소스에서 엔진·토큰 연동 여부, 가짜 그라데이션·불투명 흰 시트·흰 테두리 링·44dp/pt 미만 칩 자동 검사.
-  - `REQUIRE_WEBGL=1 node scripts/check.mjs <demo.html>` — WebGL 2 / Canvas 2D 광학 굴절·색수차·증분 갱신(`worst ≤ 1`)·접근성 회귀 검사.
-- **네이티브 플랫폼:** Android는 `GlassomTokens.java` + `GlassOptics.java` + `GlassomScene.java` + `GlassomComposeKit.kt`, SwiftUI는 `GlassomTokens.swift` + `GlassomUI.swift` + `GlassomUI.metal` + `GlassomSwiftUIKit.swift`를 함께 복사해 웹과 동일한 `tokens.json` 수치와 컴포넌트 규격을 공유한다. 자세한 내용은 [웹 적용법](references/web.md), [네이티브 적용법](references/native.md), [광학 규격](references/optics.md)을 참고한다.
+## 네이티브와 독립 렌더러
+
+[네이티브 적용법](references/native.md)에서 플랫폼에 맞는 예제, 좌표와 입력 텍스처를 확인한다. `python3 scripts/export.py android ../android-kit`처럼 대상 하나와 새 경로를 지정한다.
+
+| 내보내기 | 앱에 연결할 항목 | 실제 경로 확인 |
+| --- | --- | --- |
+| `android` | `GlassomBackdrop`과 Compose 키트 또는 `GlassomScene.bindTo(GlassOptics)`를 사용하는 Views. 기본 Prism 22, Dew와 Tactile 50 | 그리기 후 `getLastSurfacePath()`. API 31·32는 비트맵, 33 이상은 지원되는 가속 캔버스에서 AGSL |
+| `apple` | SwiftUI, Metal, 토큰, `GlassomSwiftUIKit`을 같은 앱 타깃에 추가. iOS 17·macOS 14 이상에서 Prism | 실제 빌드와 호스트에서 `.glassomUI(...)` 및 배경 좌표 확인 |
+| `glsl` | Prism용 `glass.frag`, 동일 좌표의 `sharp`, `mist`, `illumination` | 실제 호스트 프로그램의 컴파일, 링크, 텍스처와 출력 확인 |
+
+## 디자인과 검증
+
+- 브랜드 색과 글꼴은 공식 슬롯을 사용한다. 조작 영역은 44px·dp·pt 이상으로 유지한다. [아이콘](assets/web/glassomui-icons.svg)은 24×24, 선 두께 1.85 기준이다. 고대비, 동작 줄이기, 투명도 줄이기와 강제 색상을 우선한다.
+- [광학 규격](references/optics.md)의 네 도형, 윤곽선 반사, 색 분산과 겹침 방식을 유지한다. 라이트 테마의 유리 밖 사진을 보정하거나 유리 위에 불투명 채움, 흰 선, 추가 `backdrop-filter`를 덧대지 않는다. Dew의 곡선 보정은 웹 렌더러에서 처리한다.
+- 실제 앱에서 [검증 설정](references/verification.md)을 만들고 `node scripts/verify-project.mjs --config <설정.json>`을 실행한다. 재현 가능한 테스트 데이터와 안전한 조작을 선택한다. 웹에서는 모든 마운트 루트와 예상 상태, 이동하는 판·글자 쌍을 지정한다. 원본과 같은 상태에서 PNG 전체를 비교하고 겹침 순서 변경, 빠른 반전, 최종 위치, 정지 상태도 확인한다. 각 이동 단계가 고정되고 다른 부분이 움직이지 않으면 `motion.composite`로 [브라우저 합성 화면](references/verification.md#드래그-중-합성-화면)까지 대조한다.
+- 웹의 빠른 점검은 `check-ui.mjs <HTML 또는 URL>`, 네이티브 소스 점검은 `check-native.mjs --platform android <앱 소스 경로>` 또는 `--platform apple`이다. 키트 자체의 회귀 검사에는 `python3 scripts/sync_tokens.py --check`와 `node scripts/check.mjs`를 쓴다.
+- 종료 코드 0은 통과, 1은 실패, 2는 미검증이다(`verify-project.mjs` 기준). 보고서와 실패한 상태, 기준·결과·차이 이미지 경로를 함께 전달한다. 소스 확인, 실구동, 렌더링 10ms, 물리 입력부터 첫 화면 변화까지 10ms, 기기 최대 주사율은 각각 판정한다. 측정하지 못한 항목과 이유를 명시한다.

@@ -4,6 +4,7 @@ import {createRequire} from 'node:module';
 import {resolve, join} from 'node:path';
 import {mkdirSync, writeFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
+import {fitSurface} from './viewport.mjs';
 import {compare} from '../../skills/glassomui/scripts/verify/pixels.mjs';
 
 const [kit, output] = process.argv.slice(2);
@@ -15,6 +16,7 @@ const report = [];
 async function exercise(style, withSwitch, cpu) {
   const id = [style,withSwitch?'control':'plain',cpu?'cpu':'gpu'].join('-');
   const p = await browser.newPage({viewport:{width:720,height:440}});
+  const surfaceSize=await fitSurface(p);
   await p.setContent(`<style>
     body{margin:0;height:980px}main,aside{position:relative;width:360px;height:420px;float:left}
     section{width:330px;height:310px;overflow:auto}article{margin:70px 0 320px 18px;
@@ -121,6 +123,16 @@ async function exercise(style, withSwitch, cpu) {
     await series('css',()=>{});
     card.classList.remove('drift');
     await tick();await tick();
+    // Starting a Web Animation need not change a DOM attribute.
+    const travel=card.animate([{transform:'translateY(0px)'},{transform:'translateY(55px)'}],
+      {duration:320,direction:'alternate',iterations:Infinity,easing:'linear'});
+    ui.refresh();
+    await travel.ready;
+    await tick();
+    await series('waapi',()=>{});
+    travel.cancel();
+    await tick();await tick();
+    record('stopped',0);
     await series('explicit',i=>{
       card.style.translate=(i<=9?i*4:(19-i)*4)+'px 0';
       ui.render();
@@ -136,8 +148,10 @@ async function exercise(style, withSwitch, cpu) {
     const {samples,idle,other}=motion;
     const off=s=>s.text.map((v,i)=>v-s.glass[i]);
     const origin=off(samples[0]);
-    for(const mode of ['script','css','explicit','end']){
+    for(const mode of ['script','css','waapi','stopped','explicit','end']){
       const part=samples.filter(s=>s.mode===mode);
+      if(part.length>1&&new Set(part.map(s=>s.text.join())).size<3)
+        failures.push({name:mode+' did not move'});
       const wrong=part.filter(s=>off(s).some((v,i)=>Math.abs(v-origin[i])>1/256));
       if(wrong.length)failures.push({name:mode+' motion',wrong:wrong.length});
     }
@@ -146,7 +160,7 @@ async function exercise(style, withSwitch, cpu) {
   await p.evaluate(()=>{ui.destroy();second.destroy()});
   assert.equal(await p.locator('[data-xg-root],.xg-surface').count(),0);
   await p.close();
-  report.push({id,failures,motion});
+  report.push({id,surfaceSize,failures,motion});
   console.log(id,JSON.stringify(failures));
 }
 try {
