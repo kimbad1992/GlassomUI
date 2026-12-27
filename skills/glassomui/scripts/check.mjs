@@ -1354,7 +1354,7 @@ async function resting(p, name) {
   });
   assert.deepEqual(idle,{hidden:0,requested:0},'A still page kept drawing: '+name+' '+JSON.stringify(idle));
 }
-async function demoFlow(width,height,mode='',style='') {
+async function demoFlow(width,height,mode='',style='prism') {
   const p=await page(width,height,mode);
   // Load the exact document in memory, even when the browser has a private temp folder.
   await p.goto('about:blank');
@@ -1372,6 +1372,18 @@ async function demoFlow(width,height,mode='',style='') {
   }
   await p.waitForFunction(()=>!document.querySelector('#gallery').disabled);
   assert.equal(await render(),'lens');
+  // A demo may have been exported with --style. Its reset target is that
+  // choice even when this scenario exercises another style after loading.
+  const initial=await q('html').getAttribute('data-initial-style')||'prism';
+  assert.ok(['prism','dew','tactile'].includes(initial),'Invalid initial demo style');
+  const cpu=await q('#app').getAttribute('data-xg-engine')==='canvas2d';
+  const resolved=cpu&&initial==='dew'?'prism':initial;
+  const verifyInitial=async()=>{
+    assert.equal(await q('#app').getAttribute('data-xg-requested-style'),initial);
+    assert.equal(await q('#app').getAttribute('data-xg-style'),resolved);
+    assert.equal(await q(`[data-style=${resolved}]`).getAttribute('aria-pressed'),'true');
+  };
+  await verifyInitial();
   await fit(p,'home');
   await p.waitForFunction(()=>!document.querySelector('.xg-previous'));
   await p.evaluate(()=>Promise.allSettled(document.getAnimations()
@@ -1401,7 +1413,7 @@ async function demoFlow(width,height,mode='',style='') {
     await p.evaluate(()=>window.releaseReadCounter());
   }
   const choose=async()=>{
-    if(!style)return;
+    if(style===resolved)return;
     await click('#settings');
     // Inspect the same event turn. An immediate update() would cancel this transition.
     const wave=await q('[data-style="'+style+'"]').evaluate(button=>{
@@ -1443,7 +1455,7 @@ async function demoFlow(width,height,mode='',style='') {
   assert.equal(await q('#app').getAttribute('data-xg-motion'),'off');
   await click('#reset');
   assert.equal(await q('#glass').inputValue(),'50');
-  assert.equal(await q('#app').getAttribute('data-xg-style'),'prism');
+  await verifyInitial();
   await choose();
   await click('#photo');await fit(p,'photos');
   await click('[data-scene=alpine]');
@@ -1452,7 +1464,7 @@ async function demoFlow(width,height,mode='',style='') {
   assert.equal(await q('#location').textContent(),'설산');
   await q('#poster-haze').focus();
   // Prism bends the bar below its knob. The knob of Dew is opaque at rest.
-  if(!style){
+  if(style==='prism'){
     const profile=await q('#poster-haze').evaluate(trackProfile);
     assert(profile.ok,'Knob seam '+JSON.stringify(profile));
   }
@@ -1474,7 +1486,7 @@ async function demoFlow(width,height,mode='',style='') {
     assert.deepEqual(await palette(),startColors,'Stable controls while changing opacity');
     assert.equal(await ink(),startInk,'Glass text changed color while dragging');
     // A seam measurement needs a straight segment outside the left side of the thumb.
-    if(!style&&line.width*actual/100>34){
+    if(style==='prism'&&line.width*actual/100>34){
       const moved=await q('#poster-haze').evaluate(trackProfile);
       assert(moved.ok,'Moving knob seam at '+actual+'% '+JSON.stringify(moved));
     }
@@ -1490,7 +1502,7 @@ async function demoFlow(width,height,mode='',style='') {
   await p.keyboard.press('Escape');
   assert(!await q('#poster').isVisible());
   await click('[data-go=today]');await fit(p,'tasks');
-  await p.waitForTimeout(style?650:200);await resting(p,'after closing the dialogs and leaving the home page');
+  await p.waitForTimeout(style==='prism'?200:650);await resting(p,'after closing the dialogs and leaving the home page');
   await q('#add input').fill('추가한 할 일');
   await q('#add input').press('Enter');
   await q('#tasks input').last().check();

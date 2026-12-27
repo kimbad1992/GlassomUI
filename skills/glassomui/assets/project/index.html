@@ -174,7 +174,7 @@ window.addEventListener('DOMContentLoaded', () => {
     $('#status').textContent='GlassomUI · '+resolved+' · '+ui.engine+note;
   }
   for(const button of buttons) button.onclick=()=>{
-    if(ui.style!==button.dataset.style)ui.transition({style:button.dataset.style},button);
+    if(ui.requestedStyle!==button.dataset.style)ui.transition({style:button.dataset.style},button);
     sync();
   };
   for(const id of ['prev','next']) $('#'+id).onclick=e=>{

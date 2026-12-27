@@ -74,12 +74,14 @@ function notify(message){
   const notice=$('#notice');notice.textContent=message;notice.hidden=false;
   clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>notice.hidden=true,3000);
 }
-function syncPreferences(from,style=glass.style){
+function syncPreferences(from,style){
   // Dew에는 색 분산이 없다.
-  const gray=route==='lens'&&style!=='dew'&&$('#spectrum').getAttribute('aria-checked')==='false';
+  const gray=route==='lens'&&(style??glass.style)!=='dew'&&$('#spectrum').getAttribute('aria-checked')==='false';
   const options=posterOpen()?{theme:'dark',contrast,motion,background:picture}:
     {theme,contrast:contrast||gray,motion,background:selectedScene()};
-  if(from instanceof Element)glass.transition({...options,style},from);
+  // Changing the scene must not replace a requested Dew style with its Canvas fallback.
+  if(style)options.style=style;
+  if(from instanceof Element)glass.transition(options,from);
   else glass.update(options);
   toggle($('#motion'),motion);toggle($('#contrast'),contrast);
   $('#spectrum').disabled=contrast||fixed.matches;
@@ -103,7 +105,7 @@ function syncStyle(){
   $('#spectrum').closest('.row').hidden=glass.style==='dew';
 }
 all('[data-style]').forEach(button=>button.onclick=()=>{
-  if(button.dataset.style===glass.style)return;
+  if(button.dataset.style===glass.requestedStyle)return;
   syncPreferences(button,button.dataset.style);
 });
 function syncThemeButton(){

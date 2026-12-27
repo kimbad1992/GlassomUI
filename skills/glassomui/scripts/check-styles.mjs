@@ -256,6 +256,17 @@ try {
   const initial=await tab();
   await load(initial,'default/index','prism');
   await initial.close();
+  // On Canvas 2D, implicit fallback and actively choosing Prism look alike.
+  // Only the latter may replace the requested style.
+  const fallback=await tab(mobile,'cpu');
+  await load(fallback,'dew/index','dew','cpu');
+  assert.ok(await fallback.locator('[data-style=dew]').isDisabled());
+  await fallback.locator('#next').click();
+  assert.equal(await fallback.locator('#app').getAttribute('data-xg-requested-style'),'dew');
+  await fallback.locator('[data-style=prism]').click();
+  assert.equal(await fallback.locator('#app').getAttribute('data-xg-requested-style'),'prism');
+  assert.equal(await fallback.locator('#app').getAttribute('data-xg-style'),'prism');
+  await fallback.close();
   for(const style of styles){
     for(const viewport of [desktop,mobile])await project(style,viewport);
     for(const mode of ['gpu','cpu','solid'])await existing(style,mode);
@@ -278,6 +289,22 @@ try {
     if(values.examples)for(const name of ['demo','catalog','gallery']){
       const page=await tab();
       await load(page,style+'/'+name,style);
+      if(name==='demo'){
+        await page.locator('#settings').click();
+        await page.locator('[data-style='+(style==='prism'?'tactile':'prism')+']').click();
+        await page.locator('#reset').click();
+        assert.equal(await page.locator('#app').getAttribute('data-xg-style'),style);
+        assert.equal(await page.locator('#app').getAttribute('data-xg-requested-style'),style);
+        if(style==='dew'){
+          const cpu=await tab(mobile,'cpu');
+          await load(cpu,'dew/demo','dew','cpu');
+          await cpu.locator('#settings').click();
+          await cpu.locator('#reset').click();
+          assert.equal(await cpu.locator('#app').getAttribute('data-xg-style'),'prism');
+          assert.equal(await cpu.locator('#app').getAttribute('data-xg-requested-style'),'dew');
+          await cpu.close();
+        }
+      }
       await page.close();
     }
     if(values.measure)await measure(style);
