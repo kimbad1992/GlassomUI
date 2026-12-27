@@ -10,7 +10,7 @@ import android.os.Build;
 import android.util.Log;
 
 /**
- * GlassomUI 4.0.0 Hardware-Accelerated Optical Engine for Android (API 33+ AGSL RuntimeShader).
+ * GlassomUI 4.1.0 Hardware-Accelerated Optical Engine for Android (API 33+ AGSL RuntimeShader).
  *
  * Supports:
  * 1. 4-shape full-body liquid-glass refraction (Slab, Squircle, Capsule, Circle) + TIR rim waveguides.
@@ -22,7 +22,11 @@ import android.util.Log;
  */
 public final class GlassOptics {
     public enum Role { PANE, SELECTION, KNOB, DOCK }
+    /** Last non-empty surface draw since binding the scene, separate from AGSL capability. */
+    public enum SurfacePath { NONE, SOLID_UNREADY, SOLID_REDUCED, BITMAP, AGSL }
 
+    private SurfacePath surfacePath = SurfacePath.NONE;
+    public SurfacePath getLastSurfacePath() { return surfacePath; }
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final float density;
     private Engine engine;
@@ -60,6 +64,7 @@ public final class GlassOptics {
             engine.sources(sharp, mist, this.frosted, illumination == null ? mist : illumination);
         }
         ready = true;
+        surfacePath = SurfacePath.NONE;
     }
 
     /** Backwards-compatible draw (Layer 1 crystal liquid glass, untinted). */
@@ -69,7 +74,7 @@ public final class GlassOptics {
     }
 
     /**
-     * Full GlassomUI 4.0.0 surface draw supporting 2-tier frosted layering (frostLevel 0..1)
+     * Full GlassomUI 4.1.0 surface draw supporting 2-tier frosted layering (frostLevel 0..1)
      * and Optical Tinted Liquid Glass (tintColor + tintAlpha 0..1).
      * Radius in canvas pixels (0 = full capsule). Foreground labels come after draw().
      */
@@ -92,6 +97,7 @@ public final class GlassOptics {
         paint.setAlpha(255);
         paint.setShader(null);
         if (reduceTransparency || !ready) {
+            surfacePath = reduceTransparency ? SurfacePath.SOLID_REDUCED : SurfacePath.SOLID_UNREADY;
             if (tintA > 0.35f) {
                 paint.setColor(0xFF000000 | (tintColor & 0x00FFFFFF));
             } else {
@@ -99,7 +105,9 @@ public final class GlassOptics {
             }
         } else if (engine != null && canvas.isHardwareAccelerated()) {
             paint.setShader(engine.bind(canvas, bounds, density, r, amount, frost, tintColor, tintA, role, highContrast, !darkInk, dew));
+            surfacePath = SurfacePath.AGSL;
         } else {
+            surfacePath = SurfacePath.BITMAP;
             final boolean nested = role == Role.SELECTION || role == Role.KNOB;
             paint.setShader(nested || (amount == 0 && frost == 0) ? sharp : (frost > 0.25f ? frosted : mist));
             canvas.drawRoundRect(bounds, r, r, paint);

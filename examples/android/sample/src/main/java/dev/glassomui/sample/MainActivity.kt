@@ -32,6 +32,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
@@ -111,9 +112,11 @@ private fun ComponentActivity.GlassDemo() {
         wallpaper = photo,
     ) {
         val backdrop = LocalGlassomBackdrop.current
-        LaunchedEffect(backdrop?.sceneRevision) {
+        LaunchedEffect(backdrop?.sceneRevision, style) {
             if (backdrop != null && backdrop.scene.isReady) {
-                Log.i("GlassomUI", "AGSL=${backdrop.optics.supportsRefraction()} error=${backdrop.optics.lastError}")
+                withFrameNanos { }
+                Log.i("GlassomUI", "AGSL=${backdrop.optics.supportsRefraction()} error=${backdrop.optics.lastError}" +
+                    " surface=${backdrop.optics.lastSurfacePath} style=$style rev=${backdrop.sceneRevision}")
             }
         }
         BoxWithConstraints(Modifier.fillMaxSize().navigationBarsPadding()) {

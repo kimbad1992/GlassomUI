@@ -52,6 +52,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -95,13 +96,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * GlassomUI 4.0.0 Official Jetpack Compose Design System Kit.
+ * GlassomUI 4.1.0 Official Jetpack Compose Design System Kit.
  *
  * Assembly-First Lock:
  * - Wrap every screen in [GlassomBackdrop]. It automatically creates and binds [GlassomScene]
@@ -265,30 +271,62 @@ fun GlassomBackdrop(
     }
     var sizePx by remember { mutableStateOf(Pair(0, 0)) }
 
+    // Each request owns its mailbox. Even if a previous build finishes just as
+    // a new request arrives, its result cannot be published by this composition.
+    val builder = remember { Mutex() }
+    val pending = remember(state, sizePx, darkTheme, wallpaper, preset) {
+        mutableStateOf<GlassomScene?>(null)
+    }
+    // A replacement may leave composition between completion on Main and
+    // publication in SideEffect. Release only the unpublished, private scene.
+    // Published bitmaps belong to the display list and are detached below.
+    DisposableEffect(pending) {
+        onDispose { pending.value?.release() }
+    }
+    val completed = pending.value
+    val shownDark = if (completed != null || !state.scene.isReady) darkTheme else state.darkTheme
     state.glassStyle = glassStyle
-    state.darkTheme = darkTheme
+    state.darkTheme = shownDark
     state.opacityPercent = opacityPercent.coerceIn(0, 100)
     state.highContrast = highContrast
     state.reduceTransparency = reduceTransparency
 
-    LaunchedEffect(state, sizePx, darkTheme, wallpaper, preset) {
+    LaunchedEffect(pending) {
         val (w, h) = sizePx
-        if (w > 0 && h > 0) {
-            if (wallpaper != null && !wallpaper.isRecycled) {
-                state.scene.buildFromBitmap(w, h, wallpaper, !darkTheme)
-            } else {
-                state.scene.buildPreset(w, h, preset, !darkTheme)
+        if (w <= 0 || h <= 0) return@LaunchedEffect
+        // Bound peak working memory during rapid photo/theme/size changes.
+        builder.withLock {
+            val scene = GlassomScene(density)
+            try {
+                withContext(Dispatchers.Default) {
+                    if (wallpaper != null && !wallpaper.isRecycled) {
+                        scene.buildFromBitmap(w, h, wallpaper, !darkTheme)
+                    } else {
+                        scene.buildPreset(w, h, preset, !darkTheme)
+                    }
+                }
+                ensureActive()
+                pending.value = scene
+            } finally {
+                if (pending.value !== scene) scene.release()
             }
-            state.scene.bindTo(state.optics)
-            state.sceneRevision++
         }
     }
 
-    DisposableEffect(state) {
-        onDispose { state.scene.release() }
+    // Install the scene with its palette after a successful composition, before
+    // drawing. No worker thread touches the visible bitmaps or RuntimeShader.
+    if (completed != null) SideEffect {
+        state.scene.takePrepared(completed)
+        state.scene.bindTo(state.optics)
+        state.sceneRevision++
+        pending.value = null
     }
 
-    val palette = remember(darkTheme, brand) { GlassomPalette.of(darkTheme, brand) }
+    DisposableEffect(state) {
+        onDispose { state.scene.detach() }
+    }
+
+    val palette = remember(shownDark, brand) { GlassomPalette.of(shownDark, brand) }
 
     CompositionLocalProvider(
         LocalGlassomPalette provides palette,

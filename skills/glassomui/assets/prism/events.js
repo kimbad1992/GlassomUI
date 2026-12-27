@@ -20,12 +20,18 @@ function scaleWatch(){
   dpr.addEventListener('change',()=>{resize();scaleWatch()},{once:true});
 }
 scaleWatch();
-canvas.addEventListener('webglcontextlost',e=>{
-  e.preventDefault();lost=true;renderer=null;snap();runNow();
-});
-canvas.addEventListener('webglcontextrestored',()=>{
-  lost=false;context=null;renderer=null;changed=true;runNow();queue();
-});
+function watchContext(el){
+  const active=()=>el===canvas||el===alternate;
+  el.addEventListener('webglcontextlost',e=>{
+    if(!active())return;
+    e.preventDefault();lost=true;renderer=null;snap();runNow();
+  });
+  el.addEventListener('webglcontextrestored',()=>{
+    if(!active())return;
+    replacePainter();
+    lost=false;changed=true;runNow();queue();
+  });
+}
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){
     if(frameId)cancelAnimationFrame(frameId);frameId=0;snap();
@@ -173,28 +179,33 @@ range.addEventListener('input',()=>{
 scenes.forEach((button,i)=>button.addEventListener('click',()=>{
   if(i===3){file.value='';file.click();return;}
   if(model.wall!==i)requestPhoto(i);
+  else if(ready)opRequest++; // Cancel a pending decode when returning to the current photo.
 }));
 file.addEventListener('change',async()=>{
   const f=file.files?.[0];if(!f)return;
-  const old=catalogue[3];
+  const old=catalogue[3],id=++opRequest;
   let source;
   try{
     const im=new Image();source=URL.createObjectURL(f);im.src=source;
     await im.decode();
+    if(id!==opRequest)return;
     if(!im.naturalWidth||!im.naturalHeight)throw Error();
     const limitPx=context?context.getParameter(context.MAX_TEXTURE_SIZE):8192;
     if(Math.max(im.naturalWidth,im.naturalHeight)>limitPx){
       $('.pg-name').textContent='최대 '+limitPx+'px';
-      URL.revokeObjectURL(source);return;
+      return;
     }
-    catalogue[3]=im;pan[3]=null;
-    if(await requestPhoto(3)){
+    pan[3]=null;
+    if(await requestPhoto(3,im)){
+      catalogue[3]=im;
       if(old)URL.revokeObjectURL(old.src);
       scenes[3].style.backgroundImage='url('+source+')';
+      source=null;
     }
   }catch{
+    if(id===opRequest)$('.pg-name').textContent='사진을 열 수 없어요';
+  }finally{
     if(source)URL.revokeObjectURL(source);
-    $('.pg-name').textContent='사진을 열 수 없어요';
   }
 });
 statusButton.addEventListener('click',e=>{if(!suppress(statusButton,e))showSheet(true)});

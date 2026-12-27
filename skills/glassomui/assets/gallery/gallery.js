@@ -72,7 +72,6 @@ let px=.62,py=.24;
 function place(){
   lens.style.left=Math.round(px*(stage.clientWidth-lens.offsetWidth))+'px';
   lens.style.top=Math.round(py*(stage.clientHeight-lens.offsetHeight))+'px';
-  ui?.refresh();
 }
 function move(dx,dy){
   px=clamp(px+dx/Math.max(1,stage.clientWidth-lens.offsetWidth));

@@ -49,7 +49,7 @@ function glassGPU(canvas,gl){
   gl.enable(gl.SCISSOR_TEST);
   const max=gl.getParameter(gl.MAX_TEXTURE_SIZE);
   let W=-1,H=-1,sx=1,sy=1,photo=null,version=-1,rebuilds=0,frames=0;
-  let lastUV='',lastPlates='',lastCard=null;
+  let lastUV='',lastPlates='',lastCard=null,controls='';
   function dimensions(g){
     const px=Math.min(g.dpr,max/Math.max(g.w,g.h));
     W=canvas.width=Math.round(g.w*px);H=canvas.height=Math.round(g.h*px);
@@ -69,10 +69,10 @@ function glassGPU(canvas,gl){
     }
     version=-1;
   }
-  function upload(im){
+  function upload(im,source=im){
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,wall);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
-    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,im);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,source);
     gl.generateMipmap(gl.TEXTURE_2D);
     photo=im;version=-1;
   }
@@ -90,7 +90,7 @@ function glassGPU(canvas,gl){
     prog.f('highContrast',s.more);
     prog.f('edge',s.shine);
   }
-  function prepare(g,s){
+  function prepare(g,s,onlyControls){
     const p=first;
     gl.bindFramebuffer(gl.FRAMEBUFFER,matte);
     p.use();sharedUniforms(p,s);
@@ -109,12 +109,14 @@ function glassGPU(canvas,gl){
     const entire=version<0||lastUV!==wallKey;
     // A moving card invalidates only the previous footprint and the new one.
     if(entire)paint(-1,null,0,0,0,g.h);
-    else if(lastCard)paint(-1,lastCard,0,30);
+    else if(!onlyControls&&lastCard)paint(-1,lastCard,0,30);
     if(entire||glassKey!==lastPlates){
+      controls='';
       paint(2,g.sun,g.sun[3],29,-14,y1);
       paint(1,g.dock,g.navRound,29,y2,g.h+20);
     }
     lastUV=wallKey;lastPlates=glassKey;
+    if(onlyControls){gl.bindFramebuffer(gl.FRAMEBUFFER,null);return}
     lastCard=(s.popup>0?g.modal:g.box).slice();
     if(s.popup>0){
       p.f('depth',s.depth*(1.+.33*Math.sin(Math.PI*s.popup)));
@@ -124,11 +126,41 @@ function glassGPU(canvas,gl){
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);
     version=s.revision;rebuilds++;
   }
+  // Store the finished controls in the selected day or night texture.
+  // Card updates are scissored at least six CSS pixels away from them.
+  // Copy only the two rectangles originally drawn by the overlay shader.
+  function remember(box){
+    const left=Math.max(0,Math.floor((box[0]-box[2])*sx));
+    const right=Math.min(W,Math.ceil((box[0]+box[2])*sx));
+    const top=Math.max(0,Math.floor((box[1]-box[3])*sy));
+    const bottom=Math.min(H,Math.ceil((box[1]+box[3])*sy));
+    if(right>left&&bottom>top)
+      gl.blitFramebuffer(left,H-bottom,right,H-top,left,H-bottom,right,H-top,gl.COLOR_BUFFER_BIT,gl.NEAREST);
+  }
   function draw(g,s){
     const k=Math.min(g.dpr,max/Math.max(g.w,g.h));
     if(W!==Math.round(g.w*k)||H!==Math.round(g.h*k))dimensions(g);
     if(photo!==s.img)upload(s.img);
-    if(version!==s.revision)prepare(g,s);
+    const stable=(s.t===0||s.t===1)&&s.popup===0;
+    const next=stable&&s.stillControls&&sy>=.5&&g.dock[1]-g.dock[3]>g.sun[1]+g.sun[3]+12?
+      [s.t,s.arc,g.navRound,...g.tab].join('/'):'';
+    // Rebuild both clean plates before sampling them for any transition.
+    const restore=controls&&controls!==next;
+    if(restore)lastPlates='';
+    const reuse=version===s.revision;
+    if(!reuse||restore)prepare(g,s,reuse);
+    if(stable){
+      area();
+      // On a cache hit the blit is the first write to a discarded back
+      // buffer. Initialize it before the blit, not on the first overlay draw.
+      if(reuse)gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER,matte);
+      gl.readBuffer(gl.COLOR_ATTACHMENT0+s.t);
+      gl.blitFramebuffer(0,0,W,H,0,0,W,H,gl.COLOR_BUFFER_BIT,gl.NEAREST);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER,null);
+      // The blit already includes both fixed controls.
+      if(controls){frames++;return}
+    }
     const p=second;
     p.use();sharedUniforms(p,s);
     p.f('bendScale',s.depth);
@@ -138,14 +170,18 @@ function glassGPU(canvas,gl){
     const drawPart=(task,rect,pad)=>{
       p.i('task',task);area(rect,pad);gl.drawArrays(gl.TRIANGLES,0,3);
     };
-    if((s.t===0||s.t===1)&&s.popup===0){
-      area();gl.bindFramebuffer(gl.READ_FRAMEBUFFER,matte);
-      gl.readBuffer(gl.COLOR_ATTACHMENT0+s.t);
-      gl.blitFramebuffer(0,0,W,H,0,0,W,H,gl.COLOR_BUFFER_BIT,gl.NEAREST);
-      gl.bindFramebuffer(gl.READ_FRAMEBUFFER,null);
-    }else drawPart(0);
+    if(!stable)drawPart(0);
     drawPart(1,g.sun,0);
     drawPart(2,g.dock,0);
+    if(next){
+      area();
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,matte);
+      gl.drawBuffers(s.t?[gl.NONE,gl.COLOR_ATTACHMENT1]:[gl.COLOR_ATTACHMENT0]);
+      remember(g.sun);remember(g.dock);
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,null);
+      controls=next;
+    }
     if(s.appearance){
       p.rect('bar',g.bar);p.f('barSize',g.thumb);p.f('opacityValue',s.alpha);
       drawPart(3,g.bar,g.thumb*.65);
@@ -155,5 +191,5 @@ function glassGPU(canvas,gl){
     });
     frames++;
   }
-  return {draw,info:()=>({kind:'WebGL2',frames,rebuilds,width:W,height:H})};
+  return {draw,upload,dimensions,info:()=>({kind:'WebGL2',frames,rebuilds,width:W,height:H})};
 }

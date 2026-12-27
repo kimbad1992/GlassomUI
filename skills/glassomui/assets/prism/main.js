@@ -2,7 +2,8 @@
 'use strict';
 const root=document.getElementById('prism-glassom');
 const $=s=>root.querySelector(s),all=s=>[...root.querySelectorAll(s)];
-const canvas=$('.pg-art'), view=$('.pg-view'), deck=$('.pg-deck'), dock=$('.pg-nav');
+const view=$('.pg-view'), deck=$('.pg-deck'), dock=$('.pg-nav');
+let canvas=$('.pg-art'), alternate=null;
 const grip=$('.pg-grip'), solar=$('.pg-sun'), slots=all('.pg-nav button'), pages=all('.pg-pane');
 const scenes=all('.pg-scenes button'),devices=all('.pg-switches button'),file=$('.pg-upload');
 const range=$('.pg-fader input'),fader=$('.pg-fader'), readout=$('.pg-readout output');
@@ -132,18 +133,26 @@ function imageRect(){
   photos.style.backgroundPosition=pct(anchor[0]*100)+' '+pct(anchor[1]*100);
   revision++;
 }
-async function requestPhoto(index){
-  const id=++opRequest,im=catalogue[index];
+async function requestPhoto(index,decoded){
+  const id=++opRequest,im=decoded||catalogue[index];
   if(!im)return false;
+  let bitmap;
   try{
-    await im.decode();
+    if(!decoded)await im.decode();
     if(id!==opRequest)return false;
+    // Only the bundled, opaque photos have a verified bitmap conversion.
+    // Keep the original image path for uploads with user color/alpha data.
+    if(index<surfaces.length&&!flat.matches&&!lost&&typeof createImageBitmap==='function'&&
+        (alternate||!renderer&&fractionalSize(root.offsetWidth,root.offsetHeight,devicePixelRatio))){
+      try{bitmap=await createImageBitmap(im)}catch{}
+      if(id!==opRequest)return false;
+    }
     const next=!!model.img;
     model.wall=index;model.img=im;
     photos.style.backgroundImage='url('+im.src+')';
     updateControls();clearMirror();ready=true;imageRect();
     if(!next)changed=true;
-    paint();
+    paint(bitmap);
     root.setAttribute('data-ready','');
     return true;
   }catch(e){
@@ -153,7 +162,7 @@ async function requestPhoto(index){
       if(!ready&&index!==0)return requestPhoto(0);
     }
     return false;
-  }
+  }finally{bitmap?.close()}
 }
 function geometry(){
   const bounds=root.getBoundingClientRect(),w=bounds.width,h=bounds.height;
@@ -198,18 +207,28 @@ function geometry(){
   changed=false;
   return true;
 }
+// A move can also arrive inside a host rAF, after our callback. A one-shot
+// size observation gives that move a chance to join the current paint. Most
+// inputs arrive earlier and the normal rAF consumes the entire burst.
+let pendingPlace=false;
+const lateMove=typeof ResizeObserver==='function'?new ResizeObserver(()=>{
+  lateMove.disconnect();
+  if(pendingPlace&&frameId&&!document.hidden)runNow();
+}):null;
 function place(x,y){
   g.box[0]=x;g.box[1]=y;
   g.bar[0]=x+g.off[0];g.bar[1]=y+g.off[1];
-  put(deck,x-g.box[2],y-g.box[3]);
-  if(shadow)put(shadow.querySelector('.pg-deck'),x-g.box[2],y-g.box[3]);
+  pendingPlace=true;
   revision++;
 }
 function moveTo(x,y,save=true){
   const [X,Y]=g.extent;
   x=clamp(x,...X);y=clamp(y,...Y);
   if(save)where[+studyMode]=[X[0]===X[1]?.5:(x-X[0])/(X[1]-X[0]),Y[0]===Y[1]?.5:(y-Y[0])/(Y[1]-Y[0])];
-  if(x!==g.box[0]||y!==g.box[1]){place(x,y);queue();}
+  if(x!==g.box[0]||y!==g.box[1]){
+    place(x,y);queue();
+    lateMove?.observe(deck);
+  }
 }
 function lensRect(){
   const [cx,cy,hw,hh]=g.dock,w=(hw*2-12)*.25;
@@ -228,17 +247,83 @@ function popupRect(){
 }
 @@GLASS_GPU@@
 @@GLASS_CPU@@
+// At fractional device sizes Chromium samples a regular canvas and a
+// low-latency surface differently. Keep the original sampling on that path,
+// but draw into a hidden surface. Its visibility and the text position are
+// committed together. Never draw the scene twice in a frame.
+function pairedPainter(first,second){
+  let front=alternate,back=canvas,loaded=null;
+  return {draw(g,s,bitmap){
+    // Initializing the second wall lazily decodes the entire photo during
+    // the first drag. Share one source and release it after both uploads.
+    if(loaded!==s.img){
+      // Validate both framebuffers before queuing the texture uploads.
+      // Otherwise the first pointer move waits for a full GPU round trip.
+      if(!loaded){first.dimensions(g);second.dimensions(g)}
+      first.upload(s.img,bitmap);
+      second.upload(s.img,bitmap);
+      loaded=s.img;
+    }
+    (back===canvas?first:second).draw(g,s);
+    front.style.visibility='hidden';
+    back.style.visibility='visible';
+    const was=front;front=back;back=was;
+  }};
+}
+function fractionalSize(w,h,dpr){
+  return !Number.isInteger(w*dpr)||!Number.isInteger(h*dpr);
+}
+function replacePainter(){
+  const old=[canvas,alternate],next=canvas.cloneNode(false);
+  next.style.removeProperty('visibility');
+  canvas.replaceWith(next);alternate?.remove();
+  canvas=next;alternate=null;context=renderer=null;
+  for(const el of old)el?.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+}
 function setupPainter(){
-  if(renderer||flat.matches||lost)return;
+  if(flat.matches||lost||renderer?.cpu)return;
+  const fractional=fractionalSize(g.w,g.h,g.dpr);
+  // Avoid recreating the contexts while a window is being resized.
+  if(renderer){
+    if((fractional&&!renderer.fractional)||(!fractional&&alternate&&Number.isInteger(g.dpr)))replacePainter();
+    else return;
+  }
   try{
-    context=canvas.getContext('webgl2',{alpha:false,depth:false,stencil:false,antialias:false,desynchronized:true,powerPreference:'default'});
-    if(context)renderer=glassGPU(canvas,context);
-    else renderer=glassCPU(canvas);
+    // WebKit can expose the previous backing image when a drag ends.
+    const retain=/AppleWebKit\//.test(navigator.userAgent)&&!/Chrom(e|ium)\//.test(navigator.userAgent);
+    const options={alpha:false,depth:false,stencil:false,antialias:false,
+      preserveDrawingBuffer:retain,powerPreference:'default'};
+    context=canvas.getContext('webgl2',{...options,desynchronized:fractional});
+    if(!context){renderer=glassCPU(canvas);return}
+    if(fractional&&context.getContextAttributes()?.desynchronized){
+      const next=canvas.cloneNode(false);
+      const other=next.getContext('webgl2',{...options,desynchronized:true});
+      if(other){
+        alternate=next;
+        alternate.style.visibility='hidden';canvas.after(alternate);
+        watchContext(alternate);
+        renderer=pairedPainter(glassGPU(canvas,context),glassGPU(alternate,other));
+      }else{
+        replacePainter();
+        context=canvas.getContext('webgl2',options);
+      }
+    }
+    if(!context){renderer=glassCPU(canvas);return}
+    watchContext(canvas);
+    renderer??=glassGPU(canvas,context);
+    renderer.fractional=fractional;
   }catch(e){console.warn(e);lost=true;}
 }
-function paint(){
+function paint(bitmap){
   if(!ready||!model.img)return;
   if(changed||!g){clearMirror();if(!geometry())return;}
+  if(pendingPlace){
+    lateMove?.disconnect();
+    pendingPlace=false;
+    const x=g.box[0]-g.box[2],y=g.box[1]-g.box[3];
+    put(deck,x,y);
+    if(shadow)put(shadow.querySelector('.pg-deck'),x,y);
+  }
   setupPainter();
   const arc=lerp(-31,g.maxDist+35,smooth(clamp((t-.122)/.337)));
   lensRect();popupRect();
@@ -259,8 +344,10 @@ function paint(){
       const s={img:model.img,t,arc,revision,popup,alpha:model.opacity/100,
         split:contrast.matches||studyMode&&!model.separate?0:.5,
         study:studyMode,inspection,appearance:model.tab===2,more:+contrast.matches,
+        // Re-sampling restored plates can change low bits on paired surfaces.
+        stillControls:!alternate&&model.tab===0&&!timeLine&&!slotLine&&!sheetLine&&!transitionLine,
         depth:1,shine:.92,units,group:model.tab===1,enter:transitionLine?smooth(clamp((transitionLine.u-.7)/.30)):1};
-      renderer.draw(g,s);
+      renderer.draw(g,s,bitmap);
     }catch(e){console.warn(e);lost=true;}
   }
   root.toggleAttribute('data-surface',!!renderer&&!lost&&!flat.matches);

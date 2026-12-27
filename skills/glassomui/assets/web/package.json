@@ -1,0 +1,6 @@
+{
+  "version": "4.1.0",
+  "private": true,
+  "type": "commonjs",
+  "sideEffects": ["./glassomui.js", "./*.css"]
+}

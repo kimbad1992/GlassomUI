@@ -1,9 +1,10 @@
-/** GlassomUI 4.0.0 | 실제 배경, 굴절 유리, 전경을 별도 레이어에서 합성한다.
+/** GlassomUI 4.1.0 | 실제 배경, 굴절 유리, 전경을 별도 레이어에서 합성한다.
  * 의존성과 네트워크 요청 없음. DOM이 준비된 뒤 GlassomUI.mount(root, options).
  * 공개 API와 적용 예시는 references/web.md 및 assets/demo/를 참조한다.
  */
 (function (global) {
 'use strict';
+if (!global) return; // ESM imports during server rendering have no DOM.
 const instances = new WeakMap();
 let sequence = 0;
 const ns = 'http://www.w3.org/2000/svg';
@@ -1100,6 +1101,30 @@ function flatInset(width,height,r) {
   return band+Math.max(0,r-band)*(1-Math.SQRT1_2);
 }
 
+// Nearly coincident panes expose a narrow rim. Extend the inner rectangle
+// into the two axial strips guaranteed to be inside the rounded corners.
+// Keep a full pixel clear of the partial coverage band (0.86 px).
+function paintExposedRim(draw,next,res,radius,inset,x,y,x2,y2,t,b){
+  const row=(a,z,pad)=>{
+    if(z<=a)return;
+    const l=Math.max(x,Math.ceil(next.left*res+pad));
+    const r=Math.min(x2,Math.floor(next.right*res-pad));
+    if(r<=l){draw({x,x2,y:a,y2:z});return}
+    if(l>x)draw({x,y:a,x2:l,y2:z});
+    if(r<x2)draw({x:r,x2,y:a,y2:z});
+  };
+  const top=Math.max(y,Math.ceil(next.top*res+1));
+  const bottom=Math.min(y2,Math.floor(next.bottom*res-1));
+  if(top>y)draw({x,y,x2,y2:top});
+  if(bottom<y2)draw({x,y:bottom,x2,y2});
+  row(top,t,radius+1);row(b,bottom,radius+1);
+  const core=Math.max(t,Math.ceil(next.top*res+radius+1));
+  const end=Math.min(b,Math.floor(next.bottom*res-radius-1));
+  if(core<end){
+    row(t,core,inset);row(core,end,1);row(end,b,inset);
+  }else row(t,b,inset);
+}
+
 const ramp=(lo,hi,x)=>{
   const t=Math.max(0,Math.min(1,(x-lo)/(hi-lo)));
   return t*t*(3-2*t);
@@ -1209,10 +1234,10 @@ const RasterLens=(()=>{
    }
    if(!partial)pix.set(scene);
  }
- function restore({x,y,x2,y2}){
+ function restore({x,y,x2,y2},from=scene){
    for(let row=y;row<y2;row++){
      const start=4*(row*W+x);
-     pix.set(scene.subarray(start,start+4*(x2-x)),start);
+     pix.set(from.subarray(start,start+4*(x2-x)),start);
    }
  }
  const mid=[0,0,0],red=[0,0,0],blue=[0,0,0],envOut=[0,0,0],envL1=[0,0,0],envR1=[0,0,0],envL2=[0,0,0],envR2=[0,0,0],envL=[0,0,0],envR=[0,0,0],glow=[0,0,0],halo=[0,0,0],rimTint=[1,1,1];
@@ -1234,7 +1259,23 @@ const RasterLens=(()=>{
    const ix=x|0,iy=y|0,fx=x-ix,fy=y-iy;
    const a=4*(iy*W+ix),b=ix===W-1?a:a+4,d=iy===H-1?a:a+4*W,e=d+b-a;
    const tl=(1-fx)*(1-fy)/255,tr=fx*(1-fy)/255,bl=(1-fx)*fy/255,br=fx*fy/255;
-   for(let i=0;i<3;i++)out[i]=src[a+i]*tl+src[b+i]*tr+src[d+i]*bl+src[e+i]*br;
+   out[0]=src[a]*tl+src[b]*tr+src[d]*bl+src[e]*br;
+   out[1]=src[a+1]*tl+src[b+1]*tr+src[d+1]*bl+src[e+1]*br;
+   out[2]=src[a+2]*tl+src[b+2]*tr+src[d+2]*bl+src[e+2]*br;
+ }
+ const rimC=[0,0,0];
+ function scoreOf(c){
+   const sat=Math.max(c[0],c[1],c[2])-Math.min(c[0],c[1],c[2]);
+   const diff=Math.max(Math.abs(c[0]-mid[0]),Math.abs(c[1]-mid[1]),Math.abs(c[2]-mid[2]));
+   return sat*.85+luma(c)*.72+diff*1.65;
+ }
+ function sampleContour(out,qx,qy,field,cx,cy,ratio){
+   const {coreX,coreY}=field;
+   const ccx=clamp(qx,-coreX,coreX),ccy=clamp(qy,-coreY,coreY);
+   const vx=qx-ccx,vy=qy-ccy;
+   const vl=vx===0?Math.abs(vy):vy===0?Math.abs(vx):Math.hypot(vx,vy);
+   const rx=vl>.001?ccx+vx*(field.r/vl):qx,ry=vl>.001?ccy+vy*(field.r/vl):qy;
+   sample(environment,out,cx+rx*ratio,cy+ry*ratio);
  }
   // Contour-sliding 2-stage TIR rim waveguide + delicate 1-pass chromatic dispersion (matches WebGL2).
   function probeRim(resObj,rgb,opt,field,d,ratio,power,veil,x,y,cx,cy,ox,oy,u,v,nx,ny,axDir,ayDir){
@@ -1242,33 +1283,18 @@ const RasterLens=(()=>{
    const signOut=(rnX*nx+rnY*ny)<0?-1:1;
    const oX=rnX*signOut,oY=rnY*signOut,tX=-oY,tY=oX;
    const wrapCurve=ramp(.06,.85,opt.turn);
-   const rC=Math.max(18,field.r);
-   const coreX=Math.max(0,field.w-field.r),coreY=Math.max(0,field.h-field.r);
-   const probeR=clamp(.42*field.r+8,10,34)*ratio;
+   const {rC,probeR,compactScale}=field;
    const arc1=clamp((.38+.42*wrapCurve)*rC,18,44);
    const arc2=clamp((.85+.85*wrapCurve)*rC,42,158);
    const drop1=Math.min(rC*.30,wrapCurve*arc1*.22);
    const drop2=Math.min(rC*.46,wrapCurve*arc2*.30);
    const axLoc=ox/ratio,ayLoc=oy/ratio;
-   function sampleContour(out,stepX,stepY){
-     const qx=axLoc+stepX,qy=ayLoc+stepY;
-     const ccx=clamp(qx,-coreX,coreX),ccy=clamp(qy,-coreY,coreY);
-     const vx=qx-ccx,vy=qy-ccy,vl=Math.hypot(vx,vy);
-     const rx=vl>.001?ccx+vx*(field.r/vl):qx,ry=vl>.001?ccy+vy*(field.r/vl):qy;
-     sample(environment,out,cx+rx*ratio,cy+ry*ratio);
-   }
    sample(environment,envOut,x+oX*probeR,y+oY*probeR);
-   sampleContour(envL1,tX*arc1+oX*(3-drop1),tY*arc1+oY*(3-drop1));
-   sampleContour(envR1,-tX*arc1+oX*(3-drop1),-tY*arc1+oY*(3-drop1));
-   sampleContour(envL2,tX*arc2+oX*(3-drop2),tY*arc2+oY*(3-drop2));
-   sampleContour(envR2,-tX*arc2+oX*(3-drop2),-tY*arc2+oY*(3-drop2));
+   sampleContour(envL1,axLoc+(tX*arc1+oX*(3-drop1)),ayLoc+(tY*arc1+oY*(3-drop1)),field,cx,cy,ratio);
+   sampleContour(envR1,axLoc+(-tX*arc1+oX*(3-drop1)),ayLoc+(-tY*arc1+oY*(3-drop1)),field,cx,cy,ratio);
+   sampleContour(envL2,axLoc+(tX*arc2+oX*(3-drop2)),ayLoc+(tY*arc2+oY*(3-drop2)),field,cx,cy,ratio);
+   sampleContour(envR2,axLoc+(-tX*arc2+oX*(3-drop2)),ayLoc+(-tY*arc2+oY*(3-drop2)),field,cx,cy,ratio);
    const sx=x-opt.x*ratio,sy=y-opt.y*ratio;
-   sample(sharp,mid,sx,sy);
-   const scoreOf=c=>{
-     const sat=Math.max(c[0],c[1],c[2])-Math.min(c[0],c[1],c[2]);
-     const diff=Math.max(Math.abs(c[0]-mid[0]),Math.abs(c[1]-mid[1]),Math.abs(c[2]-mid[2]));
-     return sat*.85+luma(c)*.72+diff*1.65;
-   };
    const eL1=scoreOf(envL1)**3,eL2=scoreOf(envL2)**3,wL2=(eL2+.001)/(eL1+eL2+.002);
    const eR1=scoreOf(envR1)**3,eR2=scoreOf(envR2)**3,wR2=(eR2+.001)/(eR1+eR2+.002);
    for(let c=0;c<3;c++){
@@ -1288,7 +1314,6 @@ const RasterLens=(()=>{
    const sOut=scoreOf(envOut),sL=scoreOf(envL),sR=scoreOf(envR);
    const sideW=(sL**3+.001)/(sL**3+sR**3+.002);
    const waveW=clamp(.52+.40*wrapCurve+.34*(Math.max(sL,sR)-sOut),.38,.96);
-   const rimC=[0,0,0];
    for(let c=0;c<3;c++){
      const side=envR[c]+(envL[c]-envR[c])*sideW;
      rimC[c]=envOut[c]+(side-envOut[c])*waveW;
@@ -1300,7 +1325,6 @@ const RasterLens=(()=>{
      chromaContrast=Math.max(chromaContrast,Math.abs(rimTint[c]-mid[c]));
    }
    const focus=ramp(.014,.22,Math.max(lumRange,chromaContrast*.98));
-   const compactScale=ramp(16,56,Math.min(field.w,field.h));
    const rimScale=.30+.70*compactScale;
    const smallGlow=.24+.76*compactScale;
    const pastelGuard=1-ramp(.64,.94,lMid)*.72;
@@ -1350,7 +1374,7 @@ const RasterLens=(()=>{
    layer.dataset.at=key;
    assign(layer,'data-xg-painted','');
  }
- function tile(r,radius,ratio,veil,power,clip,dst){
+ function tile(r,radius,ratio,veil,power,clip,dst,guard,copies=1){
    const x0=r.left*ratio,y0=r.top*ratio,wide=r.width*ratio,tall=r.height*ratio;
    const x1=dst?dst.left:Math.max(clip?.x??0,Math.floor(x0)-1);
    const x2=dst?x1+dst.image.width:Math.min(clip?.x2??W,Math.ceil(x0+wide)+1);
@@ -1366,6 +1390,9 @@ const RasterLens=(()=>{
    const output=dst?dst.image.data:pix,alpha=dst?.rail?0:veil,shade=dst&&!dst.rail?dst.tint[3]:0;
    const restoreLight=scene!==sharp&&!isLight();
    const field=paneField(r.width,r.height,radius,view);
+   field.coreX=Math.max(0,field.w-radius);field.coreY=Math.max(0,field.h-radius);
+   field.rC=Math.max(18,radius);field.probeR=clamp(.42*radius+8,10,34)*ratio;
+   field.compactScale=ramp(16,56,Math.min(field.w,field.h));
    const edgeX=wide*.5-rad,edgeY=tall*.5-rad,opt={},rimInfo={};
    const mist=ramp(.22,1,veil)*.56,milk=[251,251,254],rgb=[0,0,0],soft=[0,0,0];
    const clear=(1-mist)*(1-veil),haze=mist*(1-veil);
@@ -1410,6 +1437,8 @@ const RasterLens=(()=>{
        const sx=x-opt.x*ratio,sy=y-opt.y*ratio;
        const fog=mist*ramp(.16,field.depth,d);
        sample(sharp,rgb,sx,sy);
+       // 가장자리도 같은 위치의 원본을 읽는다. 안개를 섞기 전에 보관한다.
+       if(d<24){mid[0]=rgb[0];mid[1]=rgb[1];mid[2]=rgb[2]}
        if(fog>0){
          sample(blurred,soft,sx,sy);
          for(let c=0;c<3;c++)rgb[c]+=fog*(soft[c]-rgb[c]);
@@ -1447,12 +1476,35 @@ const RasterLens=(()=>{
          const tinted=Math.min(1,rimTint[c]*1.18+.14);
          const sc=255*(1+(tinted-1)*tintMix);
          const lit=Math.min(255,channel*(1-shine)+sc*shine+sc*pinAdd);
+         // For opaque coverage, p+(lit-p) can depend on the backing byte
+         // only when the subtraction rounds to a half-integer. Mark those
+         // rare pixels for an exact replay with the original backing.
+         // At lit >= 128, subtracting a byte is exact. Below that, adding
+         // 256 rounds to a 2^-44 grid, enclosing any half-byte boundary
+         // hit by subtraction. Exact halves are already independent of p.
+         if(guard&&lit<128&&lit+256===(lit|0)+256.5&&lit!==(lit|0)+.5){
+           guard.x=Math.min(guard.x,x);guard.y=Math.min(guard.y,y);
+           guard.x2=Math.max(guard.x2,x+1);guard.y2=Math.max(guard.y2,y+1);
+         }
          output[dest+c]+=coverage*(lit-output[dest+c]);
+         // A stack with coincident edges still blends every translucent
+         // byte in order, including the Uint8ClampedArray rounding step.
+         if(copies>1){
+           for(let layer=1;layer<copies;layer++){
+             const before=output[dest+c];
+             output[dest+c]+=coverage*(lit-before);
+             if(output[dest+c]===before)break;
+           }
+         }
        }
      }
    }
  }
- return {frame,tile,panel,restore,paint:(ctx,x=0,width=W,height=H)=>ctx.putImageData(out,-x,0,x,0,width,height)};
+ function dispose(){
+   scene=sharp=blurred=environment=out=pix=baseKey=null;
+ }
+ return {frame,tile,panel,restore,dispose,snapshot:()=>pix.slice(),
+   paint:(ctx,x=0,width=W,height=H)=>ctx.putImageData(out,-x,0,x,0,width,height)};
 })();
 
 function mergeClips(areas,w){
@@ -1923,15 +1975,18 @@ function damage(before,after,w,h,sx,sy){
  const dewVert=`#version 300 es
  flat out vec4 rect;
  flat out float radius;
+ flat out int covered;
  uniform vec4 area[${PLATES}],frame;
- uniform vec2 shape[${PLATES}];
+ uniform vec3 shape[${PLATES}];
  uniform float pixel;
  void main(){
    // 열 꼭짓점으로 바깥 사각형과 안쪽 사각형을 잇는다. 평면이 없는 모양은 안쪽 사각형이 한 줄로 모여 전체를 덮는다.
    rect=area[gl_InstanceID];radius=shape[gl_InstanceID].x;
+   covered=int(shape[gl_InstanceID].z);
    int i=gl_VertexID,corner=(i/2)%4;
    vec2 unit=vec2(corner==1 || corner==2 ? 1. : 0.,corner>=2 ? 1. : 0.);
-   vec2 px=rect.xy+unit*rect.zw+(1.-2.*unit)*(i%2==0 ? -max(pixel,.8) : shape[gl_InstanceID].y);
+   // 그늘 끝(.75)에서 대각선 화소의 절반까지 포함한다.
+   vec2 px=rect.xy+unit*rect.zw+(1.-2.*unit)*(i%2==0 ? -(.75+.708*pixel) : shape[gl_InstanceID].y);
    ${project}
  }`;
  // 유리의 색. iOS 27의 투명한 유리(clear)와 기본 유리(regular)를 재서 얻은 식이다.
@@ -1978,7 +2033,13 @@ function damage(before,after,w,h,sx,sy){
  uniform vec2 size,open;
  uniform sampler2D soft,deep;
  uniform float pixel;
+ flat in int covered;
  ${dewTone}
+ // 유리 바깥에 놓인 삼각형 그늘의 적분. 두 끝의 차가 화소에 걸친 그늘의 양이다.
+ float shadeArea(float x){
+   float t=clamp((max(0.,x)-.3)/.45,-1.,1.);
+   return .45*(t-.5*t*abs(t));
+ }
  void main(){
    vec2 px=frame.xy+vec2(gl_FragCoord.x,grid.z-gl_FragCoord.y)*grid.xy;
    vec2 halfSize=rect.zw*.5,a=px-rect.xy-halfSize;
@@ -1987,7 +2048,7 @@ function damage(before,after,w,h,sx,sy){
    a.y+=(open.x-open.y)*ext.y;
    vec2 q=abs(a)-halfSize-ext+radius,o=max(q,0.);
    float len=length(o),sd=len+min(max(q.x,q.y),0.)-radius;
-   if(sd>=max(.5*pixel,.8))discard;
+   if(sd>=.75+.708*pixel)discard;
    float d=max(0.,-sd);
    // 가장자리의 바깥쪽 방향. 모서리에서만 둥글게 돌고 나머지는 가까운 변을 향한다.
    vec2 n=(q.x>0. && q.y>0. ? o/len : q.x>q.y ? vec2(1.,0.) : vec2(0.,1.))*vec2(a.x<0. ? -1. : 1.,a.y<0. ? -1. : 1.);
@@ -2006,7 +2067,19 @@ function damage(before,after,w,h,sx,sy){
    c+=edge*mix(1.+1.2*dot(c,LUMA),night>0. ? .55 : .4,mist)*(1.-.7*solid);
    float cover=1.-smoothstep(-.5*pixel,.5*pixel,sd);
    // 빛이 없는 좌우에는 유리 바로 바깥에 가는 그늘이 진다.
-   float rim=mix(.78,.95,mist)*(1.-up)*(.9+.5*up)*max(0.,1.-abs(sd-.3)/.45),alpha=cover+(1.-cover)*rim;
+   float strength=mix(.78,.95,mist)*(1.-up)*(.9+.5*up);
+   float rim=strength*max(0.,1.-abs(sd-.3)/.45);
+   float alpha=cover+(1.-cover)*rim;
+   // 곡선에서만 화소를 법선에 투영한다. 1px보다 가는 그늘을 한 점에서 읽으면
+   // 한 줄 건너 검게 찍힌다. 직선에 가까워지면 기존 윤곽에 부드럽게 잇는다.
+   int quadrant=(a.x>0. ? 1 : 0)+(a.y>0. ? 2 : 0);
+   if(q.x>0. && q.y>0. && sd>-.708*pixel && (covered&(1<<quadrant))==0){
+     float span=pixel*(abs(n.x)+abs(n.y));
+     float weight=(shadeArea(sd+.5*span)-shadeArea(sd-.5*span))/span;
+     float arc=smoothstep(0.,.14,abs(n.x*n.y));
+     cover=mix(cover,clamp(.5-sd/span,0.,1.),arc);
+     alpha=cover+mix((1.-cover)*rim,min(strength*weight,1.-cover),arc);
+   }
    outCol=vec4(c*cover/max(alpha,.001),alpha);
  }`;
  // 누르거나 움직이는 손잡이와 선택 렌즈. 방금 그린 판에서 렌즈 자리만 복사해 판과 같은 식으로 굴절시킨다.
@@ -2374,7 +2447,11 @@ function damage(before,after,w,h,sx,sy){
  }
  function init(){
    const canvas=surfaceCanvas;
-   gl=canvas.getContext('webgl2',{antialias:false,depth:false,stencil:false,alpha:false,powerPreference:'default'});
+   // WebKit can present the previous backing image after a single draw.
+   // Keep the last complete scene without scheduling a duplicate frame.
+   const retain=/AppleWebKit\//.test(navigator.userAgent)&&!/Chrom(e|ium)\//.test(navigator.userAgent);
+   gl=canvas.getContext('webgl2',{antialias:false,depth:false,stencil:false,alpha:false,
+     preserveDrawingBuffer:retain,powerPreference:'default'});
    if(!gl){ctx2=canvas.getContext('2d',{alpha:false});return}
    const sh=(type,src)=>{
      const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);
@@ -2464,10 +2541,21 @@ function damage(before,after,w,h,sx,sy){
        const {x,y,width,height,rad,open}=p,short=Math.min(width,height)/2;
        // 45도 모서리까지 굴절 폭 바깥인 평면만 잘라 낸다. Prism의 원형과 캡슐은 전부 곡면이다.
        const reach=Math.min(20,.72*short),center=2*pixel+(dew?Math.max(reach,rad-(rad-reach)*.7071):
-         flatInset(width,height+(open?(open[0]+open[1])*(rad+110):0),rad)),inset=short>center+1?center:short;
+         flatInset(width,height+(open?(open[0]+open[1])*(rad+110):0),rad)),fullInset=short>center+1?center:short;
+       // Each pane samples the fixed scene. Only the fully covered interior
+       // may be skipped. Keep every blended corner in its original order.
+       // The inset at 45 degrees is (1 - 1/sqrt(2)) times the radius, plus
+       // two device pixels to stay clear of coverage and raster rounding.
+       const next=list[from+1];
+       const hidden=next&&!open&&!next.open?
+         .293*next.rad+2*pixel+Math.max(0,next.x-x,next.y-y,
+           x+width-next.x-next.width,y+height-next.y-next.height):Infinity;
+       const inset=Math.min(hidden,fullInset);
        batch.push(p);
        areas.push(x,y,width,height);shapes.push(rad,inset);
+       if(dew)shapes.push(p.covered||0);
        if(inset<short){
+         if(inset<fullInset)continue; // The next pane fills this hole.
          // 곡면이 위에 덮이므로 그 밑으로 조금 넣어 두 셰이더의 반올림이 달라도 틈이 없게 한다.
          const k=inset-1;
          flats.push(x+k,y+k,x+width-k,y+height-k);
@@ -2485,7 +2573,8 @@ function damage(before,after,w,h,sx,sy){
        gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,flats.length/4);
      }
      gl.useProgram(loc.program);
-     gl.uniform4fv(loc.area,areas);gl.uniform2fv(loc.shape,shapes);
+     gl.uniform4fv(loc.area,areas);
+     if(dew)gl.uniform3fv(loc.shape,shapes);else gl.uniform2fv(loc.shape,shapes);
      gl.enable(gl.BLEND);
      gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,10,batch.length);
      gl.disable(gl.BLEND);
@@ -2596,11 +2685,15 @@ function damage(before,after,w,h,sx,sy){
  }
  // 떠 있는 판은 스크롤되는 글자를 가려야 하므로 자기 캔버스가 따로 필요하다.
  // 같은 텍스처로 이 캔버스의 왼쪽 위에 그린 뒤 GPU에서 옮긴다. 장면은 그다음에 다시 그린다.
+ function dockCoordinate(position,size){
+   const scale=Math.max(1,Math.round(size*res))/size;
+   return Math.round(position*scale)/scale;
+ }
  function paintDock({layer,x,y,width,height,rad,open,frosted,lenses},key,power,coat){
    const {width:cw,height:ch}=surfaceCanvas;
    const W=Math.max(1,Math.round(width*res)),H=Math.max(1,Math.round(height*res)),kx=W/width,ky=H/height;
    // 브라우저가 레이어를 물리 화소에 맞추므로 배경도 같은 화소에서 읽는다.
-   x=Math.round(x*kx)/kx;y=Math.round(y*ky)/ky;
+   x=dockCoordinate(x,width);y=dockCoordinate(y,height);
    if(layer.width!==W)layer.width=W;
    if(layer.height!==H)layer.height=H;
    const g=layer.getContext('2d',{alpha:false});
@@ -2639,15 +2732,20 @@ function damage(before,after,w,h,sx,sy){
    let dirty=force;
    for(const dock of docks){
      const {layer,x,y,width,height,rad,open,frosted,lenses}=dock;
-     const at=[key,epoch,state.contrast,x,y,width,height,rad,open,frosted?1:0,...lenses.map(l=>l.key)].join('/');
+     // A sheet can move several times within the same physical pixel.
+     // Its bitmap already samples the snapped origin. Active lenses also
+     // depend on unsnapped local edges, so keep those invalidations exact.
+     const left=lenses.length?x:dockCoordinate(x,width);
+     const top=lenses.length?y:dockCoordinate(y,height);
+     const at=[key,epoch,state.contrast,left,top,width,height,rad,open,frosted?1:0,...lenses.map(l=>l.key)].join('/');
      if(layer.dataset.at===at)continue;
      dirty=true;
      paintDock(dock,at,power,{...coat,alpha:shadeAlpha(light,veil,state.contrast)});
    }
-   const now=[key,...body.map(({r,rad})=>[r.left,r.top,r.width,r.height,rad]),...lenses.map(l=>l.key)].join('/');
+   const now=[key,...body.map(({r,rad,covered})=>[r.left,r.top,r.width,r.height,rad,covered]),...lenses.map(l=>l.key)].join('/');
    if(dirty||now!==shown){
      const pixel=Math.max(w/surfaceCanvas.width,h/surfaceCanvas.height);
-     const list=body.map(({r,rad})=>({x:r.left,y:r.top,width:r.width,height:r.height,rad}));
+     const list=body.map(({r,rad,covered})=>({x:r.left,y:r.top,width:r.width,height:r.height,rad,covered}));
      stage(0,0,w,h,pixel,coat);
      scenery(0,0,w,h,list,pixel);
      plates(list,pixel);
@@ -2674,10 +2772,13 @@ function damage(before,after,w,h,sx,sy){
      return r;
    };
    const screen={top:0,left:0,right:innerWidth,bottom:innerHeight};
-   const again=!!gl&&animating(),flow=scrolled;
+   if(scrollMarkers.size)for(const marker of scrollMarkers.values()){
+     marker.x=marker.source.scrollLeft;marker.y=marker.source.scrollTop;
+   }
+   const again=animating(),flow=scrolled;
    scrolled=false;
-   const body=[],docks=[],tinted=[],lenses=new Map([[null,[]]]);
-   for(const [el,entry] of items){
+   const body=[],docks=[],tinted=[],filters=[],lenses=new Map([[null,[]]]);
+   for(const [el,entry] of paintOrder?paintOrder():items){
      if(gl&&entry.lens){
        const spot=lensAt(entry,place,entry.host?screen:origin,flow);
        if(spot){
@@ -2685,14 +2786,20 @@ function damage(before,after,w,h,sx,sy){
          lenses.get(entry.host).push(spot);
        }
      }
-     if(entry.live)continue;
+     if(entry.live){
+       const area=el.getBoundingClientRect();
+       if(area.width&&area.height&&getComputedStyle(el).visibility==='visible')filters.push(place(area));
+       continue;
+     }
      if(entry.isPane===undefined)entry.isPane=el.matches(paneSelector)&&!el.parentElement?.closest(paneSelector);
      if(!entry.isPane)continue;
      const area=el.getBoundingClientRect();
+     entry.paneArea=area;
      // 떠 있는 판은 자기 캔버스를 가지므로 local 영역 밖에 있어도 화면에 보이면 그린다.
      const seen=entry.wash?screen:origin;
-     if(!area.width||!area.height || area.bottom<seen.top || area.top>seen.bottom ||
-        area.left>seen.right||area.right<seen.left)continue;
+     entry.paneNear=!!area.width&&!!area.height&&area.bottom>=seen.top&&area.top<=seen.bottom&&
+       area.left<=seen.right&&area.right>=seen.left;
+     if(!entry.paneNear)continue;
      const r=place(area);
      // 모서리와 숨김 여부는 앱의 스타일이나 크기가 바뀐 뒤에만 다시 읽는다.
      const fresh=entry.styleDirty||entry.read!==styled||entry.lastW!==r.width||entry.lastH!==r.height;
@@ -2704,6 +2811,11 @@ function damage(before,after,w,h,sx,sy){
          const top=px(style.borderTopLeftRadius),bottom=px(style.borderBottomLeftRadius);
          entry.dockW=cw;entry.dockH=ch;entry.dockL=el.clientLeft;entry.dockT=el.clientTop;
          entry.covered=cw===el.offsetWidth&&ch===el.offsetHeight;
+         entry.blurredBehind=false;
+         if(dew&&el.localName==='dialog'&&topLayer(el)){
+           const back=getComputedStyle(el,'::backdrop');
+           entry.blurredBehind=/blur\([1-9]/.test(back.backdropFilter||back.webkitBackdropFilter);
+         }
          entry.rad=Math.min(Math.max(top,bottom,1),cw/2,ch/2);
          entry.open=[top?0:1,top&&!bottom?1:0];
        }
@@ -2724,6 +2836,21 @@ function damage(before,after,w,h,sx,sy){
      if(!Number.isFinite(entry.rad)||entry.rad<.5)continue;
      body.push({el,r,rad:entry.rad});
    }
+   // 배경 필터가 이미 흐리는 윤곽에는 보정을 겹쳐 적용하지 않는다. 뒤쪽
+   // 사진까지 보정이 번지지 않도록 막대에 완전히 가려진 모서리만 구분한다.
+   if(dew&&docks.some(d=>d.entry.blurredBehind)){
+     for(const pane of body)pane.covered=15;
+   }else if(filters.length)for(const pane of body){
+     const {r,rad}=pane;
+     let mask=0;
+     for(const f of filters){
+       const left=f.left<=r.left&&f.right>=r.left+rad,right=f.right>=r.right&&f.left<=r.right-rad;
+       const row=(left?1:0)|(right?2:0);
+       if(f.top<=r.top&&f.bottom>=r.top+rad)mask|=row;
+       if(f.bottom>=r.bottom&&f.top<=r.bottom-rad)mask|=row<<2;
+     }
+     pane.covered=mask;
+   }
    // 모두 잰 다음에 쓴다. 떠오르고 내려앉을 때 한 번씩만 바뀐다.
    for(const entry of raising.splice(0))entry.lens.toggleAttribute('data-xg-lifted',entry.raised);
    // 떠 있는 판은 줄거나 커져 보여도 제 크기로 그린다. 그 안의 렌즈도 같은 크기로 되돌린다.
@@ -2742,6 +2869,7 @@ function damage(before,after,w,h,sx,sy){
    const enabled=!opaque.matches && !!(renderGL || renderCPU);
    clearTimeout(resting);
    const geom=preRead??(enabled?readGeometry():null);
+   if(!geom)releasePins();
    if(geom){w=geom.w;h=geom.h}
    else if(!enabled){w=canvas.clientWidth;h=canvas.clientHeight}
    if(!w||!h)return;
@@ -2773,19 +2901,22 @@ function damage(before,after,w,h,sx,sy){
      gen=id;
    }
    const key=[id,veil,power].join('/');
+   // 캔버스가 통째로 실려 움직이는 동안의 차이는 조작부가 움직인 것이 아니다.
+   const {origin}=geom,carried=!!spot&&(origin.left!==spot.left||origin.top!==spot.top);
+   if(carried)disperse();
+   spot=origin;
    if(renderGL){
      if(tinted.length)divide(tinted);
      compose({key,light,veil,power,body,docks,lenses},force);
      // 자바스크립트로 옮기는 조작부는 시작을 알 수 없다. 자리가 달라졌으면 한 번 더 보고, 그대로면 멈춘다.
      const now=[...body.map(({r})=>[r.left,r.top]),...docks.map(({x,y})=>[x,y]),...[lenses,...docks.map(d=>d.lenses)].flat().map(({key})=>key)].join('/');
-     // 캔버스가 통째로 실려 움직이는 동안의 차이는 조작부가 움직인 것이 아니다.
-     const {origin}=geom,carried=!!spot&&[origin.left-spot.left,origin.top-spot.top].some(Boolean);
-     if(carried)disperse();
-     if(again||wave||now!==places&&!carried)request();
+     if(again||wave)request();
+     else if(now!==places&&!carried)followPosition();
      else if(!adjusting)resting=setTimeout(guard,120);
-     places=now;spot=origin;
+     places=now;
      return;
    }
+   if(again)request();else resting=setTimeout(guard,120);
    if(docks.length){
      RasterLens.frame(surface,soft,ctx2,id,backdrop,radiance,true);
      const tint=[...(light?[243,249,255]:[7,21,42]).map(c=>c/255),shadeAlpha(light,veil,state.contrast)];
@@ -2795,11 +2926,12 @@ function damage(before,after,w,h,sx,sy){
        if(layer.dataset.at!==at)RasterLens.panel(dock,at,tint,res,frosted?Math.min(.86,veil+.22):veil,power);
      }
    }
-   const sameLayout=previous?.id===id&&body.length===previous.body.length&&body.every(({r,rad,el},i)=>{
+   const unmoved=({r,rad,el},i)=>{
      const old=previous.body[i];
      return el===old.el&&rad===old.rad&&r.left===old.r.left&&r.top===old.r.top&&
        r.width===old.r.width&&r.height===old.r.height;
-   });
+   };
+   const sameLayout=previous?.id===id&&body.length===previous.body.length&&body.every(unmoved);
    if(previous?.key===key&&sameLayout){
      paintSelections(key);
      return;
@@ -2807,23 +2939,90 @@ function damage(before,after,w,h,sx,sy){
    // 겹친 판의 순서가 달라지면 같은 사각형도 다른 색일 수 있다.
    const sameOrder=previous?.key===key&&body.length===previous.body.length&&
      body.every(({el},i)=>el===previous.body[i].el);
-   const changed=sameOrder?damage(previous.body,body,width,height,res,res):
-     sameLayout?paneClips(body,width,height,res,res):null;
-   const partial=changed?.length&&changed.length<=18&&
-     changed.reduce((n,c)=>n+(c.x2-c.x)*(c.y2-c.y),0)<.78*width*height;
-   RasterLens.frame(surface,soft,ctx2,id,backdrop,radiance,partial);
-   for(const clip of partial?changed:[null]){
-     if(clip)RasterLens.restore(clip);
-     for(const {r,rad} of body)
-       if(!clip||r.left*res<clip.x2+2&&r.right*res>clip.x-2&&r.top*res<clip.y2+2&&r.bottom*res>clip.y-2)
-         RasterLens.tile(r,rad,res,veil,power,clip);
+   const last=body.length-1;
+   const paintRange=(from,to,clip,deep=true)=>{
+     let guard=null,repair=null;
+     for(let i=from;i<to;i++){
+       const {r,rad}=body[i];
+       if(clip&&(r.left*res>=clip.x2+2||r.right*res<=clip.x-2||r.top*res>=clip.y2+2||r.bottom*res<=clip.y-2))continue;
+       // At zero veil a flat center can leave the underlying pixels in place.
+       // When building a cache, never subtract the moving foreground pane.
+       // Consecutive coincident shapes share a ray. Never merge separate
+       // sheets, a changed radius, fractional offsets or an intervening pane.
+       const first=i;
+       while(i+1<to){
+         const next=body[i+1],a=next.r;
+         if(next.rad!==rad||a.left!==r.left||a.top!==r.top||a.width!==r.width||a.height!==r.height)break;
+         i++;
+       }
+       const copies=i-first+1;
+       const draw=area=>RasterLens.tile(r,rad,res,veil,power,area,null,guard,copies);
+       const cover=veil>0&&i+1<to?body[i+1]:null;
+       const next=cover?.r;
+       if(next&&r.left<next.right&&r.right>next.left&&r.top<next.bottom&&r.bottom>next.top){
+         // Round inwards from the 45-degree corner, keeping two extra
+         // physical pixels outside the fully covered region.
+         const k=(deep?cover.rad*(1-Math.SQRT1_2):flatInset(next.width,next.height,cover.rad))*res+2;
+         const x=Math.max(clip?.x??0,Math.floor(r.left*res)-2);
+         const y=Math.max(clip?.y??0,Math.floor(r.top*res)-2);
+         const x2=Math.min(clip?.x2??width,Math.ceil(r.right*res)+2);
+         const y2=Math.min(clip?.y2??height,Math.ceil(r.bottom*res)+2);
+         const l=Math.max(x,Math.ceil(next.left*res+k)),t=Math.max(y,Math.ceil(next.top*res+k));
+         const q=Math.min(x2,Math.floor(next.right*res-k)),b=Math.min(y2,Math.floor(next.bottom*res-k));
+         if(q>l&&b>t&&(q-l)*(b-t)>4096){
+           const fraction=(q-l)*(b-t)/((x2-x)*(y2-y));
+           if(deep&&fraction>=.75&&fraction<1&&cover.rad*res>2){
+             paintExposedRim(draw,next,res,cover.rad*res,k,x,y,x2,y2,t,b);
+           }else{
+             if(t>y)draw({x,y,x2,y2:t});
+             if(b<y2)draw({x,y:b,x2,y2});
+             if(l>x)draw({x,y:t,x2:l,y2:b});
+             if(q<x2)draw({x:q,y:t,x2,y2:b});
+           }
+           if(deep){repair??={x:width,y:height,x2:0,y2:0};guard=repair}
+           continue;
+         }
+       }
+       draw(clip);
+       guard=null;
+     }
+     if(repair?.x2){
+       RasterLens.restore(repair);
+       paintRange(from,to,repair,false);
+     }
+   };
+   // 맨 위 판만 움직이고 아래와 겹칠 때 한 겹만 보관한다. 처음에는 이전
+   // 자리를 지워 그 아래만 복구한다. 초기 화면이나 겹치지 않는 목록에는
+   // 복사 비용이 없다. 배경, 순서, 배율, 농도 또는 아래 판이 바뀌면 폐기한다.
+   const fixed=sameOrder&&last>0&&body.every((p,i)=>i===last||unmoved(p,i));
+   let under=fixed?previous.under:null;
+   const front=body[last]?.r;
+   const capture=fixed&&!under&&body.some(({r},i)=>i<last&&r.left<front.right&&r.right>front.left&&
+     r.top<front.bottom&&r.bottom>front.top);
+   if(capture){
+     for(const clip of paneClips([previous.body[last]],width,height,res,res)){
+       RasterLens.restore(clip);
+       paintRange(0,last,clip);
+     }
+     under=RasterLens.snapshot();
+     paintRange(last,body.length,null);
+   }else{
+     const changed=sameOrder?damage(previous.body,body,width,height,res,res):
+       sameLayout?paneClips(body,width,height,res,res):null;
+     const partial=changed?.length&&changed.length<=18&&
+       changed.reduce((n,c)=>n+(c.x2-c.x)*(c.y2-c.y),0)<.78*width*height;
+     RasterLens.frame(surface,soft,ctx2,id,backdrop,radiance,partial||under);
+     for(const clip of partial?changed:[null]){
+       if(clip||under)RasterLens.restore(clip||{x:0,y:0,x2:width,y2:height},under||undefined);
+       paintRange(under?last:0,body.length,clip);
+     }
    }
    RasterLens.paint(ctx2);
-   previous={key,id,body};
+   previous={key,id,body,under};
    paintSelections(key);
  }
- // 웹 컴포넌트 안의 변화나 스타일시트 교체처럼 이벤트로 알 수 없는 것도 조작부를 밀 수 있다. 화면이 멈추면 렌즈마다
- // 그 자리에 꼭 맞는 창을 둔다. 무엇이 밀었든 겹치는 비율이 달라져 알 수 있다. 화면 밖의 렌즈는 들어오는 것만 본다.
+ // 이벤트 없이 밀린 판과 조작부도 추적한다. 화면이 멈추면 그 자리에 꼭 맞는 창을 두고,
+ // 화면 밖의 요소는 들어오는 것만 본다.
  const raising=[];
  const guards=new Map(),ratios=Array.from({length:101},(_,i)=>i/100);
  let resting,horizon;
@@ -2832,10 +3031,13 @@ function damage(before,after,w,h,sx,sy){
    const {clientWidth,clientHeight}=document.scrollingElement||document.documentElement;
    const {left,top}=surfaceCanvas.getBoundingClientRect();
    if(left!==spot.left||top!==spot.top)return disperse();
-   for(const entry of guards.keys())if(items.get(entry.node)!==entry)leave(entry);
-   for(const entry of items.values())if(entry.lens){
-     const {lens,area}=entry,inside=entry.near&&area.bottom>0&&area.right>0&&area.top<clientHeight&&area.left<clientWidth;
-     if(inside&&!(entry.strength&&entry.lift)){leave(entry);continue}
+   for(const entry of guards.keys())if(items.get(entry.node)!==entry||!(gl&&entry.lens||entry.isPane))leave(entry);
+   for(const entry of items.values())if(gl&&entry.lens||entry.isPane){
+     const lens=gl&&entry.lens,area=lens?entry.area:entry.paneArea;
+     if(!area)continue;
+     const target=lens||entry.node;
+     const inside=(lens?entry.near:entry.paneNear)&&area.bottom>0&&area.right>0&&area.top<clientHeight&&area.left<clientWidth;
+     if(lens&&inside&&!(entry.strength&&entry.lift)){leave(entry);continue}
      const at=inside?[area.top,clientWidth-area.right,clientHeight-area.bottom,area.left].map(v=>-Math.floor(v)+'px').join(' '):'';
      if(guards.get(entry)?.at===at)continue;
      leave(entry);
@@ -2847,12 +3049,13 @@ function damage(before,after,w,h,sx,sy){
        placed=true;
      },{root:document,rootMargin:at,threshold:ratios}):
        horizon??=new IntersectionObserver(list=>{if(list.some(({isIntersecting})=>isIntersecting))stir()},{root:document});
-     observer.observe(lens);
-     guards.set(entry,{at,observer});
+     observer.observe(target);
+     guards.set(entry,{at,observer,target});
    }
  }
  function leave(entry){
-   guards.get(entry)?.observer.unobserve(entry.lens);
+   const guard=guards.get(entry);
+   if(guard)guard.observer.unobserve(guard.target);
    guards.delete(entry);
  }
  function disperse(){for(const entry of [...guards.keys()])leave(entry)}
@@ -2954,7 +3157,8 @@ function damage(before,after,w,h,sx,sy){
  }
  // 조작부나 판을 옮기거나 드러내는 애니메이션이 도는 동안에는 다음 프레임도 이어서 본다.
  // 끝이 없는 애니메이션은 화면에 보이는 조작부를 직접 옮길 때만 따라간다. 스크롤에 연결된 애니메이션은 스크롤할 때 그린다.
- const kinds=new Map(),named=new WeakMap();
+ const kinds=new Map();
+ let animationNames;
  function kindOf(name){
    let kind=kinds.get(name);
    if(!kind)kinds.set(name,kind={
@@ -2963,30 +3167,80 @@ function damage(before,after,w,h,sx,sy){
      fades:/^(opacity|visibility|display|filter|clip-?path|mask|overflow|content-?visibility)/i.test(name)});
    return kind;
  }
+ // In Chromium a compositor transform can advance the caption without
+ // the new canvas. A second effect on that property prevents independent
+ // advancement. It is already finished, has no fill, and contributes no
+ // style. Leave the application's keyframes, timeline and timing intact.
+ const pins=new Map();
+ let motionFrame=0;
+ let canPair=typeof KeyframeEffect==='function'&&typeof Animation==='function'&&'composite' in KeyframeEffect.prototype;
+ function syncTransform(el,names){
+   for(const name of names){
+     if(!/^(transform|translate|rotate|scale)$/.test(name))continue;
+     let props=pins.get(el);
+     const current=props?.get(name);
+     if(current){current.frame=motionFrame;continue}
+     try{
+       const identity={[name]:'none'};
+       const effect=new KeyframeEffect(el,[identity,identity],{duration:0,fill:'none',composite:'add'});
+       if(effect.composite!=='add'){canPair=false;return}
+       const pin=new Animation(effect,document.timeline);
+       pin.finish();
+       if(!props)pins.set(el,props=new Map());
+       props.set(name,{pin,frame:motionFrame});
+     }catch{
+       // Partial Web Animations implementations still get geometry tracking.
+       canPair=false;return;
+     }
+   }
+ }
+ function releasePins(used){
+   if(!pins.size)return;
+   for(const [el,props] of pins){
+     for(const [name,{frame,pin}] of props)if(frame!==used){
+       pin.cancel();pin.effect=null;props.delete(name);
+     }
+     if(!props.size)pins.delete(el);
+   }
+ }
  let faded=false,moved=false;
  function animating(){
+   motionFrame++;
    let again=false,fading=false,moving=false;
    pulsing.clear();
    for(const animation of root.getAnimations({subtree:true})){
      const {effect}=animation,el=effect?.target;
      if(!el||animation.playState!=='running')continue;
      const track=!effect.pseudoElement&&tracks.get(el);
-     let names=named.get(animation);
-     if(!names)named.set(animation,names=animation.transitionProperty?[animation.transitionProperty]:[...new Set(effect.getKeyframes().flatMap(Object.keys))]);
+     let names=animationNames?.get(animation);
+     if(!names){
+       names=animation.transitionProperty?[animation.transitionProperty]:[...new Set(effect.getKeyframes().flatMap(Object.keys))];
+       (animationNames??=new WeakMap()).set(animation,names);
+     }
      const is=what=>!effect.pseudoElement&&names.some(name=>kindOf(name)[what]);
      // 루트가 통째로 떠다니거나 깜박이면 캔버스도 함께 그렇게 된다. 언젠가 끝나는 움직임은 캔버스의 기준을 바꿀 수 있어 끝까지 따라간다.
      const endless=effect.getComputedTiming().endTime===Infinity,own=el===root&&endless;
-     const sizes=is('sizes'),moves=sizes||!own&&is('moves'),fades=!own&&is('fades');
+     const sizes=is('sizes'),moves=sizes||!own&&(is('moves')||
+       paintOrder&&names.some(n=>/^(z-index|zIndex|order)$/.test(n))),fades=!own&&is('fades');
      if(!track&&!moves&&!fades)continue;
-     let holds=false,shows=false;
-     for(const {node,lens,near,strength} of items.values())if(el.contains(lens||node)){holds=true;shows||=!!lens&&near&&strength!==0}
+     let holds=false,shows=false,pane=false;
+     for(const {node,lens,near,strength,isPane,paneNear} of items.values())if(el.contains(lens||node)){
+       holds=true;
+       // A generated tab highlight can move inside a stationary pane.
+       // Pair the pane and its ancestors only. The highlight has its own
+       // interpolation and does not carry the page's foreground.
+       pane||=(isPane??node.matches(paneSelector))&&(!lens||el.contains(node));
+       shows||=!!(lens&&near&&strength!==0||isPane&&paneNear);
+     }
      const timed=animation.timeline===document.timeline;
+     if(canPair&&timed&&pane&&moves&&el!==root&&(!endless||shows))syncTransform(el,names);
      if(fades&&holds){if(timed&&endless)pulsing.add(el);else fading=true}
      if(moves&&holds&&!endless)moving=true;
      if(track)track.stale=true;
      if(timed&&(endless ? shows&&(moves||track) : sizes||holds||track))again=true;
    }
    // 끝난 다음 프레임에 한 번 더 읽어야 마지막 값이 남는다. 스크립트로 시작한 움직임은 끝을 알리는 이벤트가 없다.
+   releasePins(motionFrame);
    const still=moved&&!moving;
    if(fading||faded||still)styled++;
    if(still)for(const track of tracks.values())track.stale=true;
@@ -3015,15 +3269,23 @@ function damage(before,after,w,h,sx,sy){
    lightKey='';
    equip();
  }
- return {setup,draw,readGeometry,swapStyle,get dewable(){return !!gl&&!refused},get accelerated(){return !!gl},get hasGL(){return !!(gl&&!gl.isContextLost())},
+ // setKeyframes can start a compositor transform on a running Animation
+ // before the next rAF. Revisit known animations once, after the app's
+ // writes. Geometry and drawing still happen on the requested frame.
+ function recheckMotion(){
+   if(!animationNames)return;
+   animationNames=null;
+   queueMicrotask(()=>{if(!dead&&!animationNames&&scheduled>0&&follows())animating()});
+ }
+ return {setup,draw,readGeometry,swapStyle,recheckMotion,get dewable(){return !!gl&&!refused},get accelerated(){return !!gl},get hasGL(){return !!(gl&&!gl.isContextLost())},
    // 지금 그린 장면을 이전 장면으로 담아 두고, 다음에 그리는 장면부터 물결로 드러낸다. 값이 없으면 전환을 끝낸다.
    keep:()=>snapshot(PREV),ripple(next){wave=next;shown=''},
    dispose(){
      clearTimeout(warmTimer);warmTimer=0;clearTimeout(resting);
-     disperse();traits.clear();pulsing.clear();
+     releasePins();disperse();traits.clear();pulsing.clear();
      dropThemes();
      gl?.getExtension('WEBGL_lose_context')?.loseContext();
-     Wallpaper.release();previous=null;surface=null;gl=null;ctx2=null;paper=null;soft=null;radiance=null;backdrop=null;
+     Wallpaper.release();RasterLens.dispose();previous=null;surface=null;gl=null;ctx2=null;paper=null;soft=null;radiance=null;backdrop=null;
    }};
 })();
 
@@ -3077,6 +3339,8 @@ function syncDisabled(entry,restore=false) {
   input.disabled=disabled;
   watchDisabled.takeRecords();
 }
+const liveBar=node=>dew&&!node.matches('dialog,.xg-sheet,[data-xg-layer=frosted]')&&
+  CSS.supports('(backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))');
 function register(node) {
   const entry={node,added:[],signature:signature(node),styleDirty:true,
     shaded:node.matches(paneSelector+',[data-xg-tabs]')};
@@ -3091,7 +3355,7 @@ function register(node) {
     const panel=add('span','xg-glass xg-panel');
     // 스크롤되는 글자 위의 Dew 막대는 아래로 지나가는 내용을 비춘다. WebGL은 글자를 읽을 수 없으므로 브라우저의 배경 필터를 쓴다.
     // 화면을 넓게 덮는 창과 시트는 비용이 커서 Prism처럼 자기 캔버스에 그린다.
-    entry.live=dew&&!node.matches('dialog,.xg-sheet,[data-xg-layer=frosted]')&&CSS.supports('(backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))');
+    entry.live=liveBar(node);
     if(entry.live)panel.dataset.xgLive='';
     else entry.wash=add('canvas','xg-wash');
     node.prepend(...entry.live?[panel]:[entry.wash,panel]);
@@ -3137,7 +3401,10 @@ function unregister(entry) {
   tints.delete(entry.node);
   items.delete(entry.node);
 }
-function syncOptions() {
+// Only the range input's own text replacements can use its scheduled draw.
+// Keep host changes in the same observer batch on the before-paint path.
+const rangeLabels=new Set();
+function syncOptions(fromRange=false) {
   noticed(looks.takeRecords());
   assign(root,'data-xg-theme',isLight()?'light':'dark');
   assign(root,'data-xg-background',Wallpaper.hasImage?'photo':'paint');
@@ -3153,23 +3420,96 @@ function syncOptions() {
     assign(input,'aria-valuetext',percent);
     syncDisabled(entry);
   }
-  for(const out of root.querySelectorAll('[data-xg-output]'))if(out.textContent!==percent)out.textContent=percent;
+  for(const out of root.querySelectorAll('[data-xg-output]'))if(out.textContent!==percent){
+    out.textContent=percent;
+    if(fromRange)rangeLabels.add(out.firstChild);
+  }
   // 라이브러리가 스스로 바꾼 속성은 앱의 변경으로 세지 않는다.
   looks.takeRecords();
 }
 const topLayer=el=>[':modal',':popover-open'].some(name=>{try{return el.matches(name)}catch{return false}});
+// Optional sibling ordering for apps that raise a card without moving its
+// DOM node. Keep focus, reading order and the registration map untouched.
+let paintOrder;
+// Some engines paint isolated grid items in DOM order. Probe an actual
+// overlap before sorting so that comparisons stay consistent for a group.
+function honorsOrder(cards){
+  for(let k=1;k<cards.length;k++){
+    const a=cards[k-1],b=cards[k];
+    if(a.z!==b.z||a.order<=b.order)continue;
+    const p=a.pane.getBoundingClientRect(),q=b.pane.getBoundingClientRect();
+    const l=Math.max(0,p.left,q.left),t=Math.max(0,p.top,q.top);
+    const r=Math.min(innerWidth,p.right,q.right),d=Math.min(innerHeight,p.bottom,q.bottom);
+    if(l<r&&t<d){
+      const at=a.pane.getRootNode().elementsFromPoint?.((l+r)/2,(t+d)/2);
+      const i=at?.indexOf(a.pane),j=at?.indexOf(b.pane);
+      if(i>=0&&j>=0)return i<j;
+    }
+  }
+}
+function siblingOrder(){
+  const rows=[...items],groups=new Map();
+  rows.forEach((pair,index)=>{
+    const [node,entry]=pair,pane=entry.glass||node,parent=pane.parentElement;
+    if(parent?.getAttribute('data-xg-stack')!=='z-index'||!pane.hasAttribute('data-xg-pane')||
+        pane.hasAttribute('data-xg-float'))return;
+    if(!groups.has(parent))groups.set(parent,{slots:[],cards:new Map()});
+    const {slots,cards}=groups.get(parent);
+    slots.push(index);
+    if(!cards.has(pane))cards.set(pane,{pane,pairs:[],index});
+    cards.get(pane).pairs.push(pair);
+  });
+  const sets=[];
+  for(const [parent,{slots,cards}] of groups)if(cards.size>1)
+    sets.push({parent,slots,cards:[...cards.values()]});
+  if(!sets.length)return null;
+  return ()=>{
+    for(const group of sets){
+      const {parent,slots,cards}=group;
+      const display=getComputedStyle(parent).display,layout=/flex|grid/.test(display);
+      let changed=display!==group.display;
+      if(changed){group.display=display;group.useOrder=undefined}
+      for(const card of cards){
+        const css=getComputedStyle(card.pane);
+        const z=layout||css.position!=='static'?Number(css.zIndex)||0:0;
+        const order=layout&&css.position!=='absolute'&&css.position!=='fixed'?Number(css.order)||0:0;
+        if(card.z!==z||card.order!==order){changed=true;card.z=z;card.order=order}
+      }
+      if(!changed)continue;
+      cards.sort((a,b)=>a.z-b.z||a.index-b.index);
+      if(layout){
+        group.useOrder??=honorsOrder(cards);
+        if(group.useOrder!==false)cards.sort((a,b)=>a.z-b.z||a.order-b.order||a.index-b.index);
+      }
+      let i=0;
+      for(const card of cards)for(const pair of card.pairs)rows[slots[i++]]=pair;
+    }
+    return rows;
+  };
+}
 function layout() {
   layoutNeeded=false;
   for(const [node,entry] of items){
     if(!root.contains(node)||signature(node)!==entry.signature||
+       (entry.live!==undefined&&entry.live!==liveBar(node))||
        entry.added.some(n=>!node.contains(n))||(node.hasAttribute('data-xg-opacity')&&node.querySelector('input[type=range]')!==(entry.input||null)))
       unregister(entry);
     else {entry.styleDirty=true;entry.isPane=undefined;}
   }
-  for(const node of root.querySelectorAll(query)){
+  const nodes=root.querySelectorAll(query),order=items.keys();
+  let reordered=false,stacked=false;
+  for(const node of nodes){
     const entry=items.get(node)||register(node);
+    if(!reordered&&order.next().value!==node)reordered=true;
+    stacked||=node.parentElement?.getAttribute('data-xg-stack')==='z-index';
     entry.styleDirty=true;entry.isPane=undefined;
     if(entry.drop)move(entry);
+  }
+  // 같은 노드를 앞에 끼우거나 옮겨도 등록 순서는 그대로다. 실제로 순서가 바뀐
+  // 경우에만 겹친 판의 그리기 순서를 DOM에 맞추고 기존 손잡이와 이벤트를 보존한다.
+  if(reordered)for(const node of nodes){
+    const entry=items.get(node);
+    items.delete(node);items.set(node,entry);
   }
   // 가장 바깥의 판이 떠 있는 판이면 그 안의 렌즈는 그 판의 캔버스에 그린다.
   for(const entry of items.values())if(entry.lens){
@@ -3178,11 +3518,76 @@ function layout() {
     const host=items.get(entry.glass=top);
     entry.host=host?.wash?host:null;
   }
+  syncScrollMarkers();
+  paintOrder=stacked?siblingOrder():null;
   syncOptions();
   if(hasCanvas)syncPanes();
 }
+// The compositor can scroll text before the next canvas submission. Opt in
+// per scroller. ScrollTimeline catches late scrollTop/Left writes, even from
+// a host rAF. Observe both axes once per layout and only redraw on movement.
+const scrollMarkers=new Map();
+let scrollUpdates,scrollDirty=true;
+function followScroll(){
+  if(dead||!follows()||scheduled<0)return;
+  for(const {source,x,y} of scrollMarkers.values()){
+    if(source.scrollLeft===x&&source.scrollTop===y)continue;
+    cancelWave?.();scrolled=true;frame();break;
+  }
+}
+function forgetScroll(marker){
+  scrollUpdates?.unobserve(marker.target);
+  for(const animation of marker.animations){animation.cancel();animation.effect=null}
+  marker.holder.remove();
+}
+function syncScrollMarkers(){
+  if(!scrollDirty||!hasCanvas||typeof ScrollTimeline!=='function')return;
+  scrollDirty=false;
+  const list=root.querySelectorAll('[data-xg-scroll]');
+  if(!list.length&&!root.hasAttribute('data-xg-scroll')&&!scrollMarkers.size)return;
+  const hosts=new Set(list);
+  if(root.hasAttribute('data-xg-scroll'))hosts.add(root);
+  for(const [node,marker] of scrollMarkers){
+    if(hosts.has(node)&&marker.holder.parentNode===node&&marker.mode===node.dataset.xgScroll)continue;
+    forgetScroll(marker);scrollMarkers.delete(node);
+  }
+  for(const node of hosts){
+    if(scrollMarkers.has(node))continue;
+    const mode=node.dataset.xgScroll;
+    if(mode==='viewport'?node!==root:mode!==''&&mode!=='self')continue;
+    const source=mode==='viewport'?document.scrollingElement:node;
+    if(!source||!(node instanceof HTMLElement)||node.closest('[data-xg-root]')!==root)continue;
+    // In Blink a rounded fixed background avoids the independent scroll
+    // layer even at high DPR. Zero area preserves the app's paint bounds.
+    // Keep the measurement animations out of document.getAnimations().
+    const holder=generated('span','xg-scroll-marker');
+    holder.style.cssText='all:initial;display:block;position:absolute;left:0;top:0;'+
+      'width:0;height:0;border-radius:50%;visibility:hidden;'+
+      'pointer-events:none;overflow:clip;contain:strict;forced-color-adjust:none;'+
+      'background:linear-gradient(transparent,transparent) fixed';
+    const target=document.createElement('span');
+    target.style.cssText='display:block;position:absolute;left:0;top:0;visibility:hidden;width:1px;height:1px';
+    const marker={mode,source,holder,target,animations:[]};
+    try{
+      holder.attachShadow({mode:'closed'}).append(target);
+      for(const axis of ['x','y']){
+        const timeline=new ScrollTimeline({source,axis});
+        // Leave both ends in the active interval for a reversal at an edge.
+        const anim=target.animate({[axis==='y'?'height':'width']:['1px','16385px']},
+          {timeline,fill:'both',rangeStart:'-5%',rangeEnd:'105%'});
+        marker.animations.push(anim);
+        if(anim.timeline!==timeline)throw Error('Scroll timeline not active');
+      }
+      if(node===root)surfaceCanvas.after(holder);else node.append(holder);
+      scrollUpdates??=new ResizeObserver(followScroll);
+      scrollUpdates.observe(target);
+      scrollMarkers.set(node,marker);
+    }catch{forgetScroll(marker)} // Keep the existing native scroll handler.
+  }
+}
 function frame(force,geom){
   if(dead)return;
+  waiting=false;following=0;
   // 그리기 전에 생긴 요청은 이 프레임이 함께 처리한다.
   cancelAnimationFrame(scheduled);scheduled=-1;
   try{
@@ -3214,7 +3619,7 @@ function request(layoutChange=false) {
   if(layoutChange===true)layoutNeeded=true;
   // 이번 화면을 이미 그렸으면 앱이 그사이 등록한 콜백 뒤로 다시 선다. 앱이 프레임마다 조작부를 옮기면 옮긴 뒤에 재고,
   // 앱이 프레임마다 render()를 부르면 두 번 그리지 않는다.
-  if(scheduled>0&&document.timeline.currentTime===drawnAt){cancelAnimationFrame(scheduled);scheduled=0}
+  if(scheduled>0&&scheduled!==following&&document.timeline.currentTime===drawnAt){cancelAnimationFrame(scheduled);scheduled=0}
   if(!scheduled)scheduled=requestAnimationFrame(frame);
 }
 function refresh(){styled++;requestPaint();request(true)}
@@ -3251,33 +3656,98 @@ function update(patch={}) {
 }
 const sizeObserver=new ResizeObserver(refresh);
 const changes=new MutationObserver(list=>{
+  const labelsOnly=rangeLabels.size>0&&list.every(m=>m.addedNodes.length===1&&rangeLabels.has(m.addedNodes[0]));
+  rangeLabels.clear();
+  if(list.some(m=>m.type==='childList'||m.attributeName==='data-xg-scroll'))scrollDirty=true;
+  if(scrollMarkers.size&&list.some(m=>m.type==='childList'&&[...m.removedNodes].some(
+      n=>n===scrollMarkers.get(m.target)?.holder)))layoutNeeded=true;
   if(list.some(m=>m.type==='attributes' ? !m.target.hasAttribute('data-xg-own') :
     [...m.addedNodes,...m.removedNodes].some(
       n=>n.nodeType===1&&!n.matches('[data-xg-own],.xg-field,svg[aria-hidden]'))))refresh();
-  else if(follows())request(); // 글자만 바뀌어도 아래의 조작부는 밀릴 수 있다.
+  else if(follows())request(); // 글자만 바뀌어도 아래의 판과 조작부는 밀릴 수 있다.
+  // The range already requests a frame. A second draw between key events
+  // can grow the shared lens texture for a transient focused thumb and
+  // change rounding even after blur. Keep the normal layout request.
+  if(!labelsOnly)flushLateChange();
 });
 // 조작부의 렌즈는 렌더러가 그리므로 앱의 CSS가 조작부를 옮기거나 바꾸는 순간을 알아야 한다.
 // 달라진 것이 없으면 그리지 않는다. 정지한 화면에서는 아무것도 요청하지 않는다.
-let styled=0,scrolled=false;
-function follows(){return renderer.accelerated&&(adjusting||[...items.values()].some(({lens})=>lens))}
+let styled=0,scrolled=false,waiting=false;
+function follows(){return hasCanvas&&items.size>0&&root.dataset.xgRender==='lens'}
+// An app rAF can move panes after we drew them. Arm the one-shot
+// observer from rAF, above every pane in resize delivery order. Calling
+// observe() from a host resize callback can skip same-depth siblings.
+let prepare=0,requestedAt,watching=false,renew=false,following=0;
+function observeLayout(){
+  if(watching||dead)return;
+  watching=true;
+  beforePaint.observe(document.documentElement);
+}
+function arm(){
+  const now=document.timeline.currentTime;
+  // Some app callbacks ran before this frame's observer was armed.
+  if(prepare){if(requestedAt!==now)renew=true;return}
+  requestedAt=now;
+  prepare=requestAnimationFrame(()=>{
+    prepare=0;observeLayout();
+    if(renew){renew=false;arm()}
+  });
+}
+// Keep the final location check after all the app's position updates.
+function followPosition(){
+  if(!dead&&!scheduled)following=scheduled=requestAnimationFrame(()=>{
+    waiting=true;observeLayout();
+  });
+}
+function flush(){
+  if(waiting&&!dead&&scheduled>0)frame();
+}
+const beforePaint=new ResizeObserver(()=>{
+  beforePaint.disconnect();watching=false;
+  flush();
+});
+function flushLateChange(){
+  if(!dead&&!waiting&&scheduled>0&&follows()){
+    waiting=true;
+    // Cold start or a callback after this frame's delivery. A normal
+    // frame or an explicit render consumes the same request.
+    if(!watching&&(!prepare||requestedAt===document.timeline.currentTime))queueMicrotask(flush);
+    arm();
+  }
+}
 function wake(event){
   // 불투명도를 끄는 입력은 아래의 input 처리기가 맡는다.
-  if(follows()&&!(/^(input|change)$/.test(event?.type)&&event.target.closest('[data-xg-opacity]'))){styled++;requestPaint()}
+  if(follows()&&!(/^(input|change)$/.test(event?.type)&&event.target.closest('[data-xg-opacity]'))){
+    if(event?.type==='pointerdown')arm(); // Prime the first drag.
+    styled++;requestPaint();
+    if(!renderer.accelerated)request();
+  }
 }
 function noticed(list){
+  // 같은 Dew 막대를 시트로 승격하면 배경 필터와 별도 캔버스를 교체한다.
+  if(dew&&list.some(({target,attributeName})=>
+    (attributeName==='class'||attributeName==='data-xg-layer')&&items.get(target)?.live!==undefined&&
+    items.get(target).live!==liveBar(target)))layoutNeeded=true;
   // 끄는 동안 앱이 style을 통째로 바꾸면 써 둔 값도 지워진다. 이번 화면이 나오기 전에 다시 쓴다.
   if(adjusting&&list.some(({target,attributeName})=>attributeName==='style'&&items.has(target))){palette();looks.takeRecords()}
-  if(list.some(({target})=>!target.hasAttribute('data-xg-own')&&!target.ownerSVGElement))wake();
+  if(list.some(({target})=>!target.hasAttribute('data-xg-own')&&!target.ownerSVGElement)){
+    wake();flushLateChange();
+  }
 }
 const looks=new MutationObserver(noticed);
 function destroy() {
   if(dead)return;
   dead=true;controller.abort();cancelWave?.();
-  changes.disconnect();looks.disconnect();sizeObserver.disconnect();watcher.disconnect();
+  scrollUpdates?.disconnect();
+  for(const marker of scrollMarkers.values())forgetScroll(marker);
+  scrollMarkers.clear();
+  paintOrder=null;
+  changes.disconnect();looks.disconnect();sizeObserver.disconnect();watcher.disconnect();beforePaint.disconnect();
+  rangeLabels.clear();
   for(const el of mounted) panes.get(el)?.destroy();
   mounted.clear();
   for(const item of items.values())unregister(item);
-  cancelAnimationFrame(scheduled);cancelAnimationFrame(requested);settle();release();
+  cancelAnimationFrame(prepare);cancelAnimationFrame(scheduled);cancelAnimationFrame(requested);settle();release();
   renderer.dispose();surfaceCanvas.remove();
   for(const name of ['Root','Style','Motion','Theme','Background','Tone','Engine','Render','Contrast',''])delete root.dataset['xg'+name];
   for(const [name,value,priority] of properties){
@@ -3368,7 +3838,8 @@ function transition(patch,from) {
   cancelWave=stop;
   wave.finished.then(stop,stop);
 }
-const api=Object.freeze({refresh,invalidate,update,transition,render,destroy,
+function appRefresh(){renderer.recheckMotion();refresh()}
+const api=Object.freeze({refresh:appRefresh,invalidate,update,transition,render,destroy,
   get style(){return dew?'dew':'prism'},get opacity(){return state.opacity},get engine(){return root.dataset.xgEngine},
   get motion(){return enabledMotion()}});
 instances.set(root,api);
@@ -3377,11 +3848,22 @@ try {
   sizeObserver.observe(root);sizeObserver.observe(surfaceCanvas);
   changes.observe(root,{subtree:true,childList:true,characterData:true,attributes:true,
     attributeFilter:['aria-checked','aria-current','aria-pressed','aria-selected','hidden','open',
-      'data-xg-pane','data-xg-float','data-xg-tabs','data-xg-opacity','data-xg-switch']});
+      'data-xg-pane','data-xg-float','data-xg-tabs','data-xg-opacity','data-xg-switch','data-xg-stack','data-xg-scroll']});
   for(const media of [scheme,opaque,reduce])listen(media,'change',refresh);
   listen(global,'resize',()=>{cancelWave?.();refresh()});
-  listen(global,'scroll',()=>{cancelWave?.();scrolled=true;request()},{capture:true,passive:true});
-  if(renderer.accelerated){
+  listen(global,'scroll',event=>{
+    if(scrollMarkers.size){
+      const source=event.target===document?document.scrollingElement:event.target;
+      for(const marker of scrollMarkers.values())if(marker.source===source){
+        if(marker.x!==source.scrollLeft||marker.y!==source.scrollTop){
+          cancelWave?.();scrolled=true;followPosition();
+        }
+        return;
+      }
+    }
+    cancelWave?.();scrolled=true;request();
+  },{capture:true,passive:true});
+  if(hasCanvas){
     for(const name of ['pointerover','pointerout','pointerdown','pointerup','pointercancel','focusin','focusout','click','input','change',
       'transitionrun','transitionend','transitioncancel','animationstart','animationend','animationcancel'])listen(root,name,wake,{passive:true});
     for(const name of ['load','toggle'])listen(root,name,wake,{capture:true});
@@ -3399,12 +3881,12 @@ try {
     if(!input.matches?.('[data-xg-opacity] > input[type=range]') || input.disabled)return;
     cancelWave?.();
     state.opacity=clamp(Math.round(input.valueAsNumber),0,100);
-    syncOptions();request();
+    syncOptions(true);request();
   });
   document.fonts?.ready.then(refresh);
   frame();
 } catch(error) {destroy();throw error}
 return api;
 }
-global.GlassomUI=Object.freeze({mount,version:'4.0.0'});
-})(window);
+global.GlassomUI=Object.freeze({mount,version:'4.1.0'});
+})(typeof window === 'undefined' ? null : window);

@@ -16,7 +16,7 @@
 <script defer src="demo.js"></script>
 </head>
 <body>
-<div id="app" class="xg-shell xg-shell--with-nav">
+<div id="app" class="xg-shell xg-shell--with-nav" data-xg-scroll="viewport">
   <header class="bar xg-topbar">
     <h1 id="title">우리 집</h1>
     <div class="actions xg-actions">
@@ -151,7 +151,7 @@
         <button id="reset" class="pill xg-btn xg-btn--full" data-xg-action>기본값으로</button>
         <p class="help" id="pref-info"></p>
       </section>
-      <section id="pictures">
+      <section id="pictures" hidden>
         <div class="pictures">
           <button data-scene="skyline" aria-pressed="true"><img src="wallpapers/skyline.webp" alt="">도시</button>
           <button data-scene="alpine" aria-pressed="false"><img src="wallpapers/alpine.webp" alt="">설산</button>
@@ -165,7 +165,7 @@
         <button id="choose" class="pill xg-btn xg-btn--full" data-xg-action><i data-icon="photo"></i>내 사진 선택</button>
         <p class="help" id="hint" aria-live="polite">사진은 이 화면에서만 쓰고 저장하거나 전송하지 않습니다.</p>
       </section>
-      <section id="status">
+      <section id="status" hidden>
         <div class="row xg-row"><span>네트워크</span><strong>연결됨</strong></div>
         <div class="row xg-row"><span>연결된 기기</span><strong>9대</strong></div>
         <div class="row xg-row"><span>전원이 켜진 기기</span><strong id="running"></strong></div>

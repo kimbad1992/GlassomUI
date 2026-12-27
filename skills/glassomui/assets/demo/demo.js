@@ -110,6 +110,7 @@ function syncThemeButton(){
   attr($('#theme'),'aria-label',theme==='dark'?'밝은 화면으로 전환':'어두운 화면으로 전환');
 }
 function stop(){
+  if(!raf)return;
   cancelAnimationFrame(raf);raf=0;
   icon($('#play'),'play');attr($('#play'),'aria-label','배경 이동 재생');
 }
@@ -155,20 +156,48 @@ $('#theme').onclick=event=>{
   glass.transition({theme},event.currentTarget);
   syncThemeButton();
 };
+// A hidden layout can be prepared before the first modal open. This stays
+// outside the viewport so the renderer does not paint a second glass layer.
+let opened=false,preview=null,waiting=false;
+function prepareSheet(name,title){
+  if(name==='status'){
+    const running=$('#running'),count=all('[data-device][aria-pressed=true]').length+'대';
+    if(running.textContent!==count)running.textContent=count;
+  }
+  const heading=$('#heading');
+  if(heading.textContent!==title)heading.textContent=title;
+  for(const el of all('.sheet-body>section'))el.toggleAttribute('hidden',el.id!==name);
+}
 function open(name,title) {
-  stop();$('#heading').textContent=title;
-  for(const el of all('.sheet-body>section'))el.hidden=el.id!==name;
-  // Keep the painted viewport width stable while the document is locked.
-  sheet.toggleAttribute('data-scrollbar',document.documentElement.clientWidth<innerWidth);
+  opened=true;
+  const lock=document.documentElement.clientWidth<innerWidth;
+  stop();prepareSheet(name,title);
+  sheet.toggleAttribute('data-scrollbar',lock);
+  sheet.removeAttribute('data-prepared');
   sheet.showModal();$('.sheet-body').scrollTop=0;
   glass.refresh();
 }
-$('#settings').onclick=()=>open('options','화면 설정');
-$('#photo').onclick=()=>open('pictures','배경 선택');
-$('#detail').onclick=()=>{
-  $('#running').textContent=all('[data-device][aria-pressed=true]').length+'대';
-  open('status','연결 상태');
-};
+function bindSheet(button,name,title){
+  const prepare=()=>{
+    if(opened||!window.requestIdleCallback)return;
+    preview={name,title};
+    if(waiting)return;
+    waiting=true;
+    window.requestIdleCallback(deadline=>{
+      waiting=false;
+      if(opened||sheet.open||document.hidden||posterOpen()||raf||deadline.timeRemaining()<=0)return;
+      prepareSheet(preview.name,preview.title);
+      sheet.toggleAttribute('data-prepared',true);
+    });
+  };
+  button.addEventListener('pointerenter',prepare);
+  button.addEventListener('focus',prepare);
+  button.onclick=()=>open(name,title);
+  return prepare;
+}
+const prepareSettings=bindSheet($('#settings'),'options','화면 설정');
+bindSheet($('#photo'),'pictures','배경 선택');
+bindSheet($('#detail'),'status','연결 상태');
 $('#close').onclick=()=>sheet.close();
 sheet.addEventListener('close',()=>{ticket++;glass.refresh()});
 sheet.addEventListener('animationend',()=>glass.refresh());
@@ -264,8 +293,8 @@ function position(u=x,v=y){
   const safeY=Math.min(.5,(drifter.offsetHeight/2+12)/H);
   x=Math.max(safeX,Math.min(1-safeX,u));
   y=Math.max(safeY,Math.min(1-safeY,v));
+  // 위치만 바뀐다. 렌더러가 같은 화면에 반영하므로 구성 요소를 다시 등록할 필요가 없다.
   drifter.style.left=x*100+'%';drifter.style.top=y*100+'%';
-  glass.refresh();
 }
 function endMovement(){
   cancelAnimationFrame(moving);moving=0;
@@ -286,7 +315,6 @@ function glide(){
     const dx=Math.max(0,(landscape.clientWidth-drifter.offsetWidth)/2-22)/landscape.clientWidth;
     position(initialX+(0.5+dx*Math.sin(u)-initialX)*amount,
              initialY+(.52+.229*Math.sin(2*u+.5)-initialY)*amount);
-    glass.render(); // 위치와 배경 굴절을 같은 프레임에 채운다.
     moving=requestAnimationFrame(draw);
   };
   icon($('#float'),'pause');attr($('#float'),'aria-label','유리 이동 일시 정지');
@@ -376,5 +404,8 @@ async function loadPictures(){
 }
 for(const img of choices)img.parentElement.disabled=true;
 
-list();syncPreferences();loadPictures();
+list();syncPreferences();
+loadPictures().then(()=>document.fonts.ready).then(()=>{
+  if(!preview)prepareSettings();
+});
 })();
