@@ -89,7 +89,7 @@ private fun ComponentActivity.GlassDemo() {
     }
     var style by remember {
         val name = preferences.getString("style", null)
-        mutableStateOf(GlassStyle.entries.firstOrNull { it.name == name } ?: GlassStyle.Prism)
+        mutableStateOf(GlassStyle.entries.firstOrNull { it.name == name } ?: GlassStyle.Default)
     }
     val opacityKey = "opacity_${style.name}"
     var opacity by remember(style) {

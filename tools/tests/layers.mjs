@@ -1,5 +1,11 @@
 import {join} from 'node:path';
 
+export const renderers=[['prism',false],['dew',false],['prism',true],['tactile',false],['tactile',true]];
+export function rendererLabel(style,cpu){
+  if(!cpu)return style;
+  return style==='prism'?'canvas2d':style+'-2d';
+}
+
 // Share the same geometry between live timings and still comparisons.
 // Repositioning an already-mounted control is a separate regression case.
 const alignedStyle={top:'20%',left:'18%',borderRadius:'29px'};

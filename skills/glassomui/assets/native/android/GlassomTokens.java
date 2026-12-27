@@ -47,6 +47,20 @@ public final class GlassomTokens {
         public static final int CHART_3 = 0xFF77EBD8;
     }
 
+    public static final class Tactile {
+        private Tactile() {}
+        public static final int LIGHT_INK = 0xFF15151C;
+        public static final int LIGHT_MUTED = 0xFF3F4050;
+        public static final int LIGHT_ACCENT = 0xFF4335A3;
+        public static final int LIGHT_PROGRESS = 0xFF5741CF;
+        public static final int LIGHT_PAPER = 0xFFF7F7FA;
+        public static final int DARK_INK = 0xFFFAFAFE;
+        public static final int DARK_MUTED = 0xFFCBCAD5;
+        public static final int DARK_ACCENT = 0xFFE2DAFF;
+        public static final int DARK_PROGRESS = 0xFFB9A8FF;
+        public static final int DARK_PAPER = 0xFF131318;
+    }
+
     public static final class RadiusDp {
         private RadiusDp() {}
         public static final float CARD = 28f;

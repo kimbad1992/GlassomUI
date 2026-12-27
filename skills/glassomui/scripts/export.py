@@ -6,10 +6,11 @@ import hashlib
 import json
 from pathlib import Path
 import re
-import shutil
 import sys
 
 ASSETS = Path(__file__).resolve().parents[1] / "assets"
+STYLES = ("prism", "dew", "tactile")
+FIXED = {"prism": "prism", "tactile": "tactile", "apple": "prism", "glsl": "prism"}
 SOURCES = {
     "web": ASSETS / "web",
     "fonts": ASSETS / "demo" / "fonts",
@@ -94,25 +95,93 @@ def offline_prism():
     return source("window.html.in").replace("@@CONTENTS@@", contents)
 
 
-def offline_demo(kind="demo", photos=None):
+def replace_once(source, old, new):
+    if source.count(old) != 1:
+        raise ValueError(f"스타일 적용 위치를 확인하세요. {old!r}")
+    return source.replace(old, new, 1)
+
+
+def project_files(platform, style):
+    """Resolve all defaults before creating the destination. Preserve original file bytes elsewhere."""
+    if platform == "project":
+        yield Path("index.html"), (ASSETS / "project" / "index.html").read_bytes()
+        yield from project_files("templates", style)
+        for name, data in project_files("web", style):
+            yield Path("glass") / name, data
+        return
+    src = SOURCES[platform]
+    files = sorted(p for p in src.rglob("*") if p.is_file() and not p.name.startswith("."))
+    if not files:
+        raise ValueError(f"{platform} 소스 파일이 없습니다. 스킬 패키지를 확인하세요.")
+    for path in files:
+        data = path.read_bytes()
+        if style:
+            if platform == "web" and path.name == "glassomui.js":
+                data = replace_once(data, b"const defaultStyle='prism';",
+                                    f"const defaultStyle='{style}';".encode())
+            elif platform == "android" and path.name == "GlassOptics.java":
+                data = replace_once(data, b"DEFAULT_MATERIAL = Material.PRISM;",
+                                    f"DEFAULT_MATERIAL = Material.{style.upper()};".encode())
+            elif platform == "templates" and path.suffix == ".html":
+                marker = b"GlassomUI.mount(root, {"
+                data = replace_once(data, marker, marker + f"style: '{style}', ".encode())
+        yield path.relative_to(src), data
+
+
+def tactile_sources(view):
+    """Editable, same-origin version of the standalone study. No media in a normal project."""
+    folder = ASSETS / "tactile"
+    html = (folder / "index.html").read_text(encoding="utf-8")
+    if view:
+        html = replace_once(html, "<html ", f'<html data-initial-view="{view}" ')
+    html = html.replace("../demo/", "./").replace("../web/", "./glass/")
+    html = replace_once(html, "<!-- @@ICONS@@ -->",
+                        (ASSETS / "web" / "glassomui-icons.svg").read_text(encoding="utf-8"))
+    yield Path("index.html"), html.encode()
+    for name in ("glass-wall.js", "tactile.js", "tactile.css", "atlas.webp", "afterglow.webm"):
+        yield Path(name), (folder / name).read_bytes()
+    for photo in ("skyline.webp", "alpine.webp", "forest.webp"):
+        name = Path("wallpapers") / photo
+        yield name, (ASSETS / "demo" / name).read_bytes()
+    for name, data in project_files("fonts", None):
+        yield Path("fonts") / name, data
+    for name, data in project_files("web", "tactile"):
+        yield Path("glass") / name, data
+
+
+def offline_demo(kind="demo", photos=None, style=None, view=None):
     base = ASSETS / kind
-    prefix = "../demo/" if kind in ("gallery", "catalog") else ""
+    prefix = "" if kind == "demo" else "../demo/"
     read = lambda path: path.read_text(encoding="utf-8")
     html = read(base / "index.html")
+    if view:
+        if kind != "tactile" or view not in ("modules", "gallery", "scroll"):
+            raise ValueError("Unsupported initial Tactile view")
+        html = html.replace("<html ", f'<html data-initial-view="{view}" ', 1)
+    if style:
+        if kind not in ("demo", "catalog", "gallery", "tactile") or style not in STYLES or (
+                kind == "tactile" and style != "tactile"):
+            raise ValueError("Unsupported initial glass style")
+        html = replace_once(html, "<html ", f'<html data-initial-style="{style}" ')
+        if kind == "gallery" and style != "prism":
+            link = '<link rel="stylesheet" href="gallery.css">'
+            layer = f'<link rel="stylesheet" href="../web/glassomui-{style}.css">'
+            html = replace_once(html, link, layer + "\n" + link)
     for css_file in (
         prefix + "fonts/pretendard.css",
         "../web/glassomui-tokens.css",
         "../web/glassomui.css",
         "../web/glassomui-kit.css",
         "../web/glassomui-dew.css",
+        "../web/glassomui-tactile.css",
         "../web/glassomui-all.css",
         kind + ".css",
     ):
         link = f'<link rel="stylesheet" href="{css_file}">'
         if link not in html:
             continue
-        style = offline_fonts() if css_file.endswith("pretendard.css") else read(base / css_file)
-        html = html.replace(link, "<style>\n" + style + "\n</style>")
+        css = offline_fonts() if css_file.endswith("pretendard.css") else read(base / css_file)
+        html = html.replace(link, "<style>\n" + css + "\n</style>")
 
     wallpapers = ASSETS / "demo" / "wallpapers"
 
@@ -121,10 +190,16 @@ def offline_demo(kind="demo", photos=None):
         return 'src="data:image/webp;base64,' + base64.b64encode(photo).decode("ascii") + '"'
 
     html = re.sub(r'src="(?:\.\./demo/)?wallpapers/([\w.-]+\.webp)"', embed_photo, html)
+    if kind == "tactile":
+        atlas = base64.b64encode((base / "atlas.webp").read_bytes()).decode("ascii")
+        html = html.replace('src="atlas.webp"', f'src="data:image/webp;base64,{atlas}"')
+        film = base64.b64encode((base / "afterglow.webm").read_bytes()).decode("ascii")
+        html = html.replace('data-src="afterglow.webm"', f'data-src="data:video/webm;base64,{film}"')
     if "<!-- @@ICONS@@ -->" in html:
         html = html.replace("<!-- @@ICONS@@ -->", read(ASSETS / "web" / "glassomui-icons.svg"))
     scripts = []
-    for js_file in ("../web/glassomui.js", kind + ".js"):
+    extras = ("glass-wall.js",) if kind == "tactile" else ()
+    for js_file in ("../web/glassomui.js", *extras, kind + ".js"):
         html = html.replace(f'<script defer src="{js_file}"></script>', "")
         js = read(base / js_file)
         if js_file == "gallery.js":
@@ -137,34 +212,43 @@ def offline_demo(kind="demo", photos=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("platform", choices=["demo", "gallery", "prism", "catalog", *SOURCES])
+    parser.add_argument("platform", choices=["project", "demo", "gallery", "prism", "catalog", "tactile", *SOURCES])
     parser.add_argument("destination", type=Path, help="새 HTML 파일 또는 비어 있는 대상 디렉터리")
     parser.add_argument("--photos", type=Path, help="gallery에 넣을 mountain.jpg, city.jpg, forest.jpg가 있는 디렉터리")
+    parser.add_argument("--style", choices=STYLES, type=str.lower,
+                        help="project, web, templates, android, demo, catalog, gallery의 시작 스타일 (기본 prism)")
+    parser.add_argument("--view", choices=["modules", "gallery", "scroll"], help="tactile의 시작 화면")
+    parser.add_argument("--source", action="store_true", help="tactile 시안을 수정할 수 있는 앱 폴더로 내보내기")
     args = parser.parse_args()
+    if args.source and args.platform != "tactile":
+        parser.error("--source는 tactile에만 쓸 수 있습니다.")
     if args.photos and args.platform != "gallery":
         parser.error("--photos는 gallery에만 쓸 수 있습니다.")
+    if args.style and args.platform == "fonts":
+        parser.error("fonts에는 --style을 적용할 수 없습니다.")
+    if args.style and args.platform in FIXED and args.style != FIXED[args.platform]:
+        parser.error(f"{args.platform}은 {FIXED[args.platform]}만 지원합니다. 다른 스타일은 project 또는 web을 사용하세요.")
+    if args.view and args.platform != "tactile":
+        parser.error("--view는 tactile에만 쓸 수 있습니다.")
     dest = args.destination.expanduser().absolute()
     if dest.is_symlink() or dest.resolve().is_relative_to(ASSETS.parent):
         parser.error("스킬 원본 밖의 새 경로를 지정하세요. 심볼릭 링크는 대상이 될 수 없습니다.")
-    if args.platform in ("demo", "gallery", "prism", "catalog"):
+    if not args.source and args.platform != "project" and args.platform not in SOURCES:
         if dest.suffix.lower() != ".html":
             parser.error("예시는 .html 파일 경로를 지정하세요.")
-        body = offline_prism() if args.platform == "prism" else offline_demo(args.platform, args.photos)
+        body = offline_prism() if args.platform == "prism" else offline_demo(args.platform, args.photos, args.style, args.view)
         dest.parent.mkdir(parents=True, exist_ok=True)
         with dest.open("x", encoding="utf-8") as stream:
             stream.write(body)
     else:
         if dest.exists() and (not dest.is_dir() or any(dest.iterdir())):
             parser.error("이미 사용 중인 경로입니다. 새 디렉터리를 지정하세요.")
-        src = SOURCES[args.platform]
-        files = sorted(p for p in src.rglob("*") if p.is_file() and not p.name.startswith("."))
-        if not files:
-            parser.error("소스 파일을 찾을 수 없습니다. 패키지를 확인하세요.")
-        for p in files:
-            target = dest / p.relative_to(src)
+        files = tactile_sources(args.view) if args.source else project_files(args.platform, args.style)
+        for name, data in list(files):
+            target = dest / name
             target.parent.mkdir(parents=True, exist_ok=True)
-            with p.open("rb") as source, target.open("xb") as sink:
-                shutil.copyfileobj(source, sink)
+            with target.open("xb") as sink:
+                sink.write(data)
     print(dest)
 
 

@@ -164,7 +164,7 @@ async function exercise(style, withSwitch, cpu) {
   console.log(id,JSON.stringify(failures));
 }
 try {
-  for(const [style,cpu] of [['prism',false],['dew',false],['prism',true]])
+  for(const [style,cpu] of [['prism',false],['dew',false],['prism',true],['tactile',false],['tactile',true]])
     for(const controls of [false,true])await exercise(style,controls,cpu);
   assert.ok(report.every(r=>!r.failures.length),'A glass surface did not follow its contents');
 }finally{

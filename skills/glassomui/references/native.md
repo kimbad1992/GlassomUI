@@ -4,7 +4,7 @@
 
 ```sh
 # SKILL.md가 있는 디렉터리에서 필요한 플랫폼만 선택한다.
-python3 scripts/export.py android ../glass-android
+python3 scripts/export.py android ../glass-android --style tactile
 python3 scripts/export.py apple ../glass-apple
 python3 scripts/export.py glsl ../glass-shader
 ```
@@ -34,12 +34,12 @@ python3 scripts/export.py glsl ../glass-shader
 - [GlassomScene.java](../assets/native/android/GlassomScene.java): 배경 사진(`buildFromBitmap`) 또는 내장 광학 프리셋(`Preset.AZURE` · `GRAPHITE` · `CRYSTAL` · `PASTEL`)에서 `sharp` · `mist(2.35dp)` · `frosted(9.5dp)` · `illumination(5.2dp)` 4장 `BitmapShader`(`FILTER_MODE_LINEAR`)를 25ms 내에 자동 생성·바인딩하는 씬 빌더.
 - [GlassomComposeKit.kt](../assets/native/android/GlassomComposeKit.kt): Jetpack Compose 공식 컴포넌트 키트(`GlassomBackdrop`, `LocalGlassomLayerDepth` 자동 2단 프로스티드 승격, `Modifier.glassomPane`, `GlassomTopBar`, `GlassomCard`, `GlassomHeroBanner`, `GlassomPillNav`[Prism `Role.SELECTION` 렌즈], `GlassomButton`[Primary 틴트 리퀴드 글래스 / 카드 내 중첩 버튼 Layer 2 프로스티드], `GlassomIconButton`, `GlassomSegment`, `GlassomChoicePill`, `GlassomQuickTile`, `GlassomSlider`와 `GlassomRangeSlider`[한 손잡이와 두 손잡이], `GlassomSwitch`[Prism Eclipse 탄성 크리스털 토글], `GlassomInputPill`, `GlassomSheet`[Layer 2 최상단 `+22%` 프로스티드 시트], `GlassomRow`, `GlassomMeter`, `GlassomBadge`).
 
-### Prism과 Dew 전환
+### Prism, Dew, Tactile 전환
 
-기존 `GlassomBackdrop { … }` 호출은 Prism으로 시작한다. 스타일을 바꿀 때는 루트에서 `glassStyle`을 지정한다. `opacityPercent`를 생략하면 Prism은 22%, Dew는 50%다. 사용자가 조정한 값은 각 스타일의 이름을 키로 저장한다.
+선택 없이 내보내면 기존 `GlassomBackdrop { … }` 호출은 Prism으로 시작한다. `android --style prism`, `--style dew` 또는 `--style tactile`은 `GlassOptics.DEFAULT_MATERIAL`을 설정한다. Compose의 `GlassStyle.Default`와 재질 인수가 없는 Views의 `draw`가 이 값을 읽는다. 직접 지정한 `glassStyle`, `Material`과 이전 코드의 `boolean dew` 인수는 계속 우선한다. Apple과 GLSL 내보내기는 Prism만 지원한다. 스타일을 바꿀 때는 루트에서 `glassStyle`을 지정한다. `opacityPercent`를 생략하면 Prism은 22%, Dew와 Tactile은 50%다. 사용자가 조정한 값은 각 스타일의 이름을 키로 저장한다.
 
 ```kotlin
-var style by rememberSaveable { mutableStateOf(GlassStyle.Prism) }
+var style by rememberSaveable { mutableStateOf(GlassStyle.Default) }
 GlassomBackdrop(glassStyle = style) {
     GlassomCard {
         GlassomSegment(
@@ -53,6 +53,8 @@ GlassomBackdrop(glassStyle = style) {
 ```
 
 카드와 시트의 자식도 각자의 위치에서 장면을 읽는다. 직접 만든 섹션에는 `Modifier.glassomPane(radiusDp = GlassomTokens.RadiusDp.CONTROL.dp)`를, 선택형 버튼에는 `Modifier.glassomChoiceSurface(selected)`를 적용한다. Dew의 기본 선택 표시는 이미 렌더링된 바탕 위에 얹는다. 굴절을 지원하지 않는 기기에서는 비트맵과 색조를 사용한다.
+
+`GlassStyle.Tactile`은 바깥 유리판에서 누르기와 이동을 관찰한다. 입력을 소비하지 않으므로 스크롤, 탭, 슬라이더는 앱이 처리한다. Android 13 이상의 하드웨어 가속 환경에서 AGSL을 지연 컴파일한다. 시스템 애니메이션 배율을 따르며 고대비와 투명도 줄이기에서는 새 파동을 만들지 않는다. `optics.lastSurfacePath`에서 실제 그리기 경로를 확인한다.
 
 ### Jetpack Compose 권장 사용법 (가짜 글래스 금지)
 
@@ -120,6 +122,8 @@ glass.draw(canvas, bounds, 0, opacity, 0f, 0, 0f, GlassOptics.Role.PANE,
 if (!dew) scene.drawReadabilityTint(canvas, bounds, 0, opacity, highContrast);
 // 이후 라벨과 포커스 표시를 그린다.
 ```
+
+Views에서 Tactile을 쓸 때는 마지막 `dew` 인수를 `GlassOptics.Material.TACTILE, press, wake`로 바꾼다. 입력이 없으면 두 효과 모두 `null`을 넘긴다. `GlassOptics.Ripple`의 `x`, `y`에는 판 안의 상대 좌표를 넣는다. `press.progress`는 한 번 누른 뒤 흐른 시간의 비율(0~1)이다. 이동할 때는 `wake`의 좌표를 부드럽게 갱신하고 `wake.progress`에 1에서 움직임의 세기(0~1)를 뺀 값을 넣는다. 동작을 줄일 때는 두 값 모두 1로 둔다. Tactile의 셰이더가 표면색을 계산하므로 별도의 `drawReadabilityTint` 호출은 생략한다.
 
 - **자동 정합성 검사:** Android 소스 반영 후 반드시 `node scripts/check-native.mjs <android-src-dir>`를 실행해 가짜 그라데이션·불투명 흰 시트·흰 테두리 링·44dp 미만 칩이 0건인지 확인한다.
 - **`GlassomTokens.java` 토큰 이름:** 카드 반경은 `RadiusDp.CARD = 28f` / `RadiusDp.CARD_COMPACT = 24f`(모바일), 시트 `RadiusDp.SHEET = 32f`, 타이포는 `TypographySp.DISPLAY` · `TITLE` · `SUBTITLE` · `BODY` · `CAPTION` · `KPI`, 팔레트는 `Dark.*` / `Light.*`를 사용한다.

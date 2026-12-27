@@ -187,7 +187,7 @@ async function exercise(style,count,sheet,dpr,controls){
 }
 try{
   for(const dpr of (process.env.DPR||'1,1.25').split(',').map(Number))
-    for(const style of (process.env.STYLES||'prism,dew').split(','))
+    for(const style of (process.env.STYLES||'prism,dew,tactile').split(','))
       for(const [count,sheet,controls] of [[1,false,false],[2,false,true],[3,false,true],[3,true,true]])
         await exercise(style,count,sheet,dpr,controls);
   assert.deepEqual(report.errors,[]);

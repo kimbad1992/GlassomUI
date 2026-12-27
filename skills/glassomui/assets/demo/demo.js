@@ -65,7 +65,8 @@ function lab(g,w,h,light){
 }
 const selectedScene=()=>route==='lens'?lab:scene==='personal'?personal:scene==='lagoon'?lagoon:
   scenes.get(scene)||(scene==='azure'?'azure':'graphite');
-const glass=GlassomUI.mount(app,{theme,opacity:22,background:'graphite'});
+const initialStyle=document.documentElement.dataset.initialStyle||'prism';
+const glass=GlassomUI.mount(app,{style:initialStyle,theme,opacity:22,background:'graphite'});
 const attr=(el,k,v)=>el.setAttribute(k,String(v));
 const toggle=(el,on)=>attr(el,'aria-checked',on);
 let noticeTimer;
@@ -73,12 +74,14 @@ function notify(message){
   const notice=$('#notice');notice.textContent=message;notice.hidden=false;
   clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>notice.hidden=true,3000);
 }
-function syncPreferences(from,style=glass.style){
+function syncPreferences(from,style){
   // Dew에는 색 분산이 없다.
-  const gray=route==='lens'&&style==='prism'&&$('#spectrum').getAttribute('aria-checked')==='false';
+  const gray=route==='lens'&&(style??glass.style)!=='dew'&&$('#spectrum').getAttribute('aria-checked')==='false';
   const options=posterOpen()?{theme:'dark',contrast,motion,background:picture}:
     {theme,contrast:contrast||gray,motion,background:selectedScene()};
-  if(from instanceof Element)glass.transition({...options,style},from);
+  // Changing the scene must not replace a requested Dew style with its Canvas fallback.
+  if(style)options.style=style;
+  if(from instanceof Element)glass.transition(options,from);
   else glass.update(options);
   toggle($('#motion'),motion);toggle($('#contrast'),contrast);
   $('#spectrum').disabled=contrast||fixed.matches;
@@ -93,7 +96,7 @@ function syncPreferences(from,style=glass.style){
   $('#photo').hidden=route==='lens';
   syncThemeButton();syncStyle();
 }
-// WebGL 2가 없는 브라우저는 Prism으로만 그린다.
+// Dew만 WebGL 2가 필요하다.
 function syncStyle(){
   for(const button of all('[data-style]')){
     attr(button,'aria-pressed',button.dataset.style===glass.style);
@@ -102,7 +105,7 @@ function syncStyle(){
   $('#spectrum').closest('.row').hidden=glass.style==='dew';
 }
 all('[data-style]').forEach(button=>button.onclick=()=>{
-  if(button.dataset.style===glass.style)return;
+  if(button.dataset.style===glass.requestedStyle)return;
   syncPreferences(button,button.dataset.style);
 });
 function syncThemeButton(){
@@ -227,7 +230,7 @@ $('#upload').onchange=async event=>{
 };
 $('#reset').onclick=()=>{
   theme='dark';contrast=false;motion=true;personal=null;
-  toggle($('#spectrum'),true);glass.update({style:'prism',opacity:50});changeBackground(scenes.has('skyline')?'skyline':'graphite');
+  toggle($('#spectrum'),true);glass.update({style:initialStyle,opacity:50});changeBackground(scenes.has('skyline')?'skyline':'graphite');
 };
 const setPower=(b,on)=>{
   attr(b,'aria-pressed',on);b.querySelector('small').textContent=on?'켜짐':'꺼짐';

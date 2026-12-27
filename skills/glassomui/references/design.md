@@ -2,9 +2,9 @@
 
 ## 먼저 비교할 장면
 
-![같은 도시의 건물을 통과하는 사각형과 캡슐, 원형 렌즈](images/prism.png)
+![같은 도시의 건물을 통과하는 사각형과 캡슐, 원형 렌즈](images/prism.webp)
 
-[Prism 내보내기](web.md#실행-및-파일-선택)로 만든 HTML에서 도시의 한 창틀 위에 유리를 놓고, 위치를 유지한 채 **사각형 카드(`slab`) · 둥근 정사각(`squircle`) · 캡슐(`capsule`) · 원형(`disk`)**의 풀바디 굴절 차이를 확인한다. 유리판의 긴 변에서 접힘(swirl)이나 S자 비틀림이 생기면 [광학 규격](optics.md)을 확인한다. 채도와 광택을 높이기 전에 색수차를 끈 상태의 곡률부터 고친다. 밝은 테마에서 배경이 뿌옇게 뭉개지거나 파스텔 배경 위에 두꺼운 흰 도넛 테두리가 생기면 흐림 반경과 `pastelGuard` · 틴트 헤어라인을 점검한다. 불투명도 `50% · 85% · 100%`에서 테두리 끝단(`d = 0`)까지 농도가 균일하게 적용되는지도 함께 확인한다.
+[Prism 내보내기](web.md#실행-및-파일-선택)로 만든 HTML에서 도시의 한 창틀 위에 렌즈를 놓고 유리판, 캡슐, 원형으로 바꿔 굴절을 비교한다. 둥근 정사각형(`.xg-squircle`)을 포함한 네 가지 기본 모양은 [Catalog](../assets/catalog/index.html)의 첫 구역에서 확인한다. 유리판의 긴 변에서 접힘(swirl)이나 S자 비틀림이 생기면 [광학 규격](optics.md)을 확인한다. 채도와 광택을 높이기 전에 색수차를 끈 상태의 곡률부터 고친다. 밝은 테마에서 배경이 뿌옇게 뭉개지거나 파스텔 배경 위에 두꺼운 흰 도넛 테두리가 생기면 흐림 반경과 `pastelGuard` · 틴트 헤어라인을 점검한다. 불투명도 `50% · 85% · 100%`에서 테두리 끝단(`d = 0`)까지 농도가 균일하게 적용되는지도 함께 확인한다.
 
 Prism의 해·달 스위치는 전환 중 같은 배경을 캐시해 두고 밝기와 그림자가 겹치는 부분만 합성한다. 드래그를 취소하면 원래 상태를 복구한다. 이미 자동 테마나 다른 선택 체계가 있는 앱에서는 해당 선택지를 그대로 둔다. 동작 줄이기를 켰을 때 선택 상태는 즉시 바뀌어야 한다.
 
@@ -12,13 +12,15 @@ Prism의 해·달 스위치는 전환 중 같은 배경을 캐시해 두고 밝�
 
 | 도시 위의 홈 | 설산 위의 할 일 | 색 분산을 끈 격자 |
 | --- | --- | --- |
-| ![건물과 교량이 비치는 카드](images/home.png) | ![밝은 화면의 할 일](images/today.png) | ![캡슐과 원형과 사각형의 굴절](images/grid.png) |
+| ![건물과 교량이 비치는 카드](images/home.webp) | ![밝은 화면의 할 일](images/today.webp) | ![캡슐과 원형과 사각형의 굴절](images/grid.webp) |
 
-[넓은 화면](images/desktop.png)에서는 두 열로 나누고, [풍경 실험](images/showcase.png)에서는 실제 유리와 배경을 분리해 움직인다. 플랫폼마다 글꼴과 화면 밀도가 다르므로 모양, 비례, 상호작용을 기준으로 삼는다.
+[넓은 화면](images/desktop.webp)에서는 두 열로 나누고, [풍경 실험](images/showcase.webp)에서는 실제 유리와 배경을 분리해 움직인다. 플랫폼마다 글꼴과 화면 밀도가 다르므로 모양, 비례, 상호작용을 기준으로 삼는다.
 
 ## 화면을 구성한다 (공식 컴포넌트 카탈로그)
 
-임의로 CSS를 새로 작성하지 않고, `glassomui-all.css`(또는 `glassomui-tokens.css` + `glassomui.css` + `glassomui-kit.css` + `glassomui-dew.css`)가 제공하는 아래 공식 클래스와 속성 조합으로 화면을 조립한다. 전체 실물 견본은 `export.py catalog GlassomUI-Catalog.html`에서 확인할 수 있다.
+임의로 CSS를 새로 작성하지 않고, `glassomui-all.css`(또는 `glassomui-tokens.css` + `glassomui.css` + `glassomui-kit.css` + `glassomui-dew.css` + `glassomui-tactile.css`)가 제공하는 아래 공식 클래스와 속성 조합으로 화면을 조립한다. 전체 실물 견본은 `export.py catalog GlassomUI-Catalog.html`에서 확인할 수 있다.
+
+[Tactile](tactile.md)은 같은 마크업에서 동작한다. 사진 타일은 `data-xg-finish="clear"`, 넓은 광학 시안은 `data-xg-finish="spectrum"`을 쓴다. 글자, 포커스 링, 아이콘과 입력 영역은 움직이는 배경 앞에 둔다.
 
 | 대상 | 공식 마크업 / 클래스 조합 | 핵심 규격 (잠금) |
 | --- | --- | --- |

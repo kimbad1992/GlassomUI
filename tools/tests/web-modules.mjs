@@ -42,7 +42,7 @@ import glass, {mount,version,type GlassomInstance} from './glass/glassomui.mjs';
 const root = document.createElement('main');
 const ui: GlassomInstance = mount(root, {local:true, style:'dew',
   background(ctx,w,h,light) {ctx.fillStyle=light?'white':'blue';ctx.fillRect(0,0,w,h)}});
-ui.update({theme:'light',opacity:55}); ui.transition({style:'prism'}, root);
+ui.update({style:'tactile',theme:'light',opacity:55}); ui.transition({style:'prism'}, root);
 ui.transition({contrast:true},{clientX:2,clientY:4});
 ui.refresh(); ui.render(); ui.invalidate(); ui.destroy();
 glass.mount(root).destroy();
@@ -71,7 +71,7 @@ const scripts={
         return ()=>{ui.current.destroy();ui.current=null};
       },[]);
       return h('main',{ref},h('article',{'data-xg-pane':'',style:{translate:x+'px 0'}},
-        h('button',{onClick:()=>{setX(36);ui.current.update({style:'dew'})}},'상태')));
+        h('button',{onClick:()=>{setX(36);advance(ui.current)}},'상태')));
     }
     app.render(h(StrictMode,null,h(Panel)));
     window.cleanup=()=>app.unmount();`,
@@ -84,7 +84,7 @@ const scripts={
       onMounted(()=>{ui=mount(el.value,options)});
       onBeforeUnmount(()=>ui.destroy());
       return ()=>h('main',{ref:el},h('article',{'data-xg-pane':'',style:{translate:x.value+'px 0'}},
-        h('button',{onClick:()=>{x.value=36;ui.update({style:'dew'})}},'상태')));
+        h('button',{onClick:()=>{x.value=36;advance(ui)}},'상태')));
     }});
     app.mount('#app');
     window.cleanup=()=>app.unmount();`
@@ -96,7 +96,7 @@ const plain=`
  const ui=mount(root,options);
  root.querySelector('button').onclick=()=>{
    root.firstElementChild.nextElementSibling.style.translate='36px 0';
-   ui.update({style:'dew'});
+   advance(ui);
  };
  window.cleanup=()=>ui.destroy();`;
 const files={};
@@ -118,7 +118,7 @@ const drag=`
 `;
 for(const [name,script] of Object.entries(scripts)){
   const direct=name==='classic'||name==='module';
-  const js="const options={local:true,theme:'dark'};"+script+(direct?plain:'')+drag;
+  const js="const options={local:true,theme:'dark'};const advance=ui=>ui.update({style:ui.style==='prism'?'dew':'tactile'});"+script+(direct?plain:'')+drag;
   if(direct)put(name+'.js',js);
   else await build({stdin:{contents:js,resolveDir:out},bundle:true,format:'esm',
     define:{'process.env.NODE_ENV':'"development"'},outfile:join(out,name+'.js')});
@@ -146,14 +146,14 @@ try{
     page.on('pageerror',e=>{errors.push(e.message);console.log(name,e.message)});
     page.setDefaultTimeout(6000);
     await page.goto(new URL(name+'.html',target.url).href);
-    for(const style of ['prism','dew']){
-      if(style==='dew')await page.getByRole('button',{name:'상태'}).click();
+    for(const style of ['prism','dew','tactile']){
+      if(style!=='prism')await page.getByRole('button',{name:'상태'}).click();
       await page.waitForSelector('[data-xg-style='+style+'][data-xg-render=lens]');
       await page.waitForTimeout(270);
       const report=await page.evaluate(auditRoots,runtime.version);
       assert.equal(report.length,1);assert.equal(report[0].engine,'webgl2');
       assert.deepEqual(report[0].violations,[]);
-      assert.equal((await page.locator('article').boundingBox()).x,style==='dew'?68:32);
+      assert.equal((await page.locator('article').boundingBox()).x,style==='prism'?32:68);
       const png=await page.screenshot();
       put(name+'-'+style+'.png',png);
       const reference=readFileSync(join(out,'classic-'+style+'.png'));

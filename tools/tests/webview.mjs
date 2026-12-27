@@ -18,6 +18,7 @@ const image=(d,id)=>readFileSync(join(d,id+'.png'));
 const current=load(folder),before=reference&&load(reference);
 const {engine}=current.initial;
 const styles=engine==='webgl2'?['prism','dew']:['prism'];
+if(current.tactile)styles.push('tactile');
 const report={provider:current.provider,engine,companion:current.companion,
   reference:before?(same?'identical':'dew-curves'):null,actions:[],design:[],timing:[],
   version:current.initial.version,referenceVersion:before?.initial.version};
@@ -74,6 +75,7 @@ try{
   assert.ok(['webgl2','canvas2d'].includes(engine));
   assert.equal(current.samples.length,styles.length*10);
   if(before){
+    assert.equal(!!before.tactile,!!current.tactile,'Compare the same requested styles');
     assert.equal(before.provider,current.provider);
     assert.deepEqual(before.offset,current.offset);
     assert.equal(before.initial.engine,engine);
@@ -120,7 +122,7 @@ try{
       report.actions.push({name,equal,...save(name,match,Number.isFinite(match.pixels)&&(match.pixels===0)===equal)});
     }
   }
-  if(styles.length===1){
+  if(engine!=='webgl2'){
     console.error('No WebGL 2, Dew unverified');
     if(!process.exitCode)process.exitCode=process.env.REQUIRE_WEBGL==='1'?1:2;
   }

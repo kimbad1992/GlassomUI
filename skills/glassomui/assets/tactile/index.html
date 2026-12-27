@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>Tactile · GlassomUI</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../demo/fonts/pretendard.css">
+<link rel="stylesheet" href="../web/glassomui-all.css">
+<link rel="stylesheet" href="tactile.css">
+<script defer src="../web/glassomui.js"></script>
+<script defer src="glass-wall.js"></script>
+<script defer src="tactile.js"></script>
+</head>
+<body>
+<!-- @@ICONS@@ -->
+<div id="desk" class="xg-shell" data-page="modules" data-xg-scroll="viewport">
+  <header class="xg-topbar">
+    <h1>
+      <svg class="mark" aria-hidden="true" viewBox="0 0 40 40" fill="none">
+        <defs>
+          <linearGradient id="edge" x1=".14" y1=".02" x2=".92" y2="1">
+            <stop stop-color="#44eaff"/><stop offset=".25" stop-color="#c0bcff"/>
+            <stop offset=".53" stop-color="#fa5ae2"/><stop offset=".77" stop-color="#ff924e"/><stop offset="1" stop-color="#f9ed82"/>
+          </linearGradient>
+        </defs>
+        <g stroke="url(#edge)" stroke-width="2.4" transform="rotate(-35 20 20)">
+          <rect x="3" y="7" width="22" height="26" rx="10"/>
+          <rect x="9" y="7" width="22" height="26" rx="10"/>
+          <rect x="15" y="7" width="22" height="26" rx="10"/>
+        </g>
+      </svg>Tactile
+    </h1>
+    <nav class="xg-nav" data-xg-float="pill" data-xg-tabs aria-label="시안">
+      <button data-view="modules" aria-current="page"><i data-icon="grid"></i>모듈</button>
+      <button data-view="gallery"><i data-icon="photo"></i>갤러리</button>
+      <button data-view="scroll"><svg class="xg-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 6 4-4 4 4M8 18l4 4 4-4M12 2v20"/></svg>스크롤</button>
+    </nav>
+    <div class="xg-actions">
+      <button class="xg-icon-btn" data-xg-float="pill" data-xg-action id="theme" aria-label="라이트 모드"><i data-icon="sun"></i></button>
+      <button class="xg-icon-btn" data-xg-float="pill" data-xg-action data-settings aria-label="표면 설정"><i data-icon="settings"></i></button>
+    </div>
+  </header>
+
+  <main>
+    <section id="gallery" hidden aria-label="사진과 영상 갤러리">
+      <div class="pan-tools" data-xg-float="pill">
+        <button class="xg-icon-btn" id="prev" data-xg-action aria-label="이전 사진"><i data-icon="chevron-left"></i></button>
+        <span id="pan-hint">끌어서 둘러보고 사진을 고르세요</span>
+        <div id="film-tools" hidden>
+          <button class="xg-btn xg-btn--ink" id="film-play" data-xg-action><i data-icon="play"></i><span>영상 재생</span></button>
+          <button class="xg-btn" id="film-open" data-xg-action><i data-icon="plus"></i>영상 열기</button>
+          <button class="xg-icon-btn" id="film-reset" data-xg-action aria-label="기본 영상으로 돌아가기" hidden><i data-icon="close"></i></button>
+          <input type="file" id="film-file" accept="video/*" hidden>
+        </div>
+        <button class="xg-icon-btn" id="next" data-xg-action aria-label="다음 사진"><i data-icon="chevron-right"></i></button>
+      </div>
+    </section>
+
+    <section id="scroll-study" hidden class="xg-container" aria-label="세로 스크롤 시안">
+      <article class="xg-card" id="scroll-lens" data-xg-pane data-xg-finish="spectrum">
+        <div class="scroll-kicker"><i data-icon="photo"></i><span id="backdrop-name">New York</span></div>
+        <div>
+          <h2>빛의 산책</h2>
+          <p>스크롤하며 유리 너머의 풍경을 살펴보세요.</p>
+        </div>
+      </article>
+      <div class="scroll-tools" role="group" aria-label="스크롤 재생" data-xg-float="pill">
+        <button class="xg-btn xg-btn--ink" id="auto-scroll" data-xg-action aria-pressed="false"><i data-icon="play"></i><span>자동 스크롤</span></button>
+        <progress id="scroll-progress" aria-label="스크롤 진행률" value="0" max="100"></progress>
+        <button id="speed" data-xg-action aria-label="스크롤 속도 1배">1×</button>
+        <button class="xg-icon-btn" id="scroll-home" data-xg-action aria-label="맨 위로"><svg class="xg-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14M12 20V8m-6 6 6-6 6 6"/></svg></button>
+      </div>
+      <div id="prints" role="group" aria-label="배경 사진 12장"></div>
+    </section>
+
+    <section id="modules" class="xg-container xg-stack" aria-label="공식 모듈">
+      <div class="xg-grid">
+        <div class="xg-stack">
+          <button id="wave" type="button" class="xg-card" data-xg-pane data-xg-finish="spectrum" aria-label="눌러서 유리에 물결 만들기">
+            <span class="wave-symbol" aria-hidden="true"><i data-icon="drop"></i></span>
+            <span class="wave-caption"><strong id="scene-name">빛의 물결</strong><span id="gesture">마우스를 움직이거나 유리를 눌러 보세요</span></span>
+          </button>
+          <article class="xg-card" data-xg-pane>
+            <div class="xg-topbar"><h3>빛 투과율</h3><span class="xg-badge xg-badge--success">실시간</span></div>
+            <div class="xg-metric">
+              <div><strong class="xg-kpi"><span id="transmission">78</span><small class="xg-kpi-unit">%</small></strong></div>
+              <svg class="xg-spark" viewBox="0 0 180 60" aria-hidden="true">
+                <defs><linearGradient id="area" x1="0" y1="0" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".46"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
+                <path id="fill" fill="url(#area)"/><path id="line" stroke="currentColor" fill="none" stroke-width="2.5"/><circle id="dot" cx="178" r="3.5" fill="currentColor"/>
+              </svg>
+            </div>
+            <div class="xg-meter" aria-hidden="true"><div id="meter"></div></div>
+            <div class="xg-stats">
+              <span><i data-icon="drop"></i> 불투명도 <b data-xg-output></b></span>
+              <span><i data-icon="prism"></i> 마감 <b id="finish-label"></b></span>
+            </div>
+          </article>
+        </div>
+        <div class="xg-stack">
+          <article class="xg-card xg-stack xg-stack--sm" data-xg-pane>
+            <h3>유리 마감</h3>
+            <div class="xg-segment" data-xg-tabs role="group" aria-label="유리 마감">
+              <button data-finish="spectrum" aria-pressed="true">스펙트럼</button>
+              <button data-finish="clear" aria-pressed="false">클리어</button>
+              <button data-finish="soft" aria-pressed="false">소프트</button>
+            </div>
+            <div class="xg-opacity-bar">
+              <label for="opacity">불투명도</label>
+              <span data-xg-opacity><input id="opacity" type="range" min="0" max="100" value="22"></span>
+              <output for="opacity" data-xg-output aria-hidden="true"></output>
+            </div>
+            <div class="xg-list">
+              <div class="xg-row"><span id="motion-label">포인터에 반응</span><button role="switch" data-xg-switch data-toggle="motion" aria-checked="true" aria-labelledby="motion-label"></button></div>
+              <div class="xg-row"><span id="contrast-label">대비 높이기</span><button role="switch" data-xg-switch data-toggle="contrast" aria-checked="false" aria-labelledby="contrast-label"></button></div>
+            </div>
+            <div class="button-row">
+              <button class="xg-btn xg-btn--primary" data-xg-action data-open="gallery"><i data-icon="photo"></i> 배경 선택</button>
+              <button class="xg-btn xg-btn--ghost" data-xg-action id="reset">초기화</button>
+            </div>
+          </article>
+          <div class="xg-hero" data-xg-pane="pill">
+            <span class="xg-status-badge"><i data-icon="prism"></i></span>
+            <div><h2>아이콘</h2><p>24종</p></div>
+            <button class="xg-btn xg-btn--ink" data-xg-action id="show-icons">모두 보기 <i data-icon="chevron-right"></i></button>
+          </div>
+          <div class="xg-quick-grid" aria-label="빠른 설정">
+            <button class="xg-quick-btn" aria-pressed="true" data-toggle="motion"><span class="xg-quick-tile" data-xg-pane="circle" data-xg-action><i data-icon="wind"></i></span>물결<small>켜짐</small></button>
+            <button class="xg-quick-btn" aria-pressed="false" data-toggle="contrast"><span class="xg-quick-tile" data-xg-pane="circle" data-xg-action><i data-icon="bulb"></i></span>대비 높이기<small>꺼짐</small></button>
+            <button class="xg-quick-btn" aria-pressed="true" data-toggle="dark"><span class="xg-quick-tile" data-xg-pane="circle" data-xg-action><i data-icon="moon"></i></span>다크 모드<small>켜짐</small></button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="settings" class="xg-sheet" data-xg-float aria-labelledby="settings-title">
+    <div class="xg-sheet-head">
+      <h2 id="settings-title">표면 설정</h2>
+      <button class="xg-icon-btn" data-xg-action data-close aria-label="닫기"><i data-icon="close"></i></button>
+    </div>
+    <div class="xg-sheet-body xg-stack xg-stack--sm">
+      <div class="xg-segment" data-xg-tabs role="group" aria-label="유리 마감">
+        <button data-finish="spectrum" aria-pressed="true">스펙트럼</button>
+        <button data-finish="clear" aria-pressed="false">클리어</button>
+        <button data-finish="soft" aria-pressed="false">소프트</button>
+      </div>
+      <div class="xg-list">
+        <div class="xg-row"><span id="motion-title">포인터에 반응</span><button role="switch" data-xg-switch data-toggle="motion" aria-checked="true" aria-labelledby="motion-title"></button></div>
+        <div class="xg-row"><span id="contrast-title">대비 높이기</span><button role="switch" data-xg-switch data-toggle="contrast" aria-checked="false" aria-labelledby="contrast-title"></button></div>
+      </div>
+      <div class="xg-opacity-bar">
+        <label for="sheet-opacity">불투명도</label>
+        <span data-xg-opacity><input id="sheet-opacity" type="range" min="0" max="100" value="22"></span>
+        <output for="sheet-opacity" data-xg-output aria-hidden="true"></output>
+      </div>
+      <button id="clear-photo" class="xg-btn" data-xg-action hidden>사진 지우기</button>
+      <button class="xg-btn xg-btn--primary xg-btn--full" data-xg-action data-close>완료</button>
+    </div>
+  </dialog>
+  <dialog id="icons" class="xg-sheet" data-xg-float aria-labelledby="icons-title">
+    <div class="xg-sheet-head"><h2 id="icons-title">아이콘 24종</h2><button class="xg-icon-btn" data-xg-action data-close aria-label="닫기"><i data-icon="close"></i></button></div>
+    <div class="xg-sheet-body xg-stack">
+      <label class="xg-input-pill"><i data-icon="search"></i><input id="search" type="search" placeholder="아이콘 이름 검색" aria-label="아이콘 이름 검색"></label>
+      <div id="sprite"></div>
+      <p id="no-results" hidden>일치하는 아이콘이 없습니다.</p>
+    </div>
+  </dialog>
+  <p class="xg-toast" role="status" hidden></p>
+</div>
+<div id="viewport" role="region" aria-label="드래그하거나 방향키로 사진과 영상 탐색" hidden>
+  <div id="track"><div id="collection" class="xg-shell"></div></div>
+</div>
+<div hidden id="sources">
+  <img src="../demo/wallpapers/skyline.webp" alt="">
+  <img src="../demo/wallpapers/alpine.webp" alt="">
+  <img src="../demo/wallpapers/forest.webp" alt="">
+  <img src="atlas.webp" alt="">
+  <video id="film" data-src="afterglow.webm" preload="none" muted loop playsinline></video>
+</div>
+</body>
+</html>

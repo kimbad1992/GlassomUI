@@ -48,7 +48,8 @@ nav button i { font-size: 20px; }
 .panel .segment { margin: 12px 0; }
 #pan { min-width: 0; flex: 1; accent-color: var(--xg-progress); height: 44px; }
 .sheet-body p { margin-bottom: 0; }
-#options .segment { flex: none; width: 168px; }
+#options .row:has([data-style]) { flex-wrap: wrap; gap: 6px; padding-block: 8px; }
+#options .segment { flex: 1 1 210px; max-width: 252px; }
 .pictures { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; padding: 6px 0 20px; }
 .pictures button { font-size: 14px; min-width: 0; }
 .pictures i, .pictures img { display: block; object-fit: cover; width: 100%; height: 74px; border-radius: var(--xg-radius-control); box-shadow: inset 0 1px #fff5; margin-bottom: 8px; }

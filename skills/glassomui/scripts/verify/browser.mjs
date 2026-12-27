@@ -41,6 +41,8 @@ async function inspect(page,config,mode,initial){
     if(!info.reduced&&mode!=='live')errors.push('Reduced motion emulation failed');
     if(!home&&audit.engine!=='basic'&&audit.engine!==info.context)errors.push('Reported engine differs from active context');
     if(!home&&mode!=='live'&&audit.motion!=='off')errors.push('Reduced motion is not active');
+    if(initial&&audit.requestedStyle&&audit.requestedStyle!==style)
+      errors.push('Expected '+style+' but application requested '+audit.requestedStyle);
     let fallback;
     if(forced){
       if(!info.forced||audit.render!=='solid'||info.visible)errors.push('Forced colors did not switch to solid mode');
@@ -48,7 +50,7 @@ async function inspect(page,config,mode,initial){
     }else{
       if(initial&&audit.style!==style){
         if(style==='dew'&&audit.style==='prism'&&audit.engine==='canvas2d')fallback='WebGL 2 unavailable';
-        else if(style==='dew'&&audit.style==='prism')fallback='Dew renderer unavailable';
+        else if(['dew','tactile'].includes(style)&&audit.style==='prism')fallback=style==='dew'?'Dew renderer unavailable':'Tactile renderer unavailable';
         if(!fallback||!requested.allowFallback)errors.push('Expected '+style+' but rendered '+audit.style);
       }
       if(!info.visible||!info.width||!info.height||audit.render!=='lens')errors.push('No visible glass rendering');
@@ -57,7 +59,7 @@ async function inspect(page,config,mode,initial){
       if(audit.engine==='canvas2d')fallback='WebGL 2 unavailable';
       if(!['webgl2','canvas2d'].includes(audit.engine))errors.push('No active renderer');
     }
-    roots.push({...audit,selector,requestedStyle:initial?style:undefined,context:info,fallback,violations:errors});
+    roots.push({...audit,selector,requestedStyle:audit.requestedStyle??(initial?style:undefined),context:info,fallback,violations:errors});
   }
   return roots;
 }
@@ -117,8 +119,8 @@ async function exercise(browser,mode,job,capture,recorders){
       if(!states.some(roots=>roots.some(r=>r.selector===selector&&r.context.elements>0)))
         errors.push(selector+' No visible glass components during the scenario');
     }
-    const dew=config.roots.some(r=>r.style==='dew')||states.some(roots=>roots.some(r=>r.style==='dew'));
-    assets=await collect(expected,dew);
+    const styles=new Set([...config.roots,...states.flat()].map(r=>r.style));
+    assets=await collect(expected,styles);
   }catch(error){errors.push(error.message)}
   finally{await page.close()}
   const interaction=!forced&&!actions.length?unfound('No action verified'):{status:'pass'};
@@ -188,7 +190,7 @@ export async function verifyWeb(config,base,out) {
   check(Number.isInteger(timeout)&&timeout>0,'Invalid timeout');
   check(config.kind===undefined||['web','home'].includes(config.kind),'Unknown web entry point');
   check(config.ready&&typeof config.target==='string'&&config.target,'Supply target and ready');
-  check(config.roots?.length&&config.roots.every(r=>typeof r.selector==='string'&&['prism','dew'].includes(r.style)),'Specify every root selector and requested style');
+  check(config.roots?.length&&config.roots.every(r=>typeof r.selector==='string'&&['prism','dew','tactile'].includes(r.style)),'Specify every root selector and requested style');
   check(Array.isArray(config.actions),'Supply an actions array');
   const requestedComposites=compositeActions(config.actions);
   check(config.fullRaster===undefined||typeof config.fullRaster==='boolean','fullRaster must be true or false');

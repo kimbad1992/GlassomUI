@@ -34,9 +34,9 @@ async function page(width, height, mode = '', style='') {
     Object.defineProperty(window,'GlassomUI',{configurable:true,get:()=>real,
       set(kit){real={...kit,mount:(root,options)=>kit.mount(root,{style,...options})}}});
   },style);
-  if(style==='dew'){
+  if(style==='dew'||style==='tactile'){
     const add=p.addStyleTag.bind(p);
-    p.addStyleTag=async options=>{await add(options);if(options.path===asset('glassomui.css'))await add({path:asset('glassomui-dew.css')})};
+    p.addStyleTag=async options=>{await add(options);if(options.path===asset('glassomui.css'))await add({path:asset('glassomui-'+style+'.css')})};
   }
   await p.addInitScript(mode => {
     window.addEventListener('xg-error', e => { throw e.detail; }, true);
@@ -1051,15 +1051,127 @@ async function dewOptics() {
   await p.close();
 }
 
+// Verify source displacement inside the glass, away from any glow on the rim.
+// Two opposite-coloured stripes trade places as the front travels outwards.
+async function tactileOptics(mode='') {
+  const p=await page(600,400,mode,'tactile');
+  await p.goto('about:blank');
+  await p.addStyleTag({path:asset('glassomui.css')});
+  await p.addScriptTag({path:asset('glassomui.js')});
+  const data=await p.evaluate(()=>{
+    const root=document.createElement('main');
+    document.body.style.margin=0;document.body.append(root);
+    root.style.cssText='position:relative;width:600px;height:400px';
+    root.innerHTML='<div data-xg-pane style="position:absolute;left:30px;top:40px;width:540px;height:320px;border-radius:28px"><span>Label</span></div>';
+    const pane=root.firstElementChild;
+    const ui=GlassomUI.mount(root,{local:true,theme:'dark',opacity:0,background:(c,w,h)=>{
+      c.fillStyle='#1838b8';c.fillRect(0,0,w,h);
+      c.fillStyle='#ef8d28';for(let x=0;x<w;x+=28)c.fillRect(x,0,14,h);
+    }});
+    const probe=document.createElement('canvas');
+    probe.width=600;probe.height=400;
+    const read=probe.getContext('2d',{willReadFrequently:true});
+    const engine=ui.engine,style=ui.style;
+    let time=performance.now();
+    const original=performance.now;
+    performance.now=()=>time;
+    function sample(dt=0){
+      time+=dt;ui.render();
+      read.drawImage(root.querySelector('.xg-surface'),0,0);
+      return read.getImageData(0,0,600,400).data;
+    }
+    function hit(type,x=300,y=200){
+      pane.firstChild.dispatchEvent(new PointerEvent(type,{bubbles:true,clientX:x,clientY:y,pointerType:'mouse'}));
+    }
+    // Count actual hue reversals. A CSS glow, brightness change or thin circle cannot pass.
+    function changed(before,after){
+      let near=0,far=0,outside=0;
+      for(let y=0;y<400;y++)for(let x=0;x<600;x++){
+        const i=(y*600+x)*4;
+        if(before[i]===after[i]&&before[i+2]===after[i+2])continue;
+        if(x<26||x>=574||y<36||y>=364)outside++;
+        if((before[i]-before[i+2])*(after[i]-after[i+2])>=-2500)continue;
+        const dist=Math.hypot(x-300,y-200);
+        if(dist<86)near++;
+        else if(dist>96&&dist<167&&Math.abs(y-200)<78)far++;
+      }
+      return {near,far,outside};
+    }
+    const same=(a,b)=>a.every((v,i)=>v===b[i]);
+    const rest=sample();hit('pointerdown');
+    const early=changed(rest,sample(80)),late=changed(rest,sample(160));
+    const calm=same(rest,sample(600));
+    hit('pointermove',256);sample(48);hit('pointermove',300);
+    const moved=changed(rest,sample(75));
+    ui.update({motion:false});const stop=sample();
+    hit('pointermove');hit('pointerdown');
+    const reduced=same(rest,stop)&&same(stop,sample(120));
+    ui.update({motion:true,contrast:true});const contrast=sample();
+    hit('pointerdown');const steady=same(contrast,sample(120));
+    ui.update({contrast:false});pane.dataset.xgFinish='spectrum';ui.refresh();
+    const neutral=sample(),finish=changed(rest,neutral);
+    const zones=Array(6).fill(0),peaks=[];
+    let released=true;
+    if(engine==='webgl2'){
+      // A parked pointer should steer the whole lens, including the side opposite it.
+      hit('pointermove',165,170);const left=sample(1000);
+      hit('pointermove',435,230);const right=sample(1000);
+      for(let y=112;y<288;y++)for(let x=100;x<500;x++){
+        const i=(y*600+x)*4;
+        if((left[i]-left[i+2])*(right[i]-right[i+2])<-4000)
+          zones[Math.floor((x-100)*3/400)+3*Number(y>=200)]++;
+      }
+      hit('pointerout',580,220);released=same(neutral,sample(1000));
+
+      // A uniform scene isolates repeated flashes from actual background displacement.
+      pane.dataset.xgFinish='soft';
+      ui.update({background:(g,w,h)=>{g.fillStyle='#555';g.fillRect(0,0,w,h)}});
+      ui.refresh();sample();
+      const canvas=root.querySelector('.xg-surface');
+      for(let i=0;i<80;i++){
+        const x=140+3*i;
+        hit('pointermove',x);time+=10;ui.render();
+        if(i<40)continue;
+        read.drawImage(canvas,x-24,184,48,32,0,0,48,32);
+        const rgb=read.getImageData(0,0,48,32).data;
+        let peak=0;
+        for(let k=0;k<rgb.length;k+=4)
+          peak=Math.max(peak,Math.abs(rgb[k]-85),Math.abs(rgb[k+1]-85),Math.abs(rgb[k+2]-85));
+        peaks.push(peak);
+      }
+    }
+    performance.now=original;
+    ui.destroy();
+    return {engine,style,early,late,moved,calm,reduced,steady,finish,zones,released,
+      peakRange:peaks.length?[Math.min(...peaks),Math.max(...peaks)]:[]};
+  });
+  await p.close();
+  console.log('Tactile',JSON.stringify(data));
+  assert.equal(data.style,'tactile');
+  const {early,late,moved,calm,reduced,steady}=data;
+  assert(calm&&reduced&&steady,'Waves must stop completely on rest, reduced motion and high contrast');
+  assert.equal(early.outside+late.outside+moved.outside,0,'A wave left its pane');
+  if(data.engine==='webgl2'){
+    assert(early.near>500&&late.far>500&&late.far>early.far,'The wavefront must propagate from the point of contact');
+    assert(moved.near>100,'Moving the pointer without clicking must refract the scene');
+    assert(data.finish.near>500,'The spectrum finish must curve the interior');
+    assert(data.zones.every(n=>n>1000),'A pointer change must refract all six interior regions');
+    assert(data.released,'The spectrum must settle back to its original shape on pointer exit');
+    const [lo,hi]=data.peakRange;
+    assert(hi-lo<=2&&hi<6,'Continuous movement must not trigger repeated pulses');
+  }else assert.equal(early.near+late.far+moved.near,0,'The static fallback must not animate');
+}
+
 // Changing the style of a running app must end in the same picture, and leave the same nodes, as starting with it.
 async function styles() {
   const p=await page(520,420);
   await p.goto('about:blank');
-  for(const name of ['glassomui-tokens','glassomui','glassomui-kit','glassomui-dew'])await p.addStyleTag({path:asset(name+'.css')});
+  for(const name of ['glassomui-tokens','glassomui','glassomui-kit','glassomui-dew','glassomui-tactile'])await p.addStyleTag({path:asset(name+'.css')});
   await p.addScriptTag({path:asset('glassomui.js')});
   const engine=await p.evaluate(()=>{
     document.body.style.margin=0;
     window.open=options=>{
+      window.ui?.destroy();
       document.querySelector('main')?.remove();
       const root=document.createElement('main');root.style.cssText='position:relative;width:520px;height:420px;overflow:hidden';document.body.append(root);
       root.innerHTML=`<section data-xg-pane class="xg-card" style="position:absolute;left:20px;top:20px;width:300px;height:220px"><button data-xg-switch role="switch" aria-checked="true" aria-label="S"></button>
@@ -1081,14 +1193,18 @@ async function styles() {
   if(engine!=='webgl2'){await p.close();return}
   const session=await p.context().newCDPSession(p),shot=async()=>(await session.send('Page.captureScreenshot',{format:'png'})).data;
   const seen={};
-  for(const theme of ['dark','light'])for(const style of ['prism','dew']){
+  const materials=['prism','dew','tactile'];
+  for(const theme of ['dark','light'])for(const style of materials){
     await p.evaluate(async options=>{open(options);await rest()},{style,theme});
     seen[style+theme]={picture:await shot(),nodes:await p.evaluate(()=>nodes()),root:await p.evaluate(()=>[ui.style,document.querySelector('main').dataset.xgStyle].join())};
     assert.equal(seen[style+theme].root,style+','+style);
   }
-  assert((await p.evaluate(compare,[seen.prismdark.picture,seen.dewdark.picture])).count>2000,'The two styles must look different');
+  for(const [i,a] of materials.entries())for(const b of materials.slice(i+1))
+    assert((await p.evaluate(compare,[seen[a+'dark'].picture,seen[b+'dark'].picture])).count>2000,a+' and '+b+' must look different');
   const results=[];
-  for(const [theme,from,to,how] of [['dark','prism','dew','update'],['dark','dew','prism','transition'],['light','prism','dew','transition'],['light','dew','prism','update']]){
+  for(const theme of ['dark','light'])for(const from of materials)for(const to of materials){
+    if(from===to)continue;
+    const how=(theme==='dark')===(materials.indexOf(from)<materials.indexOf(to))?'update':'transition';
     await p.evaluate(async({theme,from,to,how})=>{open({style:from,theme});await rest();ui[how]({style:to,opacity:30});await rest()},{theme,from,to,how});
     const same=await p.evaluate(compare,[seen[to+theme].picture,await shot()]);
     results.push([theme,from,to,how,same.worst]);
@@ -1099,11 +1215,12 @@ async function styles() {
   const kept=await p.evaluate(()=>{
     open({opacity:22});const list=[],input=document.querySelector('input'),read=()=>list.push([ui.style,ui.opacity,input.valueAsNumber].join());
     ui.update({style:'dew'});read();input.value=35;input.dispatchEvent(new Event('input',{bubbles:true}));
-    ui.update({style:'prism'});read();ui.update({style:'dew'});read();ui.update({style:'prism',opacity:64});read();
+    ui.update({style:'tactile'});read();input.value=72;input.dispatchEvent(new Event('input',{bubbles:true}));
+    ui.update({style:'prism'});read();ui.update({style:'dew'});read();ui.update({style:'tactile'});read();ui.update({style:'prism',opacity:64});read();
     try{ui.update({style:'nope'})}catch(error){list.push(error.name)}
     read();return list;
   });
-  assert.deepEqual(kept,['dew,50,50','prism,22,22','dew,35,35','prism,64,64','TypeError','prism,64,64'],'Each style keeps its own opacity');
+  assert.deepEqual(kept,['dew,50,50','tactile,50,50','prism,22,22','dew,35,35','tactile,72,72','prism,64,64','TypeError','prism,64,64'],'Each style keeps its own opacity');
   // The knob of Dew rises while it moves. It must come down again, and then the page asks for no more frames.
   const risen=await p.evaluate(async()=>{
     open({style:'dew'});await rest();
@@ -1147,23 +1264,29 @@ async function styles() {
   assert.deepEqual(await cpu.evaluate(()=>{const root=document.createElement('main');root.style.cssText='width:200px;height:100px';document.body.append(root);const ui=GlassomUI.mount(root,{local:true});return [ui.engine,ui.style,root.dataset.xgStyle]}),
     ['canvas2d','prism','prism'],'Without WebGL 2 the library draws Prism');
   await cpu.close();
-  // A device that cannot build the shaders of Dew keeps drawing Prism, also when the style changes later.
+  // Refusing one material must not disable the other materials, even after a switch.
   const weak=await page(300,200);
   await weak.goto('about:blank');await weak.addStyleTag({path:asset('glassomui.css')});await weak.addScriptTag({path:asset('glassomui.js')});
-  const fallen=await weak.evaluate(()=>{
-    const proto=WebGL2RenderingContext.prototype,real=proto.shaderSource;
-    proto.shaderSource=function(shader,text){return real.call(this,shader,/glassTone/.test(text)?'broken':text)};
-    const seen=[];
-    for(const options of [{},{style:'dew'}]){
-      const root=document.createElement('main');root.style.cssText='position:relative;width:200px;height:100px';root.innerHTML='<section data-xg-pane style="height:60px"></section>';document.body.append(root);
-      const ui=GlassomUI.mount(root,{local:true,...options});ui.update({style:'dew'});ui.render();ui.update({theme:'light'});ui.render();
-      seen.push([ui.engine,ui.style,root.dataset.xgRender].join());ui.destroy();root.remove();
-    }
-    proto.shaderSource=real;return seen;
-  });
-  assert.deepEqual(fallen,Array(2).fill('webgl2,prism,lens'),'A device that cannot build Dew must keep Prism');
-  await weak.waitForTimeout(50);
-  assert.equal(errors.splice(0).length,2,'Every root must report once that it could not build Dew');
+  for(const style of ['dew','tactile']){
+    const other=style==='dew'?'tactile':'dew';
+    const fallen=await weak.evaluate(({style,other})=>{
+      const proto=WebGL2RenderingContext.prototype,real=proto.shaderSource;
+      const signature=style==='dew'?/glassTone/:/vec3 swell/;
+      proto.shaderSource=function(shader,text){return real.call(this,shader,signature.test(text)?'broken':text)};
+      const seen=[];
+      for(const options of [{},{style}]){
+        const root=document.createElement('main');root.style.cssText='position:relative;width:200px;height:100px';root.innerHTML='<section data-xg-pane style="height:60px"></section>';document.body.append(root);
+        const ui=GlassomUI.mount(root,{local:true,...options});ui.update({style});ui.render();ui.update({theme:'light'});ui.render();
+        const fallback=[ui.engine,ui.style,root.dataset.xgRender];
+        ui.update({style:other});ui.render();
+        seen.push([...fallback,ui.style].join());ui.destroy();root.remove();
+      }
+      proto.shaderSource=real;return seen;
+    },{style,other});
+    assert.deepEqual(fallen,Array(2).fill('webgl2,prism,lens,'+other),'Failed '+style+' must keep Prism and '+other);
+    await weak.waitForTimeout(50);
+    assert.equal(errors.splice(0).length,2,'Every root must report once that it could not build '+style);
+  }
   await weak.close();
 }
 
@@ -1231,7 +1354,7 @@ async function resting(p, name) {
   });
   assert.deepEqual(idle,{hidden:0,requested:0},'A still page kept drawing: '+name+' '+JSON.stringify(idle));
 }
-async function demoFlow(width,height,mode='',style='') {
+async function demoFlow(width,height,mode='',style='prism') {
   const p=await page(width,height,mode);
   // Load the exact document in memory, even when the browser has a private temp folder.
   await p.goto('about:blank');
@@ -1249,6 +1372,18 @@ async function demoFlow(width,height,mode='',style='') {
   }
   await p.waitForFunction(()=>!document.querySelector('#gallery').disabled);
   assert.equal(await render(),'lens');
+  // A demo may have been exported with --style. Its reset target is that
+  // choice even when this scenario exercises another style after loading.
+  const initial=await q('html').getAttribute('data-initial-style')||'prism';
+  assert.ok(['prism','dew','tactile'].includes(initial),'Invalid initial demo style');
+  const cpu=await q('#app').getAttribute('data-xg-engine')==='canvas2d';
+  const resolved=cpu&&initial==='dew'?'prism':initial;
+  const verifyInitial=async()=>{
+    assert.equal(await q('#app').getAttribute('data-xg-requested-style'),initial);
+    assert.equal(await q('#app').getAttribute('data-xg-style'),resolved);
+    assert.equal(await q(`[data-style=${resolved}]`).getAttribute('aria-pressed'),'true');
+  };
+  await verifyInitial();
   await fit(p,'home');
   await p.waitForFunction(()=>!document.querySelector('.xg-previous'));
   await p.evaluate(()=>Promise.allSettled(document.getAnimations()
@@ -1278,7 +1413,7 @@ async function demoFlow(width,height,mode='',style='') {
     await p.evaluate(()=>window.releaseReadCounter());
   }
   const choose=async()=>{
-    if(!style)return;
+    if(style===resolved)return;
     await click('#settings');
     // Inspect the same event turn. An immediate update() would cancel this transition.
     const wave=await q('[data-style="'+style+'"]').evaluate(button=>{
@@ -1320,7 +1455,7 @@ async function demoFlow(width,height,mode='',style='') {
   assert.equal(await q('#app').getAttribute('data-xg-motion'),'off');
   await click('#reset');
   assert.equal(await q('#glass').inputValue(),'50');
-  assert.equal(await q('#app').getAttribute('data-xg-style'),'prism');
+  await verifyInitial();
   await choose();
   await click('#photo');await fit(p,'photos');
   await click('[data-scene=alpine]');
@@ -1329,7 +1464,7 @@ async function demoFlow(width,height,mode='',style='') {
   assert.equal(await q('#location').textContent(),'설산');
   await q('#poster-haze').focus();
   // Prism bends the bar below its knob. The knob of Dew is opaque at rest.
-  if(!style){
+  if(style==='prism'){
     const profile=await q('#poster-haze').evaluate(trackProfile);
     assert(profile.ok,'Knob seam '+JSON.stringify(profile));
   }
@@ -1351,7 +1486,7 @@ async function demoFlow(width,height,mode='',style='') {
     assert.deepEqual(await palette(),startColors,'Stable controls while changing opacity');
     assert.equal(await ink(),startInk,'Glass text changed color while dragging');
     // A seam measurement needs a straight segment outside the left side of the thumb.
-    if(!style&&line.width*actual/100>34){
+    if(style==='prism'&&line.width*actual/100>34){
       const moved=await q('#poster-haze').evaluate(trackProfile);
       assert(moved.ok,'Moving knob seam at '+actual+'% '+JSON.stringify(moved));
     }
@@ -1367,7 +1502,7 @@ async function demoFlow(width,height,mode='',style='') {
   await p.keyboard.press('Escape');
   assert(!await q('#poster').isVisible());
   await click('[data-go=today]');await fit(p,'tasks');
-  await p.waitForTimeout(style?650:200);await resting(p,'after closing the dialogs and leaving the home page');
+  await p.waitForTimeout(style==='prism'?200:650);await resting(p,'after closing the dialogs and leaving the home page');
   await q('#add input').fill('추가한 할 일');
   await q('#add input').press('Enter');
   await q('#tasks input').last().check();
@@ -1386,8 +1521,8 @@ async function demoFlow(width,height,mode='',style='') {
   assert.equal(await q('#app').getAttribute('data-xg-theme'),'light');
   await click('[data-go=lens]');await click('[data-pattern=grid]');
   // Dew has no dispersion to compare.
-  assert.equal(await q('#spectrum').isVisible(),!style);
-  if(!style){
+  assert.equal(await q('#spectrum').isVisible(),style!=='dew');
+  if(style!=='dew'){
     await click('#spectrum');
     assert.equal(await q('#app').getAttribute('data-xg-contrast'),'more');
   }
@@ -1420,6 +1555,7 @@ try {
     args:['--disable-background-networking','--disable-dev-shm-usage','--host-resolver-rules=MAP * ~NOTFOUND']
   });
   await optics('');await optics('cpu');
+  await tactileOptics();await tactileOptics('cpu');
   await incremental('');await incremental('cpu');
   await scenes();
   await daylight('','prism');await daylight('cpu','prism');await daylight('','dew');
@@ -1439,6 +1575,12 @@ try {
   await incremental('','dew');await ripple('dew');await entrance(false,'dew');await entrance(true,'dew');
   await redraws('dew');
   await demoFlow(393,844,'','dew');
+  for(const mode of ['','cpu']){
+    await incremental(mode,'tactile');
+    await daylight(mode,'tactile');
+  }
+  await ripple('tactile');await redraws('tactile');
+  await demoFlow(393,844,'','tactile');
   assert.deepEqual(errors,[]);
   console.log('OK. Geometry, dispersion, controls, accessibility, fallback and cleanup.');
 } finally {

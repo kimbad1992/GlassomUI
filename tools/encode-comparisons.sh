@@ -11,7 +11,7 @@ check_frames() {
   done
 }
 for n in pane pill disk;do check_frames "$n" 300;done
-for n in prism dew;do check_frames "$n" 250;done
+for n in prism dew tactile;do check_frames "$n" 250;done
 check_frames catalog 312
 run=(ffmpeg -hide_banner -loglevel error -nostdin -n -filter_threads 2 -filter_complex_threads 3)
 input=(-threads 2 -framerate 25)
@@ -23,8 +23,8 @@ frame="scale=iw:ih:${levels}"
 pane="scale=600:570:flags=lanczos:${levels}"
 loop=(-an -c:v libwebp_anim -quality 84 -compression_level 5 -loop 0)
 "${run[@]}" "${input[@]}" -loop 1 -i styles-frame.png \
-  "${input[@]}" -i prism-frames/%04d.jpg "${input[@]}" -i dew-frames/%04d.jpg \
-  -filter_complex "[0:v]$frame[h];[1:v]$frame[p];[2:v]$frame[d];[h][p]overlay=28:106:shortest=1[a];[a][d]overlay=656:106:shortest=1[out]" \
+  "${input[@]}" -i prism-frames/%04d.jpg "${input[@]}" -i dew-frames/%04d.jpg "${input[@]}" -i tactile-frames/%04d.jpg \
+  -filter_complex "[0:v]$frame[h];[1:v]$frame[p];[2:v]$frame[d];[3:v]$frame[t];[h][p]overlay=30:106:shortest=1[a];[a][d]overlay=660:106:shortest=1[b];[b][t]overlay=1290:106:shortest=1[out]" \
   -map '[out]' -frames:v 250 "${film[@]}" GlassomUI-Styles.mp4
 "${run[@]}" "${input[@]}" -loop 1 -t 6 -i split-on.png "${input[@]}" -loop 1 -t 6 -i split-off.png \
   "${input[@]}" -i pane-frames/%04d.jpg "${input[@]}" -i pill-frames/%04d.jpg "${input[@]}" -i disk-frames/%04d.jpg \
@@ -33,14 +33,14 @@ loop=(-an -c:v libwebp_anim -quality 84 -compression_level 5 -loop 0)
 "${run[@]}" "${input[@]}" -i catalog-frames/%04d.jpg -vf "$frame" "${film[@]}" GlassomUI-Catalog.mp4
 # The README crops are the original controls and their labels, sampled at 25 fps.
 "${run[@]}" -threads 2 -i GlassomUI-Styles.mp4 -t 5 \
-  -filter_complex '[0:v]split=2[a][b];[a]crop=1284:106:0:0[top];[b]crop=1284:384:0:370[body];[top][body]vstack,scale=900:-2:flags=lanczos,format=yuv420p[out]' \
-  -map '[out]' "${loop[@]}" prism-dew.webp
+  -filter_complex '[0:v]split=2[a][b];[a]crop=1920:106:0:0[top];[b]crop=1920:384:0:370[body];[top][body]vstack,scale=1120:-2:flags=lanczos,format=yuv420p[out]' \
+  -map '[out]' "${loop[@]}" glass-styles.webp
 "${run[@]}" -threads 2 -i GlassomUI-Prism.mp4 -t 6 -vf 'scale=960:-2:flags=lanczos,format=yuv420p' "${loop[@]}" shapes.webp
-for name in styles sheet-before-after; do
+for name in styles styles-forest styles-sheet; do
   "${run[@]}" -i "$name.png" -frames:v 1 -c:v libwebp -quality 94 -compression_level 6 "$name.webp"
 done
 # Keep the original 1440×926 Catalog previews at their existing resolution.
-for name in catalog catalog-dew catalog-sheet; do
+for name in catalog catalog-dew catalog-tactile catalog-sheet; do
   "${run[@]}" -i "$name.png" -vf 'scale=1440:-2:flags=lanczos' -frames:v 1 \
     -c:v libwebp -quality 94 -compression_level 6 "$name.webp"
 done

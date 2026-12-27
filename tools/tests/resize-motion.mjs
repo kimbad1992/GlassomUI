@@ -59,12 +59,16 @@ async function exercise(){
     node.style.width='';front.style.transform='';
     await settle();
   }
-  for(const mode of ['independent','promises','immediate']){
+  const modes=['independent','promises','immediate'];
+  if(ui.style==='tactile')modes.push('pressure');
+  for(const mode of modes){
     start();
-    front.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));
+    const box=front.getBoundingClientRect();
+    const hit=mode==='pressure'?{clientX:box.left+box.width/2,clientY:box.top+box.height/2}:{};
+    front.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerType:'mouse',...hit}));
     for(let step=0;step<24;step++){
       const move=el=>el.style.translate=(step%2?16:-12)+'px 0px';
-      if(mode==='independent'){
+      if(mode==='independent'||mode==='pressure'){
         await Promise.all(cards.map(el=>new Promise(r=>requestAnimationFrame(()=>{move(el);r()}))));
       }else{
         await tick();
@@ -78,9 +82,11 @@ async function exercise(){
       await new Promise(resolve=>setTimeout(resolve,0));
       check();
     }
+    if(mode==='pressure')finish(mode); // Count drag frames separately from the tail of a real ripple.
     front.dispatchEvent(new PointerEvent('pointerup',{bubbles:true}));
     await settle();
-    finish(mode);
+    if(mode!=='pressure')finish(mode);
+    else await new Promise(r=>setTimeout(r,850));
   }
   await new Promise(r=>setTimeout(r,250));
   start();await settle();finish('idle');
@@ -91,7 +97,7 @@ try{
   for(const engine of (process.env.PW_ENGINE||'chromium,firefox,webkit').split(',')){
     const browser=await pw[engine].launch(engine==='chromium'?{executablePath:process.env.CHROMIUM_PATH}:{});
     try{
-      for(const style of ['prism','dew']){
+      for(const style of ['prism','dew','tactile']){
         const page=await browser.newPage({viewport:{width:512,height:384},reducedMotion:'no-preference'});
         const faults=[];
         page.on('pageerror',e=>faults.push(e.message));
@@ -106,7 +112,7 @@ try{
           assert.deepEqual(r.errors,[],mode);
           if(mode==='idle'){assert.equal(r.reads,0);assert.equal(r.submissions,0);continue}
           assert.ok(new Set(r.poses.map(p=>p.join())).size>=2);
-          if(['independent','promises','immediate'].includes(mode)){
+          if(['independent','promises','immediate','pressure'].includes(mode)){
             assert.equal(r.submissions,24,'Missing or duplicate draws in '+mode);
             // Allow the press, release and final position check.
             assert.ok(r.reads<=27,'Redundant frames in '+mode);

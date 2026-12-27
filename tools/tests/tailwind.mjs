@@ -52,7 +52,7 @@ export async function utilities(out) {
   assert.match(version,/^4\./);
   let loaded=0;
   const compiler=await compile(`
-    @layer theme, base, glassomui.tokens, glassomui.optics, glassomui.kit, glassomui.dew, components, utilities;
+    @layer theme, base, glassomui.tokens, glassomui.optics, glassomui.kit, glassomui.dew, glassomui.tactile, components, utilities;
     @import "tailwindcss/theme.css" layer(theme);
     @import "tailwindcss/utilities.css" layer(utilities);
     @config "${entry}";

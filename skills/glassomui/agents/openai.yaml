@@ -1,4 +1,4 @@
 interface:
   display_name: "GlassomUI"
-  short_description: "웹·네이티브 앱에 GlassomUI를 연결하고 실제 화면과 동작 검증"
-  default_prompt: "$glassomui로 이 프로젝트의 디자인과 기능을 유지하며 공식 키트를 연결해 줘. 실제 앱에서 verify-project.mjs로 화면과 조작, 유리와 글자 동기화를 검사하고 미검증 항목을 구분해 줘."
+  short_description: "Prism·Dew·Tactile 유리 스타일을 앱에 적용하고 동작과 성능 검증"
+  default_prompt: "$glassomui로 Prism, Dew, Tactile 중 내가 고른 스타일을 적용해 줘. 선택이 없으면 기존 설정을 유지하고 새 앱은 Prism으로 시작해 줘. 실제 화면, 입력과 글자·유리 동기화를 검사해 줘."

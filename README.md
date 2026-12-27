@@ -1,108 +1,93 @@
-# GlassomUI 4.1.0
+# GlassomUI
 
-4.1.0에서는 홈랩과 일반 웹 앱에서 유리판과 그 위의 글자·아이콘이 함께 움직이도록 개선했습니다. 겹치는 판의 중복 계산을 줄이고 웹 Dew의 곡선 테두리를 다듬었습니다. [실제 앱 검사 도구](#실제-앱-검증)로 드래그와 스크롤 도중의 화면도 비교할 수 있습니다.
+유리 카드를 끌면 뒤에 있는 건물의 창틀이 휘고, 글자와 아이콘은 카드에 붙어 함께 움직입니다. GlassomUI는 앱이 제공하는 사진이나 캔버스로 카드, 탭, 스위치, 슬라이더의 굴절과 반사를 그리는 UI 키트입니다.
 
-유리를 움직이면 뒤에 있는 건물의 창틀이 휘고, 그 위의 글자와 아이콘은 제자리를 지킵니다. GlassomUI는 앱이 제공한 사진이나 캔버스에서 빛을 읽어 카드, 탭, 스위치, 슬라이더를 그리는 UI 키트입니다.
+**[오프라인 시연 모음 받기 · ZIP](examples/GlassomUI-Demos.zip?raw=true)**　·　[세 스타일 비교 · 10초](media/films/GlassomUI-Styles.mp4?raw=true)　·　[Tactile 시연 · 20초](media/films/GlassomUI-Tactile.mp4?raw=true)　·　[웹 시작하기](#내-웹-앱에-붙이기)　·　[Codex 스킬](#codex에서-사용하기)
 
-**[데모 HTML 받기](https://github.com/kimbad1992/GlassomUI/releases/download/v4.1.0/GlassomUI.html)**　·　[두 스타일을 전체 화면으로 비교하기](https://github.com/kimbad1992/GlassomUI/releases/download/v4.1.0/GlassomUI-Styles.mp4)　·　[웹 시작 파일](https://github.com/kimbad1992/GlassomUI/releases/download/v4.1.0/GlassomUI-Web.zip)　·　[Codex 스킬 받기](https://github.com/kimbad1992/GlassomUI/releases/download/v4.1.0/glassomui.zip)
+[![같은 도시 사진 위에서 Prism, Dew, Tactile의 불투명도를 같은 속도로 바꾸는 모습](media/glass-styles.webp)](media/films/GlassomUI-Styles.mp4?raw=true)
 
-![같은 도시 사진 위에서 Prism과 Dew의 유리 불투명도를 나란히 조절하는 모습](media/prism-dew.webp)
+ZIP을 모두 풀고 `index.html`을 여세요. 설치나 서버 없이 Tactile의 세 장면을 실행할 수 있습니다. **스타일별 예제**에서 Prism, Dew, Tactile 중 하나를 고르면 여울, 우리 집, Catalog, STILL의 미리보기와 시작 스타일이 함께 바뀝니다. 기본 선택은 Prism입니다.
 
-데모 파일을 저장해 브라우저에서 열고 오른쪽 위 톱니바퀴를 누르세요. **화면 설정 → 유리 스타일 → Dew**를 선택하면 누른 지점부터 새 스타일이 퍼집니다. 다시 **Prism**을 누르면 처음 쓰던 불투명도로 돌아옵니다.
+이 페이지는 **Tactile을 포함한 개발 브랜치**의 시연입니다. [기존 v4.1.0 배포본](#기존-v410-배포본)은 Prism과 Dew를 지원합니다.
 
-## 같은 화면에 두 가지 유리
+## Tactile 미리보기
 
-| 살펴볼 곳 | Prism · 기본값 | Dew · 웹 및 Android |
-| --- | --- | --- |
-| 카드 너머의 풍경 | 가운데까지 볼록하게 굴절되고 밝은 부분이 테두리를 따라 번집니다. | 중심은 평평하고 가장자리에서 장면이 접힙니다. 색 분산이 없습니다. |
-| 슬라이더와 스위치 | 투명한 손잡이 안에서 레일이 확대됩니다. | 흰 손잡이를 사용합니다. 웹에서는 누르거나 움직일 때 유리로 바뀝니다. |
-| 하단 메뉴 | 배경 사진을 비춥니다. | 배경 사진을 비춥니다. Chromium에서는 메뉴 아래로 스크롤되는 내용도 비칩니다. |
-| 어울리는 화면 | 사진, 대시보드, 조작부의 움직임이 중요한 화면 | 긴 목록, 읽을 내용이 많은 카드와 설정 화면 |
+[![휘어진 3D 벽에서 노을 바다 영상과 양옆의 사진이 회전하고 반사광이 유리 위를 지나는 장면](media/tactile-gallery.webp)](media/films/GlassomUI-Tactile.mp4?raw=true)
 
-![왼쪽 두 장은 도시의 다크 테마, 오른쪽 두 장은 숲의 라이트 테마. 각각 Prism과 Dew를 50%로 맞춘 비교](skills/glassomui/references/images/styles.webp)
+**3D 갤러리**를 가로와 세로로 끌어 보세요. 가운데 *Afterglow*에서는 무음 영상이 반복됩니다. 사진과 영상에 같은 곡면을 적용해 시점이 바뀌면 유리 전체의 반사광도 움직입니다. **영상 열기**로 내 영상을 시험하거나 카드를 눌러 현재 장면을 모듈 배경으로 쓸 수 있습니다.
 
-위 네 화면과 [화면 설정 비교](media/sheet-before-after.webp)는 모두 불투명도 **50%**입니다. 데모는 사진의 윤곽을 쉽게 볼 수 있도록 Prism **22%**로 시작합니다. 처음 고른 Dew는 **50%**입니다. 이후에는 창을 열어 둔 동안 각 스타일의 마지막 값을 기억합니다.
+| [모듈 · 빛의 물결](media/tactile-wave.webp) | [스크롤 · 빛의 산책](media/tactile-scroll.webp) |
+| :--- | :--- |
+| [![빛의 물결과 유리 마감 조작부](skills/glassomui/references/images/tactile.webp)](media/tactile-wave.webp) | [![도시 사진 위의 반투명 카드와 자동 스크롤 조작부](skills/glassomui/references/images/tactile-scroll.webp)](media/tactile-scroll.webp) |
+| 포인터를 천천히 움직이면 빛줄기와 스펙트럼이 유리 안쪽에서 휘어집니다. 누른 자리에서는 물결이 한 번 퍼집니다. | 휠이나 손가락으로 카드를 움직여 보세요. 자동 스크롤은 1·2·4배속으로 조절할 수 있고, 직접 움직이면 멈춥니다. |
 
-## 빛과 사진
+[20초 영상](media/films/GlassomUI-Tactile.mp4?raw=true)은 0초에 모듈, 6초에 갤러리, 12초에 스크롤을 보여 줍니다. [마감과 입력 반응 설정](skills/glassomui/references/tactile.md)에서 내 앱에 적용하는 방법을 확인하세요.
 
-도시와 숲은 **4096 × 2730**, 설산은 **4096 × 2594**입니다. 라이트 테마에서는 유리 밖의 사진에 흰색을 덧입히지 않습니다. 카드 안에서는 짙은 그늘을 밝혀 어두운 글자가 묻히지 않게 하고, 사진 위에 바로 놓인 제목에는 그림자를 줍니다.
+## 같은 화면에 세 가지 유리
 
-| 맨해튼 브리지 | 모레인 호수 | 레드우드 숲 |
-| :---: | :---: | :---: |
-| ![해 질 무렵 도시 위의 라이트 테마](media/skyline-light.webp) | ![호수와 설산 위의 라이트 테마](media/alpine-light.webp) | ![햇빛이 비치는 숲 위의 라이트 테마](media/forest-light.png) |
+| | Prism · 기본값 | Dew | Tactile |
+| --- | --- | --- | --- |
+| 배경 | 가운데까지 볼록하게 확대하고 색을 분산합니다. | 가운데를 평평하게 유지하고 가장자리를 접습니다. | 포인터를 따라 표면이 휘고 빛이 유리 안쪽까지 갈라집니다. |
+| 손잡이 | 투명한 손잡이 안에서 레일을 확대합니다. | 흰색으로 표시하고 웹에서는 누르거나 움직일 때 유리로 바뀝니다. | 슬라이더에 세 줄 홈을 넣고 조작부를 볼록하게 그립니다. |
+| 권장 화면 | 사진, 대시보드, 렌즈 | 긴 목록, 읽기 중심의 카드, 설정 | 갤러리, 조절 패널, 움직이는 시각화 |
 
-[숲에서 다크 테마 보기](media/forest-dark.png)　·　[설산에서 넓은 화면 보기](skills/glassomui/references/images/desktop.png)
+[![도시의 다크 모드에서 Prism, Dew, Tactile을 모두 불투명도 50%로 맞춘 화면](skills/glassomui/references/images/styles.webp)](skills/glassomui/references/images/styles.webp)
+
+[밝은 숲에서 비교](media/styles-forest.webp)　·　[화면 설정 시트 비교](media/styles-sheet.webp)　·　[Android에서 비교](examples/android/README.md)
+
+도시·숲·설정 시트의 웹 비교 화면은 모두 불투명도를 50%로 맞췄습니다. 우리 집에서 **화면 설정 → 유리 스타일**을 열어 바꿔 보세요. 시작 스타일은 22%, 처음 전환한 다른 스타일은 50%로 표시됩니다. 이후에는 창을 열어 둔 동안 스타일별로 마지막 불투명도를 기억합니다.
 
 ## 직접 움직여 보기
 
-네 예제는 글꼴과 배경을 포함한 단일 HTML 파일입니다. 설치나 서버 없이 열 수 있습니다. 영상은 같은 예제에서 촬영한 무음 MP4입니다.
+[시연 모음](examples/GlassomUI-Demos.zip?raw=true)에서 각 예제를 열거나 저장 아이콘을 눌러 독립 HTML로 보관하세요. 여울은 `web` 안에 스타일별 프로젝트 폴더로 들어 있습니다. 아래 영상은 실제 예제를 초당 25장으로 촬영한 무음 MP4입니다.
 
 | 예제 | 해 볼 일 | 영상 |
 | --- | --- | --- |
-| [우리 집](https://github.com/kimbad1992/GlassomUI/releases/download/v4.1.0/GlassomUI.html) | **빛 실험 → 풍경 위에서 굴절 보기**에서 GlassomUI 로고를 건물과 나무 위로 끌어 보세요. 기기와 할 일은 예시 데이터입니다. | [세 풍경 · 25초](https://github.com/kimbad1992/GlassomUI/releases/download/v4.1.0/GlassomUI.mp4) · [Prism과 Dew · 10초](https://github.com/kimbad1992/GlassomUI/releases/download/v4.1.0/GlassomUI-Styles.mp4) |
-| [Catalog](https://github.com/kimbad1992/GlassomUI/releases/download/v4.1.0/GlassomUI-Catalog.html) | 같은 부품에 테마, 사진, 브랜드 색, 스타일을 바꿔 적용하고 설정 창을 열어 보세요. | [스타일과 테마 전환 · 12초](https://github.com/kimbad1992/GlassomUI/releases/download/v4.1.0/GlassomUI-Catalog.mp4) |
-| [Prism 렌즈 실험](https://github.com/kimbad1992/GlassomUI/releases/download/v4.1.0/GlassomUI-Prism.html) | 손잡이에 초점을 두고 방향키로 유리를 옮기세요. Home 키로 중앙에 돌려놓고 같은 지점에서 모양을 바꿀 수 있습니다. | [세 모양과 색수차 · 12초](https://github.com/kimbad1992/GlassomUI/releases/download/v4.1.0/GlassomUI-Prism.mp4) |
-| [STILL 사진 갤러리](https://github.com/kimbad1992/GlassomUI/releases/download/v4.1.0/STILL.html) | 렌즈를 끌어서 옮기고 눌러 모양을 바꾸세요. 방향키로 미세하게, Shift와 방향키로 크게 옮길 수 있습니다. **내 사진**은 현재 탭에서만 사용합니다. | [사진 위를 지나는 렌즈 · 18초](https://github.com/kimbad1992/GlassomUI/releases/download/v4.1.0/STILL.mp4) |
+| Tactile | 유리 마감 바꾸기, 3D 벽 끌기, 긴 화면 스크롤하기 | [세 장면 · 20초](media/films/GlassomUI-Tactile.mp4?raw=true) |
+| 여울 | 풍경과 스타일을 전환하고 화면 설정에서 네 가지 예제 열기 | [세 풍경 · 10초](media/films/GlassomUI-Web.mp4?raw=true) |
+| 우리 집 | 화면 설정에서 불투명도를 조절하고 빛 실험에서 로고 끌기 | [세 스타일 · 10초](media/films/GlassomUI-Styles.mp4?raw=true) · [풍경 실험 · 25초](media/films/GlassomUI.mp4?raw=true) |
+| Catalog | 배경, 스타일, 밝기 모드를 바꾸고 설정 시트 열기 | [테마 전환 · 12초](media/films/GlassomUI-Catalog.mp4?raw=true) |
+| STILL | 사진 위에서 렌즈를 끌고 눌러 모양 바꾸기 | [사진 세 장 · 18초](media/films/STILL.mp4?raw=true) |
+| Prism 렌즈 실험 | 같은 위치에서 유리판·캡슐·원형의 굴절과 색 분산 비교하기 | [모양 세 가지 · 12초](media/films/GlassomUI-Prism.mp4?raw=true) |
+| Prism 홈랩 | 위쪽 손잡이를 끌며 유리판과 글자·아이콘이 함께 움직이는지 확인하기 | [방향 전환 · 5초](media/films/GlassomUI-Home.mp4?raw=true) |
 
-**홈랩 동작을 확인하려면** 내려받은 `GlassomUI-Prism.html`을 열고 주소 끝에 `#home`을 붙인 뒤 Enter를 누르고 페이지를 새로고침하세요. 카드 위쪽의 가로 손잡이를 끌다가 방향을 빠르게 바꿔 보세요. 유리판과 글자·아이콘이 함께 움직이는지 확인할 수 있습니다.
-
-![맨해튼 브리지와 건물 위를 지나는 유리와 GlassomUI 글자](media/skyline.webp)
-
-<details>
-<summary><strong>Prism의 곡률과 색 분산을 비교하는 방법</strong></summary>
-
-유리판의 긴 변, 캡슐의 양 끝, 원형 렌즈의 중심을 차례로 보세요. 세 모양이 같은 경로를 움직입니다. [전체 영상](https://github.com/kimbad1992/GlassomUI/releases/download/v4.1.0/GlassomUI-Prism.mp4)의 앞 6초는 색수차를 켰고 뒤 6초는 껐습니다.
-
-![같은 건물 위에서 세 가지 모양의 굴절을 비교하는 장면](media/shapes.webp)
-
-[정지 화면으로 비교](skills/glassomui/references/images/prism.png)　·　[격자에서 곡률 확인](skills/glassomui/references/images/grid.png)　·　[풍경 실험의 조작부](skills/glassomui/references/images/showcase.png)
-
-</details>
+[모든 움직임과 정지 화면 보기](media/README.md)　·　[화면 캡처와 영상 재생 검사](tools/SHOWCASE.md)
 
 <details>
-<summary><strong>홈 화면과 슬라이더</strong></summary>
+<summary><strong>명령 한 줄로 원하는 시연만 만들기</strong></summary>
 
-| 도시의 홈 | 설산의 할 일 |
-| :---: | :---: |
-| ![기기 상태와 실내 온도를 표시하는 홈](skills/glassomui/references/images/home.png) | ![밝은 테마의 오늘 할 일](skills/glassomui/references/images/today.png) |
+저장소 루트에서 Python 3.9 이상으로 실행하세요. Windows 환경에서는 설치에 따라 `python3`을 `python`으로 바꾸세요. 이미 있는 파일이나 폴더를 덮어쓰지 않으므로 새 경로를 지정합니다.
 
-![레일 위를 움직이는 Prism 손잡이](media/slider.webp)
+```sh
+python3 skills/glassomui/scripts/export.py tactile GlassomUI-Tactile.html
+python3 skills/glassomui/scripts/export.py tactile GlassomUI-Gallery.html --view gallery
+python3 skills/glassomui/scripts/export.py tactile GlassomUI-Scroll.html --view scroll
+python3 skills/glassomui/scripts/export.py demo GlassomUI.html --style tactile
+python3 skills/glassomui/scripts/export.py catalog GlassomUI-Catalog.html --style dew
+python3 skills/glassomui/scripts/export.py gallery STILL.html --style tactile
+python3 skills/glassomui/scripts/export.py prism GlassomUI-Prism.html
+```
 
-[22%에서 멈춘 손잡이](media/slider-idle.png)　·　[47%를 가리키는 손잡이](skills/glassomui/references/images/slider.png)
-
-</details>
-
-<details>
-<summary><strong>Catalog에서 구성 요소 고르기</strong></summary>
-
-![도시 배경에서 디자인 토큰과 네 가지 모양을 보여 주는 Catalog](media/catalog.webp)
-
-[밝은 파스텔 배경의 Dew](media/catalog-dew.webp)　·　[카드 위에 설정 창을 띄운 모습](media/catalog-sheet.webp)
-
-</details>
-
-<details>
-<summary><strong>STILL에서 사진 세 장 비교하기</strong></summary>
-
-![맨해튼 브리지의 윤곽을 따라 움직이는 렌즈](media/city.webp)
-
-| 도시 | 설산 | 숲 |
-| :---: | :---: | :---: |
-| ![도시 사진과 렌즈](media/photo-city.png) | ![설산 사진과 렌즈](media/photo-mountain.png) | ![숲 사진과 렌즈](media/photo-forest.png) |
-
-[넓은 화면으로 도시 사진 보기](media/photo-city-desktop.png)
+Prism 홈랩은 `GlassomUI-Prism.html#home`으로 열 수 있습니다. 사진을 추가할 때는 STILL의 **내 사진**을 사용하세요. Tactile 전용 장면은 `--view modules`, `--view gallery`, `--view scroll` 중에서 고를 수 있습니다.
 
 </details>
 
 ## 내 웹 앱에 붙이기
 
-바로 실행하려면 [웹 시작 파일](https://github.com/kimbad1992/GlassomUI/releases/download/v4.1.0/GlassomUI-Web.zip)을 풀고 `glassomui-web/starter-minimal.html`을 여세요. 같은 폴더에 대시보드, 목록 필터와 설정 시트 예제가 있습니다. `glass`에는 브라우저용 스크립트, ES 모듈과 TypeScript 선언이 들어 있습니다.
+[시연 ZIP](examples/GlassomUI-Demos.zip?raw=true)의 `web/prism`, `web/dew`, `web/tactile`은 각각 수정해서 사용할 수 있는 웹 프로젝트입니다. 원하는 폴더의 `index.html`을 열면 여울이 실행됩니다. 사진과 동영상을 포함하는 Tactile 시연은 일반 웹 프로젝트에 들어가지 않습니다.
 
-소스에서 내보내려면 저장소 루트에서 Python 3.9 이상으로 실행하세요. Windows에서는 설치 경로에 따라 `python3`을 `python`으로 바꾸세요. 새 예제는 빈 폴더에 템플릿부터 내보냅니다. 기존 앱은 웹 번들을 새 경로에 내보낸 뒤 필요한 파일을 연결하세요.
+소스에서 시작한다면 저장소 루트에서 첫 명령으로 새 앱을 만들거나, 두 번째 명령으로 기존 앱에 넣을 웹 파일만 내보내세요.
 
 ```sh
-python3 skills/glassomui/scripts/export.py templates my-app
-python3 skills/glassomui/scripts/export.py web my-app/glass
+python3 skills/glassomui/scripts/export.py project my-app --style tactile
+python3 skills/glassomui/scripts/export.py web my-kit --style dew
+```
+
+`--style`에는 `prism`, `dew`, `tactile`을 사용할 수 있습니다. 옵션을 생략한 새 앱은 Prism입니다. 기존 앱에서는 명시한 `style`과 복원한 사용자 설정이 내보낸 기본값에 우선합니다. 실행 중에는 같은 루트를 재사용합니다.
+
+```js
+ui.update({style:'tactile'});
+console.log(ui.requestedStyle, ui.style, ui.engine);
 ```
 
 먼저 [starter-minimal.html](skills/glassomui/templates/starter-minimal.html)을 내보낸 `my-app` 폴더에서 열어 보세요. [대시보드](skills/glassomui/templates/dashboard.html), [목록 필터](skills/glassomui/templates/list-filter.html), [설정 시트](skills/glassomui/templates/settings-sheet.html)도 같은 번들을 읽습니다.
@@ -113,7 +98,7 @@ python3 skills/glassomui/scripts/export.py web my-app/glass
 
 문서 스크롤에서 유리와 글자가 어긋나면 고정 캔버스의 루트에 `data-xg-scroll="viewport"`를, 내부에서 스크롤되는 목록에는 `data-xg-scroll="self"`를 지정하세요. [스크롤 연동](skills/glassomui/references/web.md#문서와-내부-목록을-스크롤할-때) 후 [실제 휠 입력으로 비교](skills/glassomui/references/verification.md#휠-입력으로-확인하기)할 수 있습니다. 브라우저와 기기에 따라 동작이 달라질 수 있습니다.
 
-다음 예제를 `my-app/index.html`로 저장하면 버튼 하나로 두 스타일을 오갈 수 있습니다. 표시 상태는 엔진이 실제로 그린 `ui.style`을 따릅니다.
+아래 코드를 `my-app/style-picker.html`에 저장하면 내보낸 기본 스타일로 시작합니다. `ui.requestedStyle`은 선택한 값, `ui.style`은 현재 표시하는 재질입니다. WebGL 2를 쓸 수 없을 때는 Dew 버튼을 비활성화하고 실제 표시 결과를 알려 줍니다.
 
 ```html
 <!doctype html>
@@ -127,31 +112,38 @@ python3 skills/glassomui/scripts/export.py web my-app/glass
     <div class="xg-container" style="padding-block:8vh">
       <section class="xg-card xg-stack" data-xg-pane>
         <h1>유리 스타일</h1>
-        <p id="current" aria-live="polite"></p>
-        <button type="button" id="switch" class="xg-btn xg-btn--primary"
-                data-xg-action aria-pressed="false">Dew 사용</button>
+        <div class="xg-segment" data-xg-tabs role="group" aria-label="유리 스타일">
+          <button data-style="prism" aria-pressed="false">Prism</button>
+          <button data-style="dew" aria-pressed="false">Dew</button>
+          <button data-style="tactile" aria-pressed="false">Tactile</button>
+        </div>
+        <p id="current" role="status"></p>
       </section>
     </div>
   </main>
   <script src="./glass/glassomui.js"></script>
   <script>
     const root = document.querySelector('#app');
-    const button = document.querySelector('#switch');
-    const ui = GlassomUI.mount(root, {
-      theme: 'auto', background: 'azure', style: 'prism', opacity: 50
-    });
-    function showStyle() {
-      button.disabled = ui.engine !== 'webgl2';
-      button.setAttribute('aria-pressed', String(ui.style === 'dew'));
-      document.querySelector('#current').textContent = button.disabled
-        ? 'Prism · Dew를 쓰려면 WebGL 2가 필요합니다.'
-        : ui.style === 'dew' ? 'Dew' : 'Prism';
+    const buttons = root.querySelectorAll('button[data-style]');
+    const ui = GlassomUI.mount(root, {theme: 'auto', background: 'azure', opacity: 50});
+    function sync() {
+      for (const button of buttons) {
+        button.disabled = button.dataset.style === 'dew' && ui.engine !== 'webgl2';
+        button.setAttribute('aria-pressed', String(button.dataset.style === ui.style));
+      }
+      const style = ui.requestedStyle === ui.style
+        ? ui.style : ui.requestedStyle + ' → ' + ui.style;
+      document.querySelector('#current').textContent = style + ' · ' + ui.engine;
     }
-    button.addEventListener('click', () => {
-      ui.transition({style: ui.style === 'prism' ? 'dew' : 'prism'}, button);
-      showStyle();
-    });
-    showStyle();
+    for (const button of buttons) {
+      button.onclick = () => {
+        if (ui.requestedStyle !== button.dataset.style) {
+          ui.transition({style: button.dataset.style}, button);
+        }
+        sync();
+      };
+    }
+    sync();
   </script>
 </body>
 </html>
@@ -165,19 +157,17 @@ python3 skills/glassomui/scripts/export.py web my-app/glass
 
 ## Android 예제
 
-Android Studio에서 [examples/android](examples/android)를 열고 `:sample`을 실행하세요. 도시·호수·숲 사진 위에서 Prism과 Dew를 전환하고 각 스타일의 불투명도를 조절할 수 있습니다. **알림 설정 예시 열기**를 누르면 시트 안의 카드, 입력칸, 시간대 슬라이더에도 선택한 스타일이 적용됩니다.
+Android Studio에서 [examples/android](examples/android)를 열고 `:sample`을 실행하세요. 도시·호수·숲 사진 위에서 Prism, Dew, Tactile을 전환하고 각 스타일의 불투명도를 조절할 수 있습니다. **알림 설정 예시 열기**를 누르면 시트 안의 카드, 입력칸, 시간대 슬라이더에도 선택한 스타일이 적용됩니다.
 
-Android 예제와 공용 소스를 같은 버전으로 받으세요. Compose 예제에는 Prism·Dew 전환과 시트 안의 중첩 카드가 들어 있습니다.
-
-[라이브러리 빌드와 연결 방법](examples/android/README.md) · [Compose 예제 소스](examples/android/sample/src/main/java/dev/glassomui/sample/MainActivity.kt)
+[Android의 세 스타일 비교와 빌드 방법](examples/android/README.md)　·　[Compose 예제 소스](examples/android/sample/src/main/java/dev/glassomui/sample/MainActivity.kt)
 
 ## 지원 환경
 
 | 환경 | 구현과 범위 |
 | --- | --- |
-| 웹 · WebGL 2 | Prism과 Dew를 지원합니다. Dew의 하단 메뉴는 Chromium에서 뒤의 내용을 굴절시킵니다. SVG 배경 필터를 지원하지 않는 브라우저에서는 흐림과 색조를 적용합니다. |
-| 웹 · 대체 렌더링 | WebGL 2가 없으면 Canvas 2D로 Prism을 그립니다. 캔버스도 쓸 수 없으면 기본 화면을 유지합니다. 시스템의 동작 줄이기와 강제 색상 설정을 우선합니다. |
-| [Android](skills/glassomui/assets/native/android) | Compose에서 Prism과 Dew를 전환하고 Views에서 두 스타일의 유리판을 그립니다. API 33 이상에서 하드웨어 가속과 AGSL로 굴절을 구현합니다. |
+| 웹 · WebGL 2 | Prism, Dew, Tactile을 지원합니다. Dew의 하단 메뉴는 Chromium에서 뒤의 내용을 굴절시킵니다. SVG 배경 필터를 지원하지 않는 브라우저에서는 흐림과 색조를 적용합니다. |
+| 웹 · 대체 렌더링 | WebGL 2를 쓸 수 없으면 Canvas 2D에서 Tactile의 고정 굴절과 반사를 그립니다. Dew는 Prism으로 전환됩니다. 3D 영상 갤러리는 사진 목록으로 바뀝니다. 캔버스도 쓸 수 없으면 기본 화면을 유지합니다. 시스템의 동작 줄이기와 강제 색상 설정을 우선합니다. |
+| [Android](skills/glassomui/assets/native/android) | Compose와 Views에서 Prism, Dew, Tactile을 지원합니다. API 33 이상에서 하드웨어 가속과 AGSL로 굴절을 구현합니다. |
 | [Apple](skills/glassomui/assets/native/apple) | iOS 17 또는 macOS 14 이상에서 SwiftUI와 Metal로 Prism을 그립니다. |
 | [GLSL](skills/glassomui/assets/native/glsl/glass.frag) | 직접 만든 렌더러에 장면 텍스처와 유리 영역을 전달해 Prism을 그립니다. |
 
@@ -185,7 +175,7 @@ Android 예제와 공용 소스를 같은 버전으로 받으세요. Compose 예
 
 ## 호환성과 이전
 
-3.x의 `GlassomUI.mount`와 `data-xg-*` 마크업을 그대로 사용할 수 있습니다. 스타일을 지정하지 않으면 Prism으로 시작합니다. 웹 프로젝트에서는 CSS와 JS를 **같은 버전**으로 교체하세요. `glassomui-all.css`에는 Dew까지 들어 있습니다. CSS를 나눠 쓰는 프로젝트는 [glassomui-dew.css](skills/glassomui/assets/web/glassomui-dew.css)도 함께 불러옵니다.
+3.x의 `GlassomUI.mount`와 `data-xg-*` 마크업을 그대로 사용할 수 있습니다. 스타일을 지정하지 않으면 Prism으로 시작합니다. 웹 프로젝트에서는 CSS와 JS를 **같은 버전**으로 교체하세요. `glassomui-all.css`에는 세 스타일이 들어 있습니다. 분리해서 쓴다면 [Dew](skills/glassomui/assets/web/glassomui-dew.css)와 [Tactile](skills/glassomui/assets/web/glassomui-tactile.css) 중 사용하는 스타일의 CSS도 불러옵니다.
 
 라이트 테마의 사진 위에 직접 배치한 글자는 밝은 영역과 어두운 영역 양쪽에서 확인하세요. 기본 키트가 제공하는 제목과 빠른 제어에는 그림자가 적용됩니다. 앱에서 별도로 만든 긴 텍스트는 유리판 안에 두는 편이 읽기 쉽습니다.
 
@@ -211,11 +201,20 @@ node tools/measure.mjs GlassomUI.html city.jpg
 
 ## Codex에서 사용하기
 
-[스킬 ZIP](https://github.com/kimbad1992/GlassomUI/releases/download/v4.1.0/glassomui.zip)을 풀어 나온 `glassomui` 폴더 또는 저장소의 [skills/glassomui](skills/glassomui) 폴더 전체를 개인 설정의 `$CODEX_HOME/skills/` 또는 프로젝트의 `.agents/skills/` 아래에 두세요. `CODEX_HOME`을 지정하지 않았다면 개인 경로는 `~/.codex/skills/`입니다. 기존 설치와 직접 수정한 파일은 별도로 보관하세요. `SKILL.md`, `scripts/verify-project.mjs`와 `scripts/verify/`가 같은 설치본에 있어야 합니다.
+이 브랜치의 [skills/glassomui](skills/glassomui) 폴더를 통째로 개인 설정 `$CODEX_HOME/skills/` 또는 프로젝트 `.agents/skills/` 아래에 두세요. 개인 기본 경로는 `~/.codex/skills/`입니다. 기존 설치와 직접 수정한 파일은 별도로 보관하세요. [스킬 사용 지침](skills/glassomui/SKILL.md)에서 스타일 선택과 내보내기 규칙을 확인할 수 있습니다.
+
+스킬만 ZIP으로 묶으려면 아래 명령을 실행하세요. 시연 모음과 촬영용 MP4는 스킬에 포함되지 않습니다. 검사 도구는 [준비 방법](skills/glassomui/references/verification.md#준비)을 따르세요.
+
+```sh
+git archive --format=zip --prefix=glassomui/ --output=glassomui.zip HEAD:skills/glassomui
+python3 -m zipfile -e glassomui.zip installed
+python3 installed/glassomui/scripts/export.py project app --style tactile
+node installed/glassomui/scripts/check-styles.mjs results --examples
+```
 
 새 대화에서 적용할 화면과 지켜야 할 동작을 함께 알려 주세요.
 
-> $glassomui로 사진 앱의 하단 메뉴와 필터를 바꿔 줘. Prism으로 시작하고 설정에서 Dew를 선택할 수 있게 해 줘. 라이트 테마에서 사진의 색이 유지되는지, 필터를 움직일 때 글자와 포커스가 안정적인지도 확인해 줘.
+> $glassomui로 사진 앱에 Tactile을 적용해 줘. 포인터를 움직이면 대표 사진 전체가 부드럽게 굴절되게 하고, 기존 필터와 키보드 조작을 유지해 줘. Prism, Dew로 바꾼 뒤에도 글자와 유리가 함께 움직이는지 확인해 줘.
 
 ### 실제 앱 검증
 
@@ -227,37 +226,18 @@ node skills/glassomui/scripts/verify-project.mjs --config project.json
 
 종료 코드 0은 전체 통과, 1은 실패, 2는 미검증입니다. `report.json`에 화면과 입력, 접근성, 유리와 전경의 좌표, 실제 기기 측정이 각각 기록됩니다. [기기 측정 자료](skills/glassomui/references/measurements.md)가 없으면 물리 입력 지연과 표시 속도는 미검증으로 남습니다. 같은 앱에서 관측한 렌더링 완료 시각과 물리 입력부터 첫 화면 변화까지의 지연을 각각 10ms 기준으로 봅니다. 화면 주사율은 기기와 운영체제에서 허용하는 범위로 기록합니다.
 
-[스킬 사용 지침](skills/glassomui/SKILL.md)　·　[4.1.0 릴리스](https://github.com/kimbad1992/GlassomUI/releases/tag/v4.1.0)　·　[배포 파일의 SHA-256](https://github.com/kimbad1992/GlassomUI/releases/download/v4.1.0/SHA256SUMS)
+## 기존 v4.1.0 배포본
+
+[공개 릴리스](https://github.com/kimbad1992/GlassomUI/releases/tag/v4.1.0)의 파일은 Prism과 Dew를 사용하는 기존 앱용입니다. Tactile 시연과 웹 시작 파일은 위의 [새 시연 모음](examples/GlassomUI-Demos.zip?raw=true)에 들어 있습니다.
 
 <details>
-<summary><strong>검사와 촬영을 다시 실행하려면</strong></summary>
+<summary><strong>v4.1.0 원본 다운로드와 체크섬</strong></summary>
 
-저장소 루트에서 실행합니다. 브라우저 검사에는 Node.js, Playwright와 Chromium이 필요합니다. 촬영할 때는 WebGL 2를 사용할 수 있는 Chromium과 FFmpeg의 H.264 및 애니메이션 WebP 인코더를 준비하세요.
-
-```sh
-python3 skills/glassomui/scripts/sync_tokens.py --check
-node skills/glassomui/scripts/check.mjs
-node skills/glassomui/scripts/check-ui.mjs my-app/starter-minimal.html
-
-mkdir demo-files
-python3 skills/glassomui/scripts/export.py demo demo-files/GlassomUI.html
-python3 skills/glassomui/scripts/export.py catalog demo-files/GlassomUI-Catalog.html
-python3 skills/glassomui/scripts/export.py prism demo-files/GlassomUI-Prism.html
-python3 skills/glassomui/scripts/export.py gallery demo-files/STILL.html
-
-node tools/record.mjs demo-files comparisons
-bash tools/encode-comparisons.sh comparisons
-node tools/capture.mjs scenery skyline alpine forest
-bash tools/encode.sh scenery
-node tools/capture.mjs slider slider
-bash tools/encode.sh slider
-node tools/gallery.mjs demo-files/STILL.html still --motion
-bash tools/encode-gallery.sh still
-```
-
-[촬영 스크립트](tools/record.mjs)는 예제의 실제 버튼과 손잡이를 조작합니다. 비교 장면은 같은 경로로 움직인 두 화면 또는 세 화면에 제목을 붙여 나란히 배치합니다. 영상은 초당 25장으로 인코딩합니다.
-
-기본 `gallery` 내보내기는 4096픽셀 WebP를 사용합니다. 릴리스의 STILL에는 아래 사진 세 장의 원본 JPEG를 담았습니다. 같은 방식으로 만들려면 `mountain.jpg`, `city.jpg`, `forest.jpg`를 한 폴더에 두고 `gallery` 명령 끝에 `--photos 폴더경로`를 붙이세요. 이 옵션은 사진의 메타데이터까지 HTML에 포함합니다. 개인 사진을 잠깐 시험할 때는 갤러리의 **내 사진**을 사용하세요.
+- [웹 시작 파일](https://github.com/kimbad1992/GlassomUI/releases/download/v4.1.0/GlassomUI-Web.zip)　·　[Codex 스킬](https://github.com/kimbad1992/GlassomUI/releases/download/v4.1.0/glassomui.zip)　·　[SHA-256](https://github.com/kimbad1992/GlassomUI/releases/download/v4.1.0/SHA256SUMS)
+- [우리 집 HTML](https://github.com/kimbad1992/GlassomUI/releases/download/v4.1.0/GlassomUI.html)　·　[세 풍경](https://github.com/kimbad1992/GlassomUI/releases/download/v4.1.0/GlassomUI.mp4)　·　[Prism과 Dew 비교](https://github.com/kimbad1992/GlassomUI/releases/download/v4.1.0/GlassomUI-Styles.mp4)
+- [Catalog HTML](https://github.com/kimbad1992/GlassomUI/releases/download/v4.1.0/GlassomUI-Catalog.html)　·　[Catalog 영상](https://github.com/kimbad1992/GlassomUI/releases/download/v4.1.0/GlassomUI-Catalog.mp4)
+- [Prism HTML](https://github.com/kimbad1992/GlassomUI/releases/download/v4.1.0/GlassomUI-Prism.html)　·　[렌즈 영상](https://github.com/kimbad1992/GlassomUI/releases/download/v4.1.0/GlassomUI-Prism.mp4)
+- [STILL HTML](https://github.com/kimbad1992/GlassomUI/releases/download/v4.1.0/STILL.html)　·　[사진 갤러리 영상](https://github.com/kimbad1992/GlassomUI/releases/download/v4.1.0/STILL.mp4)
 
 </details>
 
@@ -268,5 +248,7 @@ bash tools/encode-gallery.sh still
 | 도시 | [Luca Bravo · Manhattan Bridge](https://commons.wikimedia.org/wiki/File%3AManhattan_Bridge_sunset._%28Unsplash%29.jpg) | CC0 |
 | 설산 | [Farwestern · Moraine Lake](https://commons.wikimedia.org/wiki/File%3AMoraine_Lake_Panorama.jpg) | 퍼블릭 도메인 |
 | 숲 | [Shawn Miller · 미국 의회도서관 · Redwoods](https://commons.wikimedia.org/wiki/File%3AGrove_of_redwood_trees_in_Redwood_National_and_State_Parks%2C_June_24%2C_2024.jpg) | CC0 |
+
+Tactile의 추가 이미지 9장은 생성형 이미지 도구로 만들었습니다. *Afterglow*는 물결의 높이와 반사광을 계산해 만든 6초 무음 영상입니다. [갤러리 자산과 제작 방법](skills/glassomui/references/tactile.md#갤러리-영상과-사진)에서 원본과 구성을 확인할 수 있습니다.
 
 예제의 Pretendard Variable은 [SIL Open Font License 1.1](skills/glassomui/assets/demo/fonts/OFL.txt)을 따릅니다. GlassomUI 코드의 라이선스는 지정되어 있지 않습니다.

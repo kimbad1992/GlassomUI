@@ -4,6 +4,7 @@
 @layer glassomui.tokens, glassomui.optics, glassomui.kit, glassomui.dew;
 
 @layer glassomui.dew {
+[data-xg-style=dew] { --xg-style-layer: dew; }
 /* 유리 위에 유리를 겹치지 않는다. 유리 안의 유리는 옅게 채운 면이 된다. */
 [data-xg-style=dew][data-xg-render=lens] :is([data-xg-pane],[data-xg-float]) [data-xg-pane] {
   background:var(--xg-highlight);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;

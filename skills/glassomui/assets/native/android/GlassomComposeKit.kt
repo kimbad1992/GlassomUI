@@ -3,9 +3,12 @@ package dev.glassomui
 import android.graphics.Bitmap
 import android.graphics.RectF
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -57,12 +60,15 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -76,6 +82,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -97,12 +105,17 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -116,6 +129,7 @@ import kotlin.math.sin
  *   crystal-clear (22%), while top-most overlapping sheets ([GlassomSheet]) and nested controls on
  *   cards automatically elevate to silky frosted glass (+10..22%).
  * - Dew uses edge refraction, neutral highlights and white control thumbs.
+ * - Tactile uses raised controls, spectral edges and a short refractive wake under the pointer.
  * - Prism controls: [GlassomSwitch] (Prism Day/Night Eclipse capsule + spring-stretch
  *   crystal thumb), [GlassomSlider] (zero-allocation analytical vector rail + crystal lens),
  *   [GlassomPillNav] / [GlassomSegment] (Prism Role.SELECTION crystal lens), and Optical Tinted Liquid
@@ -197,9 +211,119 @@ data class GlassomPalette(
     }
 }
 
-enum class GlassStyle(val defaultOpacity: Int) {
-    Prism(GlassomTokens.Optics.APP_OPACITY),
-    Dew(GlassomTokens.Optics.DEFAULT_OPACITY)
+enum class GlassStyle(val defaultOpacity: Int, internal val material: GlassOptics.Material) {
+    Prism(GlassomTokens.Optics.APP_OPACITY, GlassOptics.Material.PRISM),
+    Dew(GlassomTokens.Optics.DEFAULT_OPACITY, GlassOptics.Material.DEW),
+    Tactile(GlassomTokens.Optics.DEFAULT_OPACITY, GlassOptics.Material.TACTILE);
+
+    companion object {
+        val Default: GlassStyle = entries.first { it.material == GlassOptics.DEFAULT_MATERIAL }
+    }
+}
+
+private fun GlassomPalette.tactile(brand: GlassomBrandSlots) = copy(
+    ink = Color(if (isDark) GlassomTokens.Tactile.DARK_INK else GlassomTokens.Tactile.LIGHT_INK),
+    muted = Color(if (isDark) GlassomTokens.Tactile.DARK_MUTED else GlassomTokens.Tactile.LIGHT_MUTED),
+    accent = if (isDark) brand.accentDark ?: Color(GlassomTokens.Tactile.DARK_ACCENT)
+        else brand.accentLight ?: Color(GlassomTokens.Tactile.LIGHT_ACCENT),
+    progress = if (isDark) brand.progressDark ?: Color(GlassomTokens.Tactile.DARK_PROGRESS)
+        else brand.progressLight ?: Color(GlassomTokens.Tactile.LIGHT_PROGRESS),
+    paper = Color(if (isDark) GlassomTokens.Tactile.DARK_PAPER else GlassomTokens.Tactile.LIGHT_PAPER),
+)
+
+// Only the draw pass observes the animation. Compose's duration scale controls the clock.
+private class TactileWave {
+    private val phase = Animatable(1f)
+    private val hit = GlassOptics.Ripple()
+    var job: Job? = null
+
+    suspend fun start(x: Float, y: Float, duration: Int) {
+        hit.x = x.coerceIn(0f, 1f)
+        hit.y = y.coerceIn(0f, 1f)
+        phase.snapTo(0f)
+        phase.animateTo(1f, tween(duration, easing = LinearEasing))
+    }
+
+    fun read(): GlassOptics.Ripple {
+        hit.progress = phase.value
+        return hit
+    }
+}
+
+// A single moving lens observes the latest position. Changes only invalidate drawing.
+private class TactileFlow {
+    private val lens = GlassOptics.Ripple()
+    private var position by mutableStateOf(Offset.Zero)
+    private var strength by mutableFloatStateOf(0f)
+    var target = Offset.Zero
+    var job: Job? = null
+
+    suspend fun follow(start: Offset, width: Float, height: Float, scale: MotionDurationScale?) {
+        var fast = start
+        var slow = start
+        var last = 0L
+        try {
+            do {
+                val now = withFrameNanos { it }
+                val speed = scale?.scaleFactor ?: 1f
+                if (speed <= 0f) break
+                val dt = if (last == 0L) 16f else (now - last) / 1_000_000f
+                last = now
+                val step = dt.coerceIn(0f, 64f) / (42f * speed)
+                val decay = exp(-step)
+                // Exact integration of two low-pass filters, also used by the web renderer.
+                slow = target + (slow - target + (fast - target) * step) * decay
+                fast = target + (fast - target) * decay
+                val lag = fast - slow
+                val distance = hypot(lag.x * width, lag.y * height)
+                position = slow
+                strength += (distance / hypot(distance, 24f) - strength) * (1f - exp(-step * .6f))
+            } while (strength > .001f || (target - slow).getDistanceSquared() > 1e-9f)
+        } finally {
+            strength = 0f
+        }
+    }
+
+    fun read(): GlassOptics.Ripple? {
+        if (strength == 0f) return null
+        lens.x = position.x
+        lens.y = position.y
+        lens.progress = 1f - strength
+        return lens
+    }
+}
+
+private fun Modifier.tactileInput(press: TactileWave, wake: TactileFlow) = pointerInput(press, wake) {
+    coroutineScope {
+        val scale = coroutineContext[MotionDurationScale]
+        awaitPointerEventScope {
+            while (true) {
+                // Observe before descendants handle the gesture. Never consume input or block scrolling.
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val pointer = event.changes.firstOrNull() ?: continue
+                val down = event.type == PointerEventType.Press
+                if (!down && (event.type != PointerEventType.Move || pointer.position == pointer.previousPosition)) continue
+                if (size.width == 0 || size.height == 0) continue
+                val x = pointer.position.x / size.width
+                val y = pointer.position.y / size.height
+                if (x !in 0f..1f || y !in 0f..1f) continue
+                if (down) {
+                    val duration = (minOf(size.width, size.height) * 3.2f / density).toInt().coerceIn(380, 780)
+                    press.job?.cancel()
+                    press.job = launch { press.start(x, y, duration) }
+                } else {
+                    wake.target = Offset(x, y)
+                    if (wake.job?.isActive != true) {
+                        val prev = pointer.previousPosition
+                        val start = Offset((prev.x / size.width).coerceIn(0f, 1f), (prev.y / size.height).coerceIn(0f, 1f))
+                        val w = size.width / density
+                        val h = size.height / density
+                        wake.job = launch { wake.follow(start, w, h, scale) }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Stable
@@ -208,8 +332,8 @@ class GlassomBackdropState(
     val scene: GlassomScene,
 ) {
     var darkTheme by mutableStateOf(true)
-    var glassStyle by mutableStateOf(GlassStyle.Prism)
-    var opacityPercent by mutableIntStateOf(GlassomTokens.Optics.APP_OPACITY)
+    var glassStyle by mutableStateOf(GlassStyle.Default)
+    var opacityPercent by mutableIntStateOf(GlassStyle.Default.defaultOpacity)
     var highContrast by mutableStateOf(false)
     var reduceTransparency by mutableStateOf(false)
     var rootOrigin by mutableStateOf(Offset.Zero)
@@ -229,7 +353,7 @@ val LocalGlassomLayerDepth = compositionLocalOf { 0 }
 fun GlassomBackdrop(
     modifier: Modifier = Modifier,
     darkTheme: Boolean = true,
-    opacityPercent: Int = GlassomTokens.Optics.APP_OPACITY,
+    opacityPercent: Int = GlassStyle.Default.defaultOpacity,
     wallpaper: Bitmap? = null,
     preset: GlassomScene.Preset = GlassomScene.Preset.AZURE,
     brand: GlassomBrandSlots = GlassomBrandSlots(),
@@ -238,7 +362,7 @@ fun GlassomBackdrop(
     content: @Composable BoxScope.() -> Unit,
 ) {
     GlassomBackdrop(
-        glassStyle = GlassStyle.Prism,
+        glassStyle = GlassStyle.Default,
         modifier = modifier,
         darkTheme = darkTheme,
         opacityPercent = opacityPercent,
@@ -326,7 +450,10 @@ fun GlassomBackdrop(
         onDispose { state.scene.detach() }
     }
 
-    val palette = remember(shownDark, brand) { GlassomPalette.of(shownDark, brand) }
+    val palette = remember(shownDark, brand, glassStyle) {
+        val base = GlassomPalette.of(shownDark, brand)
+        if (glassStyle == GlassStyle.Tactile) base.tactile(brand) else base
+    }
 
     CompositionLocalProvider(
         LocalGlassomPalette provides palette,
@@ -372,8 +499,14 @@ fun Modifier.glassomPane(
     val density = LocalDensity.current
     var originInRoot by remember { mutableStateOf(Offset.Zero) }
     val rect = remember { RectF() }
+    val interactive = state?.glassStyle == GlassStyle.Tactile && !state.reduceTransparency && !state.highContrast &&
+        state.optics.supportsRefraction() && (role == GlassOptics.Role.PANE || role == GlassOptics.Role.DOCK) &&
+        (depth == 0 || frostLevel == 1f)
+    val press = if (interactive) remember { TactileWave() } else null
+    val wake = if (interactive) remember { TactileFlow() } else null
 
     this
+        .then(if (press != null && wake != null) Modifier.tactileInput(press, wake) else Modifier)
         .onGloballyPositioned { coords ->
             if (state != null) {
                 originInRoot = coords.positionInRoot() - state.rootOrigin
@@ -421,9 +554,11 @@ fun Modifier.glassomPane(
                     state.highContrast,
                     state.reduceTransparency,
                     !state.darkTheme,
-                    dew,
+                    state.glassStyle.material,
+                    press?.read(),
+                    wake?.read(),
                 )
-                if (ready && !dew && includeDarkTint && resolvedFrost < 0.25f && tintAlpha <= 0.001f &&
+                if (ready && state.glassStyle == GlassStyle.Prism && includeDarkTint && resolvedFrost < 0.25f && tintAlpha <= 0.001f &&
                     role != GlassOptics.Role.SELECTION && role != GlassOptics.Role.KNOB
                 ) {
                     state.scene.drawReadabilityTint(nc, rect, radPx, op, state.highContrast)
@@ -1088,6 +1223,20 @@ private fun GlassomSliderTrack(
                 state?.reduceTransparency ?: false,
             )
             nc.restore()
+        }
+        if (state?.glassStyle == GlassStyle.Tactile) {
+            val grip = if (darkTheme) Color.White.copy(alpha = .76f) else Color.Black.copy(alpha = .66f)
+            val left = minOf(inset, center.x)
+            fun drawGrip(value: Float) {
+                val x = left + (size.width - 2f * left) * value
+                val radius = 4.dp.toPx()
+                for (i in -1..1) {
+                    val tx = x + i * radius
+                    drawLine(grip, Offset(tx, center.y - radius), Offset(tx, center.y + radius), 1.5.dp.toPx(), StrokeCap.Round)
+                }
+            }
+            if (startFraction != null) drawGrip(startFraction)
+            drawGrip(fraction)
         }
     }
 }
