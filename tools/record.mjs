@@ -1,4 +1,4 @@
-// Film the v4 examples. Only the comparison captions are drawn outside the examples.
+// Film the current examples. Only the comparison captions are drawn outside the examples.
 // Usage: node tools/record.mjs DIST OUTPUT [stills styles shapes catalog]
 import {strict as assert} from 'node:assert';
 import {mkdirSync,readFileSync} from 'node:fs';
@@ -34,6 +34,7 @@ async function open(name,w,h,dpr=1,motion=false){
   else {
     await p.waitForSelector('[data-xg-engine=webgl2][data-xg-render=lens]');
     assert.equal(await p.evaluate(()=>GlassomUI.version),version);
+    if(name==='-Catalog')await p.waitForSelector('#catalog[data-xg-background=photo]');
     if(!name)await p.waitForFunction(()=>!document.querySelector('#gallery').disabled);
   }
   await settle(p);
@@ -83,7 +84,7 @@ async function board(name,columns,rows,w,h,gap,top,bottom,labels,images=[],scale
   await p.close();
 }
 async function stills(){
-  for(const mode of ['prism','dew']){
+  for(const mode of ['prism','dew','tactile']){
     const p=await open('',400,860,2,true);
     await style(p,mode);
     await setOpacity(p,50);
@@ -106,15 +107,20 @@ async function stills(){
     await p.close();
     console.log('OK',mode,'dark, sheet, light');
   }
-  const a=['Prism','도시 · 50%'],b=['Dew','도시 · 50%'];
-  await board('styles',4,1,328,706,16,62,16,[a,b,['Prism','숲 · 50%'],['Dew','숲 · 50%']],
-    ['prism-city','dew-city','prism-forest','dew-forest'],1.5);
-  await board('sheet-before-after',2,1,400,860,20,64,20,[a,b],['prism-sheet','dew-sheet'],2);
+  const shots=['prism','dew','tactile'];
+  const names=['Prism','Dew','Tactile'];
+  for(const [scene,title] of [['city','도시'],['forest','숲'],['sheet','설정']]){
+    const name=scene==='city'?'styles':'styles-'+scene;
+    await board(name,3,1,400,860,20,72,20,names.map(n=>[n,title+' · 50%']),shots.map(n=>n+'-'+scene),1.5);
+  }
   const p=await open('-Catalog',1344,864,1.5);
   await shot(p,'catalog');
   await click(p,'[data-style=dew]');
   await click(p,'[data-bg=pastel]');await click(p,'#cat-theme');
   await shot(p,'catalog-dew');
+  await click(p,'[data-style=tactile]');
+  await click(p,'[data-bg=alpine]');await click(p,'#cat-theme');
+  await shot(p,'catalog-tactile');
   await click(p,'#cat-sheet-open');
   await shot(p,'catalog-sheet');
   await p.close();
@@ -122,12 +128,13 @@ async function stills(){
 }
 const image=(p,dir,i,clip)=>p.screenshot({type:'jpeg',quality:97,path:join(dir,String(i).padStart(4,'0')+'.jpg'),clip});
 async function styles(){
-  const label='GlassomUI '+version.split('.').slice(0,2).join('.');
-  await board('styles-frame',2,1,600,1290,28,106,44,[['Prism',label],['Dew',label]]);
-  for(const mode of ['prism','dew']){
+  // 1920 × 1440. Keep the title neutral across development and published builds.
+  await board('styles-frame',3,1,600,1290,30,106,44,
+    ['Prism','Dew','Tactile'].map(name=>[name,'GlassomUI']));
+  for(const mode of ['prism','dew','tactile']){
     const p=await open('',400,860,1.5,true);
     const dir=file(mode+'-frames');mkdirSync(dir);
-    if(mode==='dew')await style(p,mode);
+    if(mode!=='prism')await style(p,mode);
     await setOpacity(p,50);
     for(const light of [false,true]){
       if(light){await woods(p);await p.waitForTimeout(850)}
@@ -192,9 +199,9 @@ async function catalog(){
   const at=await p.evaluate(()=>Date.now()+1200);
   await p.clock.pauseAt(new Date(at));
   const dir=file('catalog-frames');mkdirSync(dir);
-  const cues=new Map([[22,'[data-style=dew]'],[59,'[data-bg=forest]'],[96,'#cat-theme'],
-    [134,'[data-bg=pastel]'],[169,'[data-style=prism]'],[206,'#cat-sheet-open'],
-    [238,'#cat-sheet-close'],[245,'#cat-theme'],[278,'[data-bg=skyline]']]);
+  const cues=new Map([[18,'[data-style=dew]'],[50,'[data-bg=forest]'],[82,'#cat-theme'],
+    [114,'[data-bg=pastel]'],[146,'[data-style=tactile]'],[178,'#cat-sheet-open'],
+    [213,'#cat-sheet-close'],[217,'#cat-theme'],[249,'[data-bg=skyline]'],[281,'[data-style=prism]']]);
   for(let i=0;i<312;i++){
     if(cues.has(i)){
       const sel=cues.get(i);
@@ -205,6 +212,8 @@ async function catalog(){
         return !!document.querySelector('.xg-previous');
       },sel);
       if(!sel.includes('sheet'))assert(ripple,sel);
+      const picked=sel.match(/^\[data-style=(\w+)\]$/);
+      if(picked)assert.equal(await p.locator('#catalog').getAttribute('data-xg-style'),picked[1]);
       console.log('catalog',i,sel);
     }
     await p.clock.fastForward(40);

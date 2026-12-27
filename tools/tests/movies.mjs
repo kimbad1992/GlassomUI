@@ -1,20 +1,23 @@
 #!/usr/bin/env node
-// Compare seven points in each release movie with the original browser captures.
+// Compare seven points in each demonstration movie with the original browser captures.
 // The optional encoder check below is for lossy H.264 only. Application tests
 // still compare every RGBA byte without a tolerance.
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {mkdirSync, readFileSync, statSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
 
-const [frames, movies, output] = process.argv.slice(2);
-if (!frames || !movies || !output) {
-  throw Error('Usage: node tools/tests/movies.mjs FRAME_ROOT MOVIE_DIR FRESH_OUTPUT');
+const [frames, movies, output, option] = process.argv.slice(2);
+const compact = option === '--compact';
+if (!frames || !movies || !output || (option && !compact)) {
+  throw Error('Usage: node tools/tests/movies.mjs FRAME_ROOT MOVIE_DIR FRESH_OUTPUT [--compact]');
 }
 const {chromium} = createRequire(resolve('package.json'))(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const films = [
   ['GlassomUI', 630], ['GlassomUI-Prism', 300], ['GlassomUI-Styles', 250],
-  ['GlassomUI-Catalog', 312], ['STILL', 450]
+  ['GlassomUI-Catalog', 312], ['STILL', 450],
+  ['GlassomUI-Tactile', 500], ['GlassomUI-Web', 250], ['GlassomUI-Home', 125]
 ];
 
 // Reconstruct the intended layout in RGB. Do not read a reference back from
@@ -23,14 +26,19 @@ function parts(name, i) {
   const key = n => String(n).padStart(4, '0');
   const shot = (scene, x = 0, y = 0, ...size) =>
     ['compare/' + scene + '-frames/' + key(i) + '.jpg', x, y, ...size];
+  const study = (scene, start = 0) => [['studies/' + scene + '-frames/' + key(i - start) + '.jpg', 0, 0]];
   switch (name) {
+    case 'GlassomUI-Tactile':
+      return i < 150 ? study('modules') : i < 300 ? study('gallery', 150) : study('scroll', 300);
+    case 'GlassomUI-Web': return study('web');
+    case 'GlassomUI-Home': return study('home');
     case 'GlassomUI': {
       const scene = ['skyline', 'alpine', 'forest'][Math.floor(i / 210)];
       return [['scenery/' + scene + '-frames/' + key(i % 210) + '.png', 0, 0]];
     }
     case 'GlassomUI-Catalog': return [shot('catalog')];
     case 'GlassomUI-Styles':
-      return [['compare/styles-frame.png', 0, 0], shot('prism', 28, 106), shot('dew', 656, 106)];
+      return [['compare/styles-frame.png', 0, 0], shot('prism', 30, 106), shot('dew', 660, 106), shot('tactile', 1290, 106)];
     case 'GlassomUI-Prism':
       return [['compare/split-' + (i >= 150 ? 'off' : 'on') + '.png', 0, 0],
         ...['pane', 'pill', 'disk'].map((s, j) => shot(s, 30 + j * 630, 96, 600, 570))];
@@ -43,7 +51,7 @@ function parts(name, i) {
 }
 
 // Intercept the whole origin in Playwright. Only serve the known captures and
-// five films. Seek requests may ask for a range within the current MP4.
+// films. Seek requests may ask for a range within the current MP4.
 async function serve(route, files) {
   const request = route.request();
   const url = new URL(request.url());
@@ -63,7 +71,7 @@ async function serve(route, files) {
     body: readFileSync(file).subarray(start, last + 1)});
 }
 
-async function sample({url, stages}) {
+async function sample({url, stages, compact}) {
   const video = document.createElement('video');
   video.muted = true;
   const wait = event => new Promise((resolve, reject) => {
@@ -86,6 +94,8 @@ async function sample({url, stages}) {
   const context = () => Object.assign(document.createElement('canvas'), {width, height})
     .getContext('2d', {willReadFrequently: true});
   const expected = context(), actual = context(), rows = [];
+  expected.imageSmoothingQuality = 'high';
+  let source = expected;
   for (const [i, layers] of stages) {
     const seek = wait('seeked');
     video.currentTime = (i + 0.25) / 25;
@@ -94,12 +104,17 @@ async function sample({url, stages}) {
       const image = new Image();
       image.src = '/' + path;
       await image.decode();
-      if (coords.length === 2 && coords[0] === 0 && coords[1] === 0 &&
-          (image.naturalWidth !== width || image.naturalHeight !== height)) {
-        throw Error('Unexpected capture size for ' + path);
+      if (coords.length === 2 && coords[0] === 0 && coords[1] === 0) {
+        const w = image.naturalWidth, h = image.naturalHeight;
+        if (compact && source === expected) {
+          if (w <= width || w * height !== h * width) throw Error('Bad preview dimensions ' + path);
+          source = Object.assign(document.createElement('canvas'), {width:w, height:h}).getContext('2d');
+        }
+        if (w !== source.canvas.width || h !== source.canvas.height) throw Error('Unexpected capture size ' + path);
       }
-      expected.drawImage(image, ...coords);
+      source.drawImage(image, ...coords);
     }
+    if (compact) expected.drawImage(source.canvas, 0, 0, width, height);
     actual.drawImage(video, 0, 0);
     const a = expected.getImageData(0, 0, width, height).data;
     const b = actual.getImageData(0, 0, width, height).data;
@@ -117,6 +132,37 @@ async function sample({url, stages}) {
   video.removeAttribute('src');
   video.load();
   return {width, height, duration, rows};
+}
+
+async function playlist(page, files) {
+  files.set('/index.html', fileURLToPath(new URL('../../media/films/index.html', import.meta.url)));
+  await page.goto('http://film.test/index.html');
+  const remaining = new Map(films);
+  const choices = page.locator('nav button');
+  assert.equal(await choices.count(), films.length);
+  let jumps = 0;
+  for (const button of await choices.all()) {
+    await button.click();
+    const name = await page.locator('#save').getAttribute('href');
+    const count = remaining.get(name.replace(/\.mp4$/, ''));
+    assert.ok(count, 'Missing or duplicate movie: ' + name);
+    remaining.delete(name.replace(/\.mp4$/, ''));
+    await page.waitForFunction(count => {
+      const video = document.querySelector('#player');
+      return video.currentSrc === document.querySelector('#save').href && video.muted &&
+        video.currentTime > 0 && Math.round(video.duration * 25) === count;
+    }, count);
+    for (const chapter of await page.locator('#chapters button').all()) {
+      await chapter.click();
+      await page.waitForFunction(() => {
+        const video = document.querySelector('#player');
+        return !video.seeking && video.readyState >= 2 && !video.paused;
+      });
+      jumps++;
+    }
+  }
+  assert.equal(jumps, 13);
+  console.log('Playlist', films.length, 'movies,', jumps, 'chapters');
 }
 
 mkdirSync(output);
@@ -137,7 +183,7 @@ try {
       for (const [path] of layers) files.set('/' + path, join(frames, path));
       return [i, layers];
     });
-    const result = await page.evaluate(sample, {url, stages});
+    const result = await page.evaluate(sample, {url, stages, compact});
     report.files[name] = result;
     assert.equal(Math.round(result.duration * 25), count);
     const max = Math.max(...result.rows.map(r => r.meanAbsoluteError));
@@ -150,6 +196,7 @@ try {
     }
   }
   assert.equal(report.errors.length, 0, 'Check video range and frame order');
+  if (compact) await playlist(page, files);
 } catch (error) {
   report.failure = error.message;
   throw error;

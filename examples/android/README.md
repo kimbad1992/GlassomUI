@@ -2,6 +2,12 @@
 
 Android Studio에서 이 디렉터리를 열고 `:sample`을 실행하세요. 첫 화면에서 도시·호수·숲 사진, 라이트·다크 모드, Prism, Dew, Tactile을 바꿔 볼 수 있습니다. **알림 설정 예시 열기**를 누르면 시트 안의 입력칸, 카드, 시간대 슬라이더와 스위치를 시험할 수 있습니다. 알림 예약과 권한 요청은 필요하지 않습니다.
 
+| Prism · 22% | Dew · 50% | Tactile · 50% |
+| :---: | :---: | :---: |
+| ![Prism의 볼록한 패널과 투명 손잡이](../../media/android-prism.webp) | ![Dew의 평평한 중심과 흰 손잡이](../../media/android-dew.webp) | ![Tactile의 곡면과 세 줄 홈이 있는 손잡이](../../media/android-tactile.webp) |
+
+같은 도시 사진 위에서 Android 에뮬레이터로 촬영한 Compose 예제입니다. 각 스타일의 첫 불투명도를 그대로 보여 줍니다. [웹에서 같은 불투명도로 비교하기](../../skills/glassomui/references/images/styles.webp)도 가능합니다.
+
 ## 실행
 
 JDK 17 또는 21, Android SDK 36, Android 12(API 31) 이상 기기가 필요합니다. 하드웨어 가속을 지원하는 Android 13(API 33) 이상에서 AGSL 굴절이 동작합니다. API 31·32에서는 비트맵과 색조로 대체합니다.

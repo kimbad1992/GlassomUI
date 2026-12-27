@@ -97,7 +97,7 @@ console.log(ui.requestedStyle, ui.style, ui.engine); // 예: tactile tactile web
 
 루트의 `data-xg-requested-style`은 앱이 요청한 값이다. `data-xg-style`은 적용된 재질이고 `data-xg-engine`은 엔진이다. 강제 색상 또는 투명도 줄이기에서 `data-xg-render="solid"`이면 굴절을 표시하지 않는다. 캔버스가 없으면 `basic`으로 표시한다. WebGL 셰이더 오류로 재질이 변경되면 `xg-error`와 실제 속성을 확인한다.
 
-![같은 화면을 어두운 도시와 밝은 숲 위에서 Prism과 Dew를 50%로 맞춰 그린 네 장](images/styles.webp)
+![같은 도시 사진 위에서 불투명도를 50%로 맞춘 Prism, Dew, Tactile 카드와 조작부](images/styles.webp)
 
 | | Prism (기본) | Dew | Tactile |
 | --- | --- | --- | --- |
@@ -205,7 +205,7 @@ node scripts/webview-css.mjs ../glass-example/glass
 `revert-layer`를 지원하지 않는 환경에서 토큰, 광학, 키트, Dew, Tactile 순으로 계층을 풀어 적용한다. 개별 이동 속성이 없으면 스위치의 이동과 확대를 분리한다. WebView 91에서 카드 세 개와 스위치를 시험했다. 구형 브라우저에서는 계층 우선순위, `color-mix()`, 브랜드 색, 시트와 사용자 CSS에 따라 차이가 생길 수 있다. 실제 호스트에서 글자와 조작부, 양쪽 테마를 캡처해 확인한다. 이 파일은 WebGL 2나 누락된 자바스크립트 API를 제공하지 않는다. 최신 브라우저와 일반 번들에는 추가할 필요가 없다.
 
 ### Tailwind CSS 연동 시 `@layer` 순서 규칙
-`glassomui-all.css`를 한 번만 로드한다. Tailwind의 Preflight가 키트를 덮어쓰지 않도록 두 스타일보다 앞에서 계층 순서를 선언한다.
+`glassomui-all.css`를 한 번만 로드한다. Tailwind의 Preflight가 키트를 덮어쓰지 않도록 Tailwind와 GlassomUI를 불러오기 전에 계층 순서를 선언한다.
 
 ```css
 @layer theme, base, glassomui.tokens, glassomui.optics, glassomui.kit, glassomui.dew, glassomui.tactile, components, utilities;

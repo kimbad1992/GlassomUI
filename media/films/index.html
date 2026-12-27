@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>시연 영상 · GlassomUI</title>
+<style>
+*{box-sizing:border-box}
+:root{--line:#ffffff20;--hint:#b7bbcd;--accent:#c9baff}
+body{margin:0;background:#0b0c11;color:#f7f7fa;font:16px/1.55 "Pretendard Variable","Segoe UI Variable","Malgun Gothic",sans-serif;letter-spacing:-.025em;word-break:keep-all}
+header,main{width:min(1500px,91%);margin:auto}
+header,.row,button,.controls{display:flex;align-items:center}
+header,.row{justify-content:space-between;gap:12px}
+header{height:82px;border-bottom:1px solid var(--line);color:var(--hint)}
+header b{color:white;font-size:23px;letter-spacing:-.045em}
+main{display:grid;grid-template-columns:minmax(0,1fr) 302px;gap:32px;padding:40px 0}
+video{width:100%;aspect-ratio:16/9;display:block;max-height:72vh;object-fit:contain;border-radius:18px;background:#030408;outline:1px solid var(--line)}
+h1,h2,p{margin:0}
+h1{font-size:clamp(23px,2vw,36px);letter-spacing:-.04em}
+h2{font-size:18px;margin:0 0 16px}
+.row{margin:24px 0 8px}
+p,.row a{color:var(--hint)}
+a{color:inherit;text-underline-offset:4px}
+.row a{font-size:14px;white-space:nowrap}
+nav{display:grid;gap:5px}
+button{font:inherit;letter-spacing:inherit;text-align:left;border:1px solid transparent;border-radius:14px;padding:12px 14px;gap:14px;cursor:pointer;background:none;color:inherit}
+button[aria-pressed=true]{background:linear-gradient(110deg,#a691fe22,#d4b4ff0c);border-color:#eae0ff32}
+button[aria-pressed=true] span{color:var(--accent)}
+button:hover{background-color:#ffffff0b}
+button span,button time{font-variant-numeric:tabular-nums;font-size:13px;color:var(--hint)}
+time{margin-left:auto}
+.controls{flex-wrap:wrap;gap:9px;margin-top:19px}
+.controls button{padding:8px 16px;border-radius:30px;border-color:var(--line);font-size:14px}
+:focus-visible{outline:3px solid var(--accent);outline-offset:4px}
+@media(max-width:960px){
+  header{height:64px}
+  main{display:block;padding:24px 0}
+  aside{margin-top:28px;padding-top:18px;border-top:1px solid var(--line)}
+  nav{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .row{margin-top:15px}
+  video{border-radius:12px}
+}
+@media(max-width:620px){
+  nav{grid-template-columns:1fr}
+  .controls button{font-size:13px;gap:6px;padding:8px 11px}
+  .row{flex-wrap:wrap}
+}
+</style>
+</head>
+<body>
+<header><b>GlassomUI</b><span>시연 영상</span></header>
+<main>
+  <section aria-labelledby="title">
+    <video id="player" playsinline muted controls preload="auto" aria-labelledby="title"></video>
+    <div class="row"><h1 id="title" aria-live="polite"></h1><a id="save" download>MP4 저장 ↓</a></div>
+    <p id="description"></p>
+    <div class="controls" id="chapters" role="group" aria-label="장면으로 이동"></div>
+  </section>
+  <aside>
+    <h2>재생 목록</h2>
+    <nav aria-label="시연 영상 선택"></nav>
+  </aside>
+</main>
+<script>
+const clips = [
+  ['GlassomUI-Tactile','Tactile','0:20','포인터를 따라 휘는 빛줄기, 사진과 영상이 놓인 3D 갤러리, 유리 카드의 스크롤을 차례로 봅니다.',[[0,'모듈'],[6,'갤러리'],[12,'스크롤']]],
+  ['GlassomUI-Styles','세 스타일 비교','0:10','같은 경로로 불투명도를 조절합니다. 왼쪽부터 Prism, Dew, Tactile입니다.',[[0,'도시'],[5,'숲']]],
+  ['GlassomUI-Web','여울','0:10','노을, 물안개와 달빛 위에서 유리 카드의 재질을 바꿉니다.'],
+  ['GlassomUI','우리 집 · 풍경 실험','0:25','건물의 창틀과 산 능선, 나무줄기가 렌즈 아래에서 휘는 모습을 비교합니다.',[[0,'도시'],[8.4,'설산'],[16.8,'숲']]],
+  ['GlassomUI-Catalog','Catalog','0:12','배경과 밝기 모드를 바꾸고 Tactile 시트를 엽니다.'],
+  ['STILL','STILL','0:18','세 장의 사진 위에서 렌즈를 움직입니다.',[[0,'도시'],[6,'설산'],[12,'숲']]],
+  ['GlassomUI-Prism','Prism · 렌즈 실험','0:12','유리판, 캡슐, 원형 렌즈를 같은 경로로 옮깁니다.',[[0,'색 분산 켜기'],[6,'색 분산 끄기']]],
+  ['GlassomUI-Home','Prism · 홈랩','0:05','손잡이의 방향이 바뀔 때 카드와 글자, 아이콘이 함께 움직입니다.']
+];
+const player = document.querySelector('#player');
+const playlist = document.querySelector('nav');
+const chapters = document.querySelector('#chapters');
+const buttons = clips.map(([,name,time],i)=>{
+  const b = document.createElement('button');
+  b.innerHTML='<span>'+String(i+1).padStart(2,'0')+'</span>'+name+'<time>'+time+'</time>';
+  b.onclick=()=>select(i,true);
+  playlist.append(b);
+  return b;
+});
+function play() {
+  player.play().catch(error=>{
+    if(error.name!=='AbortError') document.querySelector('#description').textContent='브라우저에서 영상을 재생할 수 없으면 MP4를 저장해 열어 보세요.';
+  });
+}
+function select(i,start) {
+  const [id,title,,text,stops=[]]=clips[i];
+  buttons.forEach((b,n)=>b.setAttribute('aria-pressed',String(i===n)));
+  document.querySelector('#title').textContent=title;
+  document.querySelector('#description').textContent=text;
+  document.querySelector('#save').href=player.src=id+'.mp4';
+  chapters.replaceChildren();
+  for (const [second,label] of stops) {
+    const button=document.createElement('button');
+    button.textContent=label;
+    button.onclick=()=>{player.currentTime=second;play()};
+    chapters.append(button);
+  }
+  if(start)play();
+}
+select(0,false);
+</script>
+</body>
+</html>

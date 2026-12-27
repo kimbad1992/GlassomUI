@@ -481,7 +481,14 @@
       const target=b.dataset.view==='scroll'?scrollPage:$('#'+b.dataset.view);
       target.hidden = !active;
     }
-    if (writeHash&&location.hash!=='#'+page) history.replaceState(null,'','#'+page);
+    if (writeHash&&location.hash!=='#'+page) {
+      // Firefox cannot use replaceState on the launcher's opaque blob: URL.
+      if (location.protocol==='blob:') {
+        const url=new URL(location.href);
+        url.hash=page;
+        location.replace(url.href);
+      } else history.replaceState(null,'','#'+page);
+    }
     viewport.hidden = page!=='gallery';
     if (!viewport.hidden) openGallery();else{wall?.hide();release()}
     window.scrollTo({top:0,behavior:'instant'});
@@ -491,7 +498,9 @@
   }
   for (const b of all('[data-open],[data-view]')) b.onclick = () => go(b.dataset.view||b.dataset.open);
   const openView=()=>go(location.hash.slice(1)||document.documentElement.dataset.initialView,false);
-  window.addEventListener('hashchange',openView);
+  window.addEventListener('hashchange',()=>{
+    if (location.hash!=='#'+page) openView();
+  });
 
   for (const b of all('[data-settings]')) b.onclick = () => { pauseScroll(); $('#settings').showModal(); ui.refresh(); };
   $('#show-icons').onclick = () => {
