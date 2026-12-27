@@ -7,8 +7,9 @@ import assert from 'node:assert/strict';
 
 export async function production(require,root,entry,source){
   const vitePackage=require('vite/package.json');
+  const entryPoint=vitePackage.exports['.'];
   const vite=await import(pathToFileURL(join(dirname(require.resolve('vite/package.json')),
-    vitePackage.exports['.'].import)));
+    typeof entryPoint==='string'?entryPoint:entryPoint.import)));
   const webpack=require('webpack'),extract=require('mini-css-extract-plugin');
   const input=join(root,entry+'-entry.mjs');
   writeFileSync(input,"import './glass/glassomui-all.css';\n"+source,{flag:'wx'});

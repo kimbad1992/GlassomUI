@@ -7,7 +7,7 @@ import {createRequire} from 'node:module';
 import {join, resolve} from 'node:path';
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {compare} from '../../skills/glassomui/scripts/verify/pixels.mjs';
-import {layers,settle} from './layers.mjs';
+import {layers,settle,renderers,rendererLabel} from './layers.mjs';
 import {curves} from './dew-boundary.mjs';
 
 const [kit,output,reference]=process.argv.slice(2);
@@ -22,13 +22,15 @@ const mode=process.env.STACK||'0';
 assert.ok(['0','1','aligned','near'].includes(mode),'Expected STACK=0, 1, aligned or near');
 const dense=mode==='aligned'||mode==='near';
 const report={engine,browser:browser.version(),args,mode,errors:[],cases:[]};
+const compareTactile=reference&&JSON.parse(readFileSync(join(reference,'report.json'),'utf8'))
+  .cases.some(c=>c.id.startsWith('tactile-'));
 const save=(file,content)=>writeFileSync(join(output,file),content,{flag:'wx'});
 
 async function exercise(style,cpu,sheet,dpr) {
   const settings={viewport:{width:520,height:400},deviceScaleFactor:dpr,
     reducedMotion:'reduce',locale:'ko-KR'};
   const page=await browser.newPage(settings);
-  const group=[cpu?'canvas2d':style,sheet?'sheet':'cards',dpr].join('-');
+  const group=[rendererLabel(style,cpu),sheet?'sheet':'cards',dpr].join('-');
   page.on('pageerror',e=>report.errors.push([group,e.message]));
   await layers(page,kit,{style,cpu,sheet,aligned:dense});
   const changes={
@@ -185,7 +187,7 @@ async function exercise(style,cpu,sheet,dpr) {
       }finally{await copy.close()}
     }
     const update=test('update',replay||fresh,actual);
-    const design=reference?test('design',readFileSync(join(reference,id+'-fresh.png')),fresh):null;
+    const design=reference&&(style!=='tactile'||compareTactile)?test('design',readFileSync(join(reference,id+'-fresh.png')),fresh):null;
     const state=JSON.stringify(current)===JSON.stringify(clean);
     const ok=state&&update.status==='pass'&&(!design||design.status==='pass');
     report.cases.push({id,ok,current,clean,update,rest,design,rects,geometry:await page.evaluate(curves)});
@@ -199,8 +201,10 @@ async function exercise(style,cpu,sheet,dpr) {
 
 try{
   for(const dpr of (process.env.DPR||'1,1.25').split(',').map(Number))
-    for(const [style,cpu] of [['prism',false],['dew',false],['prism',true]])
+    for(const [style,cpu] of renderers){
+      // A 4.1.0 reference has no Tactile. Always run its cold/warm comparison.
       for(const sheet of [false,true])await exercise(style,cpu,sheet,dpr);
+    }
   assert.deepEqual(report.errors,[]);
   assert.ok(report.cases.every(c=>c.ok),'Layer state or pixels changed');
 }finally{

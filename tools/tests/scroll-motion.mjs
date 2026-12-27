@@ -26,7 +26,7 @@ const selection=(key,allowed,defaults=allowed)=>{
   return values;
 };
 const axes=selection('AXES',['y','x']),views=selection('VIEWS',['nested','document']);
-const styles=selection('STYLES',['dew','prism','canvas2d'],['dew']);
+const styles=selection('STYLES',['dew','prism','tactile','canvas2d'],['dew']);
 const modes=selection('MODES',['script','smooth','wheel']);
 const limit=48;
 const pause=p=>p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));

@@ -4,10 +4,13 @@ import {join} from 'node:path';
 import {compare} from '../../skills/glassomui/scripts/verify/pixels.mjs';
 import {stats,latencyLimitMs} from '../../skills/glassomui/scripts/verify/evidence.mjs';
 
-const [, ,original,current,out] = process.argv;
+const [, ,original,current,out,mode] = process.argv;
+const tactile = mode === '--tactile';
+if (mode && !tactile) throw Error('Expected --tactile');
 if (!out) throw Error('node tools/tests/android-probe.mjs <reference> <run> <new-report-dir>');
 mkdirSync(out);
 const scenes = ['start','dew','sheet','close','dark','lake','prism','city','day','latest','compact','restored'];
+if (tactile) scenes.push('tactile','tactile-sheet','tactile-close','tactile-prism');
 const report = {screens:{}, actions:{}, original:metrics(original), current:metrics(current)};
 const image = (dir,scene) => read(join(dir,scene + '.png'));
 for (const scene of scenes) {
@@ -19,7 +22,9 @@ for (const scene of scenes) {
 for (const [scene,reference,shouldMatch] of [
   ['dew','start',false],['sheet','dew',false],['close','dew',true],['dark','close',false],
   ['lake','dark',false],['prism','lake',false],['city','prism',false],['day','start',true],
-  ['latest','day',true],['compact','latest',false],['restored','start',true]
+  ['latest','day',true],['compact','latest',false],['restored','start',true],
+  ...(tactile ? [['tactile','start',false],['tactile-sheet','tactile',false],
+    ['tactile-close','tactile',true],['tactile-prism','start',true]] : [])
 ]) {
   const {pixels} = compare(image(current,scene), image(current,reference));
   const ok = Number.isFinite(pixels) && (pixels === 0) === shouldMatch;

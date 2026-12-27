@@ -60,7 +60,7 @@ final class WebProbe {
     }
 
     static void run(Instrumentation test, Activity activity, File output, Consumer<String> phase,
-                    Capture capture) throws Exception {
+                    Capture capture, boolean tactile) throws Exception {
         AssetManager assets = test.getContext().getAssets();
         boolean companion = Arrays.asList(Objects.requireNonNull(assets.list("")))
             .contains("glassomui-webview.css");
@@ -88,10 +88,12 @@ final class WebProbe {
             test.runOnMainSync(() -> view.getLocationInWindow(offset));
             JSONObject report = new JSONObject().put("provider",WebView.getCurrentWebViewPackage().versionName)
                 .put("companion",companion).put("offset",new JSONArray(offset))
-                .put("initial",first).put("samples",samples);
+                .put("initial",first).put("samples",samples).put("tactile",tactile);
             try {
-                String[] styles = "webgl2".equals(first.getString("engine"))
-                    ? new String[]{"prism","dew"} : new String[]{"prism"};
+                java.util.List<String> styles = new java.util.ArrayList<>();
+                styles.add("prism");
+                if ("webgl2".equals(first.getString("engine"))) styles.add("dew");
+                if (tactile) styles.add("tactile");
                 for (String style : styles) {
                     for (String step : new String[]{"single","double","triple","off","on","move","reorder","fresh","motion","restore"}) {
                         String id = style + "-" + step;

@@ -7,7 +7,7 @@ import {join, resolve} from 'node:path';
 import {mkdirSync,writeFileSync} from 'node:fs';
 import {compare} from '../../skills/glassomui/scripts/verify/pixels.mjs';
 import {auditRoots} from '../../skills/glassomui/scripts/verify/ui.mjs';
-import {layers,settle} from './layers.mjs';
+import {layers,settle,renderers,rendererLabel} from './layers.mjs';
 
 const [kit,output]=process.argv.slice(2);
 mkdirSync(output);
@@ -30,7 +30,7 @@ const states=[
 ];
 
 async function exercise(style,cpu,dpr){
-  const group=[cpu?'canvas2d':style,dpr].join('-');
+  const group=[rendererLabel(style,cpu),dpr].join('-');
   const options={viewport:{width:520,height:400},deviceScaleFactor:dpr,reducedMotion:'reduce'};
   const [live,clean]=await Promise.all([browser.newPage(options),browser.newPage(options)]);
   for(const page of [live,clean]){
@@ -116,7 +116,7 @@ async function exercise(style,cpu,dpr){
 }
 try{
   for(const dpr of (process.env.DPR||'1,1.25').split(',').map(Number))
-    for(const [style,cpu] of [['prism',false],['dew',false],['prism',true]])
+    for(const [style,cpu] of renderers)
       await exercise(style,cpu,dpr);
   assert.deepEqual(report.errors,[]);
   assert.ok(report.cases.every(c=>c.status==='pass'),'Paint order differs from CSS');

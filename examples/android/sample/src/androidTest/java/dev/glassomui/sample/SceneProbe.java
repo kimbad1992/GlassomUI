@@ -54,7 +54,9 @@ public final class SceneProbe extends Instrumentation {
             // Only preferences of this disposable test variant are touched.
             context.getSharedPreferences("glass", Context.MODE_PRIVATE).edit()
                 .putBoolean("dark", false).putString("style", "Prism")
-                .putInt("opacity_Prism", 22).putInt("opacity_Dew", 50).commit();
+                .putInt("opacity_Prism", 22).putInt("opacity_Dew", 50).putInt("opacity_Tactile", 50).commit();
+            boolean fresh = "true".equals(parameters.getString("defaults"));
+            if (fresh) context.getSharedPreferences("glass", Context.MODE_PRIVATE).edit().remove("style").commit();
             collector.start();
             handler = new Handler(collector.getLooper());
             if ("true".equals(parameters.getString("blur"))) {
@@ -80,8 +82,9 @@ public final class SceneProbe extends Instrumentation {
                     if ("true".equals(parameters.getString("web"))) {
                         phase = "web-load";
                         WebProbe.run(this, activity, output, name -> phase = name,
-                            name -> capture(name, 120));
-                    } else nativeScenes();
+                            name -> capture(name, 120), "true".equals(parameters.getString("tactile")));
+                    } else if (fresh) capture("default", 2600);
+                    else nativeScenes();
                 } finally {
                     runOnMainSync(() -> activity.getWindow().removeOnFrameMetricsAvailableListener(listener));
                     CountDownLatch drained = new CountDownLatch(1);
@@ -121,6 +124,12 @@ public final class SceneProbe extends Instrumentation {
         phase = "restore";
         resize(0.88f); resize(0.95f); resize(1f);
         capture("restored", 1500);
+        if ("true".equals(parameters.getString("tactile"))) {
+            change("tactile", "Tactile", 1600);
+            change("tactile-sheet", "알림 설정 예시 열기", 1100);
+            change("tactile-close", "완료", 1600);
+            change("tactile-prism", "Prism", 1200);
+        }
     }
 
     private static Rect find(AccessibilityNodeInfo node, String label) {

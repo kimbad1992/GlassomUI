@@ -77,7 +77,7 @@ try{
   for(const engine of ['chromium','firefox','webkit']){
     const browser=await pw[engine].launch(engine==='chromium'?{executablePath:process.env.CHROMIUM_PATH}:{});
     try{
-      for(const style of ['prism','dew'])for(const mixed of [false,true])
+      for(const style of ['prism','dew','tactile'])for(const mixed of [false,true])
         await exercise(browser,engine,style,mixed);
     }finally{await browser.close()}
   }
