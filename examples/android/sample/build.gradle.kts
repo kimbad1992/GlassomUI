@@ -11,8 +11,8 @@ android {
         applicationId = "dev.glassomui.sample"
         minSdk = 31
         targetSdk = 36
-        versionCode = 40200
-        versionName = "4.2.0"
+        versionCode = 40300
+        versionName = "4.3.0"
     }
 
     // The downloadable sample is separate from both developer and probe installs.

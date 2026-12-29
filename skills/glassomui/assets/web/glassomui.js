@@ -1,4 +1,4 @@
-/** GlassomUI 4.2.0 | 실제 배경, 굴절 유리, 전경을 별도 레이어에서 합성한다.
+/** GlassomUI 4.3.0 | 실제 배경, 굴절 유리, 전경을 별도 레이어에서 합성한다.
  * 의존성과 네트워크 요청 없음. DOM이 준비된 뒤 GlassomUI.mount(root, options).
  * 공개 API와 적용 예시는 references/web.md 및 assets/demo/를 참조한다.
  */
@@ -4257,5 +4257,5 @@ try {
 } catch(error) {destroy();throw error}
 return api;
 }
-global.GlassomUI=Object.freeze({mount,version:'4.2.0'});
+global.GlassomUI=Object.freeze({mount,version:'4.3.0'});
 })(typeof window === 'undefined' ? null : window);

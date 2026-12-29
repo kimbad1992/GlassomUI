@@ -120,7 +120,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * GlassomUI 4.2.0 Official Jetpack Compose Design System Kit.
+ * GlassomUI 4.3.0 Official Jetpack Compose Design System Kit.
  *
  * Assembly-First Lock:
  * - Wrap every screen in [GlassomBackdrop]. It automatically creates and binds [GlassomScene]

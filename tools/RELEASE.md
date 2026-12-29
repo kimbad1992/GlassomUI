@@ -1,15 +1,15 @@
-# GlassomUI 4.2.0 배포 검증
+# GlassomUI 4.3.0 배포 검증
 
-[공개 릴리스](https://github.com/kimbad1992/GlassomUI/releases/tag/v4.2.0)에는 ZIP 5개, 단독 HTML 7개, 무음 MP4 8개, Android 시연 APK, `SHA256SUMS`가 있다. GitHub에서 별도로 제공하는 소스 아카이브는 이 목록에 들어가지 않는다.
+[공개 릴리스](https://github.com/kimbad1992/GlassomUI/releases/tag/v4.3.0)에는 ZIP 5개, 단독 HTML 7개, 무음 MP4 8개, Android 시연 APK, `SHA256SUMS`가 있다. GitHub에서 별도로 제공하는 소스 아카이브는 이 목록에 들어가지 않는다.
 
 ## 받은 파일 확인
 
 Git, GitHub CLI, Python 3.9 이상, Node.js 22를 준비한다. 아래 명령은 빈 경로에 태그와 첨부 파일을 받아 검사한다. 검증에는 다운로드한 코드 대신 체크아웃의 검사기와 내보내기 도구를 사용한다. Windows에서는 환경에 따라 `python3`을 `python`으로 바꾼다.
 
 ```sh
-git clone --branch v4.2.0 --depth 1 https://github.com/kimbad1992/GlassomUI.git glassomui-420
-cd glassomui-420
-gh release download v4.2.0 --dir artifacts/download
+git clone --branch v4.3.0 --depth 1 https://github.com/kimbad1992/GlassomUI.git glassomui-430
+cd glassomui-430
+gh release download v4.3.0 --dir artifacts/download
 python3 tools/tests/release.py artifacts/download
 ```
 
@@ -22,6 +22,7 @@ python3 tools/tests/release.py artifacts/download
 ```sh
 python3 -m zipfile -e artifacts/download/glassomui.zip artifacts/installed
 python3 artifacts/installed/glassomui/scripts/export.py project artifacts/my-app --style tactile
+node artifacts/installed/glassomui/scripts/check-presets.mjs artifacts/compare
 node artifacts/installed/glassomui/scripts/check-styles.mjs artifacts/styles --examples --measure
 node artifacts/installed/glassomui/scripts/check-tactile.mjs artifacts/download/GlassomUI-Tactile.html
 python3 -m zipfile -e artifacts/download/GlassomUI-Demos.zip artifacts/open
@@ -40,7 +41,7 @@ node tools/tests/readme.mjs artifacts/open artifacts/picker
 
 ## Android 시연 APK
 
-Android SDK Build Tools와 플랫폼 도구가 필요하다. [샘플 빌드](../examples/android/README.md#시연-apk)는 SDK 디버그 키로 서명한 테스트용 앱이다. 패키지는 `dev.glassomui.sample.demo`, 버전은 `4.2.0`과 코드 `40200`이다. 설치할 테스트 기기를 선택하고 서명과 패키지를 확인한 뒤 실행한다.
+Android SDK Build Tools와 플랫폼 도구가 필요하다. [샘플 빌드](../examples/android/README.md#시연-apk)는 SDK 디버그 키로 서명한 테스트용 앱이다. 패키지는 `dev.glassomui.sample.demo`, 버전은 `4.3.0`과 코드 `40300`이다. 설치할 테스트 기기를 선택하고 서명과 패키지를 확인한 뒤 실행한다.
 
 ```sh
 apksigner verify --verbose --print-certs artifacts/download/GlassomUI-Android-demo.apk
@@ -53,7 +54,7 @@ adb shell am start -n dev.glassomui.sample.demo/dev.glassomui.sample.MainActivit
 
 1. 버전과 토큰을 맞추고 [시연 제작 절차](SHOWCASE.md)에 따라 시연 ZIP과 미리보기를 갱신해 커밋한다.
 2. `artifacts/photos`에 출처가 확인된 원본 `mountain.jpg`, `city.jpg`, `forest.jpg`를 둔다. 스킬의 `export.py`에 있는 SHA-256과 일치해야 한다.
-3. 원본 크기로 인코딩하고 검사한 MP4 8편을 `artifacts/movies`에 모은다. 저장소의 `media/films`는 크기를 줄인 미리보기용이다.
+3. 4.3.0은 4.2.0의 무음 원본 영상 8편을 재사용한다. 이전 `GlassomUI-Videos.zip`의 MP4를 이전 `SHA256SUMS`와 대조한다. 새로 촬영할 때는 원본 크기로 인코딩하고 검사한 MP4 8편을 `artifacts/movies`에 모은다. 저장소의 `media/films`는 크기를 줄인 미리보기용이다.
 4. Android의 `:sample:assembleDemo :sample:lintDemo`를 실행하고 서명과 설치를 확인한다. 서명 키는 배포하지 않는다.
 5. 깨끗한 체크아웃의 루트에서 아래 명령을 실행한다. 출력 경로가 있으면 중단한다.
 

@@ -1,8 +1,8 @@
-# GlassomUI 4.2.0 시연 모음
+# GlassomUI 4.3.0 시연 모음
 
-**[오프라인 예제 받기](https://github.com/kimbad1992/GlassomUI/releases/download/v4.2.0/GlassomUI-Demos.zip)**　·　[원본 영상 8편과 재생 화면](https://github.com/kimbad1992/GlassomUI/releases/download/v4.2.0/GlassomUI-Videos.zip)　·　[웹 앱에 적용하기](../README.md#내-웹-앱에-붙이기)　·　[촬영 방법](../tools/SHOWCASE.md)
+**[오프라인 예제 받기](https://github.com/kimbad1992/GlassomUI/releases/download/v4.3.0/GlassomUI-Demos.zip)**　·　[원본 영상 8편과 재생 화면](https://github.com/kimbad1992/GlassomUI/releases/download/v4.3.0/GlassomUI-Videos.zip)　·　[웹 앱에 적용하기](../README.md#내-웹-앱에-붙이기)　·　[촬영 방법](../tools/SHOWCASE.md)
 
-압축을 모두 풀고 `index.html`을 여세요. 아래 미리보기와 영상은 같은 앱에서 촬영했습니다. 동작을 천천히 확인하려면 MP4를 내려받아 재생 속도를 조절하세요. 정지 화면 링크로도 재질과 조작부를 비교할 수 있습니다.
+압축을 모두 풀고 `index.html`을 여세요. 아래 미리보기와 영상은 4.2.0에서 촬영한 원본입니다. 4.3.0의 새 프리셋과 조작부 변경은 오프라인 예제에서 확인하세요. 동작을 천천히 확인하려면 MP4를 내려받아 재생 속도를 조절하세요. 정지 화면 링크로도 재질과 조작부를 비교할 수 있습니다.
 
 원본 영상 ZIP은 압축을 풀고 `glassomui-videos/index.html`을 여세요. 아래 개별 MP4 링크는 크기를 줄인 저장소용 영상입니다. 저장소를 내려받았다면 [영상 재생 화면](films/index.html)을 로컬 브라우저에서 여세요. `media/films` 폴더의 MP4 8편을 한 화면에서 고르고, 영상 아래 버튼으로 원하는 장면까지 바로 이동할 수 있습니다. 오프라인 예제 ZIP에는 실행에 필요한 자산만 들어 있습니다.
 

@@ -3,7 +3,7 @@ name: glassomui
 description: 'GlassomUI(글래썸UI, 글래썸 UI) 시연 재현, 새 앱 제작, 기존 앱에 프리즘·듀·택타일 적용, 실제 연동 및 디자인 검증에 사용한다. Use for GlassomUI demo reproduction, web, React, Vue, Android Compose, SwiftUI and GLSL integration, accessibility and visual regression checks.'
 ---
 
-# GlassomUI 4.2.0
+# GlassomUI 4.3.0
 
 앱의 기능·문구·데이터·접근성 이름을 유지한다. [공식 토큰](tokens.json)과 [화면 구성 규칙](references/design.md)을 사용한다. 글자, 아이콘, 포커스, 입력은 유리와 같은 요소 안의 평평한 전경에 둔다.
 

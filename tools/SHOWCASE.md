@@ -1,6 +1,6 @@
 # GlassomUI 시연 제작과 검증
 
-[시연 모음](../media/README.md)과 [오프라인 ZIP](../examples/GlassomUI-Demos.zip?raw=true)은 4.2.0 스킬에서 내보낸 앱을 사용한다. [배포 파일 생성과 검증](RELEASE.md)에서 스킬 ZIP, 시연, APK, 영상과 체크섬을 확인할 수 있다. 공개 v4.1.0 원본을 검증할 때는 해당 태그의 깨끗한 체크아웃에서 [배포 검증 절차](../HANDOFF.md)를 따른다.
+[시연 모음](../media/README.md)과 [오프라인 ZIP](../examples/GlassomUI-Demos.zip?raw=true)은 4.3.0 스킬에서 내보낸 앱을 사용한다. [배포 파일 생성과 검증](RELEASE.md)에서 스킬 ZIP, 시연, APK, 영상과 체크섬을 확인할 수 있다. 공개 v4.1.0 원본을 검증할 때는 해당 태그의 깨끗한 체크아웃에서 [배포 검증 절차](../HANDOFF.md)를 따른다.
 
 ## 오프라인 묶음 검사
 
