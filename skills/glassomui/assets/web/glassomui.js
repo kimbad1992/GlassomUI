@@ -49,6 +49,8 @@ function mount(root, config={}) {
   const listen=(el,name,fn,opts={})=>el.addEventListener(name,fn,{...opts,signal});
   const scheme=matchMedia('(prefers-color-scheme: light)');
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+  const more=matchMedia('(prefers-contrast: more)');
+  const highContrast=()=>state.contrast || more.matches;
   const enabledMotion=()=>state.motion && !reduce.matches;
   const local=!!config.local;
   const variables=['--xg-veil','--xg-frost','--xg-legibility'];
@@ -86,7 +88,7 @@ function mount(root, config={}) {
     request();
   }
   function followLight(event){
-    if(!tactile||!renderer.hasGL||!enabledMotion()||state.contrast||opaque.matches)return;
+    if(!tactile||!renderer.hasGL||!enabledMotion()||highContrast()||opaque.matches)return;
     const key=event.type==='click',press=event.type==='pointerdown'||key;
     if(key?event.detail!==0:press&&event.button!==0)return;
     if(event.target.closest?.('[data-xg-opacity]'))return;
@@ -251,7 +253,7 @@ function mount(root, config={}) {
   // 루트의 변수가 바뀌면 그 안의 모든 요소가 스타일을 다시 계산한다. 불투명도가 이어서 바뀌는 동안에는 유리 요소에만 쓰고,
   // 멈춘 뒤 루트에 한 번 쓴다. 한 프레임에 한 번만 계산하도록 좌표를 읽기 전에 모두 써 둔다.
   function palette() {
-    const light=isLight(),{contrast}=state,alpha=shadeAlpha(light,level,contrast);
+    const light=isLight(),contrast=highContrast(),alpha=shadeAlpha(light,level,contrast);
     const [veil,frost,tint]=[String(level),haze,legibility(light,level,contrast)];
     assign(root,'data-xg-tone',light?'dark':'light');
     // 테마나 대비가 함께 바뀌면 끌기 전의 방식으로 돌아간다.
@@ -1523,7 +1525,7 @@ const RasterLens=(()=>{
    const short=Math.min(r.width,r.height)/2;
    const band=(tactile?Math.min(64,.62*short):prismBand(r.width,r.height,radius))*ratio;
    const bevel=tactile?Math.min(.50*short,.84*radius,beam[2]===-1?30:18):0;
-   if(tactile&&state.contrast)veil=Math.max(.80,veil);
+   if(tactile&&highContrast())veil=Math.max(.80,veil);
    const pcx=dst?dst.x:r.left+r.width*.5,pcy=dst?dst.y:r.top+r.height*.5;
    const view=incidence(r.width,r.height,radius,2*(pcx*ratio)/W-1,2*(pcy*ratio)/H-1);
    const drift=.42*Math.sin(pcx*.0065+pcy*.0042)+.24*Math.cos(pcx*.0031-pcy*.0079);
@@ -2966,7 +2968,7 @@ function damage(before,after,w,h,sx,sy){
  }
  // 같은 색을 중앙과 곡면에 한 번만 입힌다. 시트는 기존 SOFT 밉맵을 쓴다.
  function tactileCoat({veil,light,top}){
-   const alpha=Math.max(state.contrast?.80:0,top?Math.min(1,veil+.32):veil);
+   const alpha=Math.max(highContrast() ? .80 : 0,top?Math.min(1,veil+.32):veil);
    const paper=light?[247,247,250]:[19,19,24];
    for(const u of [base,loc]){
      gl.useProgram(u.program);
@@ -2985,7 +2987,7 @@ function damage(before,after,w,h,sx,sy){
  }
  // Dew는 불투명도 하나로 유리를 정한다. 0은 투명한 유리, 50은 기본 유리이고 그 위로는 바탕색으로 덮어 간다.
  function mistOver({veil,light,top}){
-   const {contrast}=state,mist=top||contrast?1:Math.min(1,2*veil);
+   const contrast=highContrast(),mist=top||contrast?1:Math.min(1,2*veil);
    const solid=Math.max(clamp(2*veil-1,0,1),contrast?.72:top?.3:0);
    for(const u of [base,loc]){
      gl.useProgram(u.program);
@@ -3090,10 +3092,10 @@ function damage(before,after,w,h,sx,sy){
      // depend on unsnapped local edges, so keep those invalidations exact.
      const left=lenses.length?x:dockCoordinate(x,width);
      const top=lenses.length?y:dockCoordinate(y,height);
-     const at=[key,epoch,state.contrast,left,top,width,height,rad,open,dock.beam,frosted?1:0,...lenses.map(l=>l.key)].join('/');
+     const at=[key,epoch,highContrast(),left,top,width,height,rad,open,dock.beam,frosted?1:0,...lenses.map(l=>l.key)].join('/');
      if(layer.dataset.at===at)continue;
      dirty=true;
-     paintDock(dock,at,power,{...coat,alpha:shadeAlpha(light,veil,state.contrast)});
+     paintDock(dock,at,power,{...coat,alpha:shadeAlpha(light,veil,highContrast())});
    }
    const now=[key,...body.map(({r,rad,covered,beam})=>[r.left,r.top,r.width,r.height,rad,covered,beam]),...lenses.map(l=>l.key)].join('/');
    if(dirty||now!==shown){
@@ -3217,7 +3219,7 @@ function damage(before,after,w,h,sx,sy){
  function draw(force=false,preRead=null) {
    const canvas=surfaceCanvas,light=isLight();
    const veil=state.opacity/100;
-   const power=state.contrast?0:1-veil*veil;
+   const power=highContrast()?0:1-veil*veil;
    const renderGL=gl&&!gl.isContextLost(),renderCPU=!gl&&ctx2;
    const enabled=!opaque.matches && !!(renderGL || renderCPU);
    clearTimeout(resting);
@@ -3278,10 +3280,10 @@ function damage(before,after,w,h,sx,sy){
    if(again)request();else resting=setTimeout(guard,120);
    if(docks.length){
      RasterLens.frame(surface,soft,ctx2,id,backdrop,radiance,true);
-     const tint=[...(light?[243,249,255]:[7,21,42]).map(c=>c/255),shadeAlpha(light,veil,state.contrast)];
+     const tint=[...(light?[243,249,255]:[7,21,42]).map(c=>c/255),shadeAlpha(light,veil,highContrast())];
      for(const dock of docks){
        const {layer,x,y,width,height,rad,open,frosted}=dock;
-       const at=[key,epoch,state.contrast,x,y,width,height,rad,open,dock.beam,frosted?1:0].join('/');
+       const at=[key,epoch,highContrast(),x,y,width,height,rad,open,dock.beam,frosted?1:0].join('/');
        const amount=frosted?(tactile?Math.min(1,veil+.32):Math.min(.86,veil+.22)):veil;
        if(layer.dataset.at!==at)RasterLens.panel(dock,at,tint,res,amount,power);
      }
@@ -3771,10 +3773,10 @@ function syncOptions(fromRange=false) {
   assign(root,'data-xg-theme',isLight()?'light':'dark');
   assign(root,'data-xg-background',Wallpaper.hasImage?'photo':'paint');
   if(!enabledMotion())cancelWave?.();
-  if(!tactile||!enabledMotion()||state.contrast||opaque.matches)ripples.clear();
+  if(!tactile||!enabledMotion()||highContrast()||opaque.matches)ripples.clear();
   assign(root,'data-xg-motion',enabledMotion()?'on':'off');
-  assign(root,'data-xg-contrast',state.contrast?'more':'normal');
-  opacity(state.opacity,state.contrast);
+  assign(root,'data-xg-contrast',highContrast()?'more':'normal');
+  opacity(state.opacity,highContrast());
   const percent=state.opacity+'%';
   for (const entry of items.values()) {
     const {input}=entry;
@@ -4205,7 +4207,7 @@ function transition(patch,from) {
 function appRefresh(){renderer.recheckMotion();refresh()}
 const api=Object.freeze({refresh:appRefresh,invalidate,update,transition,render,destroy,
   get requestedStyle(){return state.style},get style(){return currentStyle()},get opacity(){return state.opacity},get engine(){return root.dataset.xgEngine},
-  get motion(){return enabledMotion()}});
+  get contrast(){return highContrast()},get motion(){return enabledMotion()}});
 instances.set(root,api);
 try {
   renderer.setup();restyle();
@@ -4213,7 +4215,7 @@ try {
   changes.observe(root,{subtree:true,childList:true,characterData:true,attributes:true,
     attributeFilter:['aria-checked','aria-current','aria-pressed','aria-selected','hidden','open',
       'data-xg-pane','data-xg-float','data-xg-finish','data-xg-tabs','data-xg-opacity','data-xg-switch','data-xg-stack','data-xg-scroll']});
-  for(const media of [scheme,opaque,reduce])listen(media,'change',refresh);
+  for(const media of [scheme,opaque,reduce,more])listen(media,'change',refresh);
   listen(global,'resize',()=>{cancelWave?.();refresh()});
   listen(global,'scroll',event=>{
     if(scrollMarkers.size){

@@ -48,16 +48,20 @@
     document.getElementById('close-sheet').onclick = () => sheet.close();
     document.getElementById('done-sheet').onclick = () => sheet.close();
     sheet.addEventListener('close', () => ui.refresh());
-    document.getElementById('sw-contrast').onclick = e => {
-      const on = e.currentTarget.getAttribute('aria-checked') !== 'true';
-      e.currentTarget.setAttribute('aria-checked', String(on));
-      ui.update({contrast: on});
-    };
-    document.getElementById('sw-motion').onclick = e => {
-      const on = e.currentTarget.getAttribute('aria-checked') !== 'true';
-      e.currentTarget.setAttribute('aria-checked', String(on));
-      ui.update({motion: on});
-    };
+    for (const [key, query] of [['contrast', '(prefers-contrast: more)'], ['motion', '(prefers-reduced-motion: reduce)']]) {
+      const button = document.getElementById('sw-' + key);
+      const media = matchMedia(query);
+      const label = document.getElementById('opt-' + key);
+      const title = label.textContent;
+      function sync() {
+        button.disabled = media.matches;
+        button.setAttribute('aria-checked', String(ui[key]));
+        label.textContent = title + (media.matches ? ' · 시스템 설정' : '');
+      }
+      button.onclick = () => { ui.update({[key]: !ui[key]}); sync(); };
+      media.addEventListener('change', sync);
+      sync();
+    }
   });
 </script>
 </body>

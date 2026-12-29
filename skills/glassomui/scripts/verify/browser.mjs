@@ -22,7 +22,8 @@ const fail=error=>({status:'fail',reason:error.message||String(error)});
 
 async function inspect(page,config,mode,initial){
   const forced=mode==='forced',home=config.kind==='home';
-  const audits=home?[]:await page.evaluate(auditRoots,version);
+  const panes=config.roots.flatMap(r=>r.panes||[]);
+  const audits=home?[]:await page.evaluate(auditRoots,{version,panes});
   const roots=[],used=new Set();
   if(!home)check(audits.length===config.roots.length,'List every mounted root. Expected '+config.roots.length+', found '+audits.length);
   for(const requested of config.roots){
@@ -115,7 +116,9 @@ async function exercise(browser,mode,job,capture,recorders){
     }
     // Some roots consist entirely of an initially closed dialog. Require
     // at least one real, visible component per root across the full scenario.
-    if(!forced)for(const {selector} of config.roots){
+    if(!forced)for(const {selector,panes=[]} of config.roots){
+      for(const pane of panes)if(!states.some(roots=>roots.some(r=>r.selector===selector&&r.matchedPanes.includes(pane))))
+        errors.push(selector+' Expected a visible top-level glass pane during the scenario: '+pane);
       if(!states.some(roots=>roots.some(r=>r.selector===selector&&r.context.elements>0)))
         errors.push(selector+' No visible glass components during the scenario');
     }
@@ -183,6 +186,34 @@ async function design(browser,job){
   return {status,reason:status==='fail'?'Pixels differ. Inspect visual/':undefined,rounds,images,comparison};
 }
 
+// Record host behavior before the first installation. These images are design
+// review material only, never a regression manifest or proof of glass rendering.
+async function captureBefore(browser,job){
+  const {config,url,out,timeout,settings}=job;
+  const page=await browser.newPage({...settings,reducedMotion:'reduce',serviceWorkers:'block'});
+  page.setDefaultTimeout(timeout);
+  const dir=join(out,'original'),actions=[],errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  try{
+    mkdirSync(dir);
+    await page.clock.setFixedTime(new Date(config.clock||'2026-01-15T03:21:00Z'));
+    const response=await page.goto(url,{waitUntil:'domcontentloaded'});
+    check(response?.ok(),'Original returned HTTP '+response?.status());
+    await locator(page,config.ready).waitFor({state:'visible'});
+    await settle(page,timeout);
+    const capture=async()=>write(dir,'state-'+actions.length+'.png',await page.screenshot());
+    await capture();
+    for(const action of config.actions){
+      actions.push(await act(page,action,false,timeout));
+      await capture();
+    }
+    check(!errors.length,errors.join(' / '));
+    write(dir,'scenario.json',JSON.stringify({settings,scenario:config.scenario,actions:config.actions},null,2));
+    return {original:{status:'pass',actions},pixels:unfound('Pre-integration captures are for design review only')};
+  }catch(error){return {original:{...fail(error),actions}}}
+  finally{await page.close()}
+}
+
 export async function verifyWeb(config,base,out) {
   const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   const {width=1280,height=800,dpr=1,locale='ko-KR',timezoneId='Asia/Seoul',timeout=10000}=config;
@@ -190,7 +221,12 @@ export async function verifyWeb(config,base,out) {
   check(Number.isInteger(timeout)&&timeout>0,'Invalid timeout');
   check(config.kind===undefined||['web','home'].includes(config.kind),'Unknown web entry point');
   check(config.ready&&typeof config.target==='string'&&config.target,'Supply target and ready');
-  check(config.roots?.length&&config.roots.every(r=>typeof r.selector==='string'&&['prism','dew','tactile'].includes(r.style)),'Specify every root selector and requested style');
+  const before=config.mode==='before';
+  check(config.mode===undefined||before||config.mode==='regression','Unknown verification mode');
+  check(!before||!config.baseline,'Before mode cannot approve or compare a baseline');
+  check(before||config.roots?.length&&config.roots.every(r=>typeof r.selector==='string'&&['prism','dew','tactile'].includes(r.style)),'Specify every root selector and requested style');
+  check(before||config.roots.every(r=>r.panes===undefined||config.kind!=='home'&&Array.isArray(r.panes)&&
+    r.panes.every(s=>typeof s==='string'&&s.trim())),'Use an array of pane selectors on web roots');
   check(Array.isArray(config.actions),'Supply an actions array');
   const requestedComposites=compositeActions(config.actions);
   check(config.fullRaster===undefined||typeof config.fullRaster==='boolean','fullRaster must be true or false');
@@ -199,7 +235,7 @@ export async function verifyWeb(config,base,out) {
   const raster=config.fullRaster?
     [...defaultRaster,'--disable-partial-raster','--disable-partial-swap']:defaultRaster;
   const settings={viewport:{width,height},deviceScaleFactor:dpr,locale,timezoneId};
-  const expected=expectedAssets(config,out);
+  const expected=before?null:expectedAssets(config,out);
   const path=/^https?:\/\//i.test(config.target)?config.target:resolve(base,config.target);
   const target=await openTarget(path,config.webRoot&&resolve(base,config.webRoot));
   const url=new URL(target.url);
@@ -213,6 +249,10 @@ export async function verifyWeb(config,base,out) {
     args:['--disable-background-networking',...args]});
   let live,visual;
   try{
+    if(before){
+      visual=await launch(raster);
+      return await captureBefore(visual,job);
+    }
     live=await launch([]);
     const project=await exercise(live,'live',job);
     const submissions=project.actions.map(a=>a.submission).filter(Boolean);

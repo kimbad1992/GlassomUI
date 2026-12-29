@@ -8,6 +8,7 @@
   let decoded;
   // A hidden image can have a naturalWidth before WebKit can draw its pixels.
   const decodePhotos = () => decoded ??= Promise.allSettled(photos.map(im => im.decode()));
+  const more = matchMedia('(prefers-contrast: more)');
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   const solid = matchMedia('(prefers-reduced-transparency: reduce), (forced-colors: active)');
   const defaults = {theme:'dark', motion:true, contrast:false, finish:'spectrum', opacity:22};
@@ -272,7 +273,7 @@
     });
   }
   function useWall(){
-    return !unavailable&&ui.engine==='webgl2'&&ui.motion&&!prefs.contrast&&!solid.matches;
+    return !unavailable&&ui.engine==='webgl2'&&ui.motion&&!ui.contrast&&!solid.matches;
   }
   function openGallery() {
     if(useWall()){
@@ -482,12 +483,15 @@
       target.hidden = !active;
     }
     if (writeHash&&location.hash!=='#'+page) {
-      // Firefox cannot use replaceState on the launcher's opaque blob: URL.
-      if (location.protocol==='blob:') {
+      // Chromium blocks navigation to a local blob URL, even for a fragment.
+      // Firefox may instead reject replaceState on an opaque origin.
+      try { history.replaceState(history.state,'','#'+page); }
+      catch (error) {
+        if (error.name!=='SecurityError'||location.protocol!=='blob:') throw error;
         const url=new URL(location.href);
         url.hash=page;
         location.replace(url.href);
-      } else history.replaceState(null,'','#'+page);
+      }
     }
     viewport.hidden = page!=='gallery';
     if (!viewport.hidden) openGallery();else{wall?.hide();release()}
@@ -528,14 +532,15 @@
     $('#theme i').innerHTML = icon(dark?'sun':'moon');
     for (const b of all('[data-toggle]')) {
       const key = b.dataset.toggle;
-      b.disabled = key==='motion'&&(reduce.matches||solid.matches||!waves||prefs.contrast);
-      const on = key==='dark'?dark:!b.disabled&&prefs[key];
+      b.disabled = key==='contrast'?more.matches:
+        key==='motion'&&(reduce.matches||solid.matches||!waves||ui.contrast);
+      const on = key==='dark'?dark:key==='contrast'?ui.contrast:!b.disabled&&prefs[key];
       if (b.hasAttribute('data-xg-switch')) b.ariaChecked=String(on);
       else { b.ariaPressed=String(on); b.querySelector('small').textContent = on?'켜짐':'꺼짐'; }
     }
-    $('#gesture').textContent=solid.matches?'투명도 줄이기':!ui.motion?'동작 줄이기':prefs.contrast?'대비 높이기':
+    $('#gesture').textContent=solid.matches?'투명도 줄이기':!ui.motion?'동작 줄이기':ui.contrast?'대비 높이기':
       !waves?'고정 반사':matchMedia('(pointer:coarse)').matches?'유리를 눌러 보세요':'마우스를 움직이거나 유리를 눌러 보세요';
-    wave.ariaDisabled=String(!ui.motion||prefs.contrast||solid.matches||!waves);
+    wave.ariaDisabled=String(!ui.motion||ui.contrast||solid.matches||!waves);
     wave.ariaLabel=wave.ariaDisabled==='true'?'유리 미리보기':'눌러서 유리에 물결 만들기';
     if(page==='gallery'&&useWall()!==!!wall)openGallery();
     wall?.update(prefs.theme==='light');
@@ -561,7 +566,7 @@
     ui.update({theme:prefs.theme,opacity:prefs.opacity,motion:prefs.motion,contrast:prefs.contrast});
     setFinish(prefs.finish); sync(); updateMeter(); toast('기본 설정으로 돌아왔습니다');
   };
-  for (const query of [reduce,solid]) query.addEventListener('change',sync);
+  for (const query of [reduce,solid,more]) query.addEventListener('change',sync);
   new MutationObserver(sync).observe(desk,{attributes:true,attributeFilter:['data-xg-style','data-xg-engine','data-xg-render']});
   sync(); setFinish(prefs.finish);
   openView();

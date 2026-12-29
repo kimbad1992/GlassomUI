@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// node scripts/check-tactile.mjs <offline Tactile HTML or --source folder> [--measure]
+// node scripts/check-tactile.mjs <offline Tactile HTML or --source folder> [--measure] [--gallery-only]
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {join,resolve} from 'node:path';
@@ -16,6 +16,7 @@ const path=process.argv[2];
 assert(path,'Supply an export.py tactile HTML file or source folder');
 const folder=statSync(path).isDirectory();
 const measure=process.argv.includes('--measure');
+const galleryOnly=process.argv.includes('--gallery-only');
 const browser=await chromium.launch({
   executablePath:process.env.CHROMIUM_PATH||undefined,
   args:process.env.CHROMIUM_PATH?['--enable-gpu']:['--enable-unsafe-swiftshader']
@@ -74,7 +75,12 @@ async function audit(p,stage){
   await settle(p);
   const reports=await p.evaluate(auditRoots,version);
   assert(reports.length);
-  for(const r of reports)assert.deepEqual(r.violations,[],stage+' '+JSON.stringify(r.violations));
+  for(const r of reports){
+    assert.deepEqual(r.violations,[],stage+' '+JSON.stringify(r.violations));
+    // The full-screen gallery replaces the desk surface with the wall or mosaic.
+    if(r.render==='lens'&&!(stage==='gallery'&&r.id==='desk'))
+      assert.ok(r.surfaceVisible,stage+' hidden canvas on '+r.id);
+  }
   const overflow=await p.evaluate(()=>[...document.querySelectorAll('#modules,.xg-hero,.xg-quick-grid,.xg-segment,dialog,button')]
     .filter(el=>el.clientWidth>0&&el.scrollWidth>el.clientWidth+2).map(el=>[el.className,el.id,el.scrollWidth-el.clientWidth]));
   assert.deepEqual(overflow,[],stage+' overflow '+JSON.stringify(overflow));
@@ -211,6 +217,13 @@ async function journey(width,height,scale,cpu=false){
     await click('[data-settings]');
     await audit(p,'settings');
     await q('#sheet-opacity').press('End');
+    await p.emulateMedia({contrast:'more'});
+    await p.waitForSelector('#desk[data-xg-contrast=more]');
+    assert(await q('#settings [data-toggle=contrast]').isDisabled());
+    assert.equal(await q('#settings [data-toggle=contrast]').getAttribute('aria-checked'),'true');
+    assert.equal(await q('#wave').getAttribute('aria-disabled'),'true');
+    await p.emulateMedia({contrast:'no-preference'});
+    await p.waitForSelector('#desk[data-xg-contrast=normal]');
     await click('#settings [data-toggle=contrast]');
     assert.equal(await q('#desk').getAttribute('data-xg-contrast'),'more');
     await click('#settings .xg-btn--primary');
@@ -348,7 +361,11 @@ async function opticalCheck(p){
 async function gallery3d(){
   const p=await open(1280,800);
   try{
-    if(await p.getAttribute('#desk','data-xg-engine')!=='webgl2')return;
+    if(await p.getAttribute('#desk','data-xg-engine')!=='webgl2'){
+      console.warn('UNVERIFIED. The 3D gallery requires WebGL 2.');
+      process.exitCode=2;
+      return;
+    }
     await p.click('[data-view=gallery]');
     await p.waitForFunction(()=>document.querySelector('#film').currentTime>.22);
     await p.evaluate(()=>{
@@ -419,7 +436,11 @@ async function gallery3d(){
 async function touchGallery(){
   const p=await open(393,851,{scale:2});
   try{
-    if(await p.getAttribute('#desk','data-xg-engine')!=='webgl2')return;
+    if(await p.getAttribute('#desk','data-xg-engine')!=='webgl2'){
+      console.warn('UNVERIFIED. The 3D gallery requires WebGL 2.');
+      process.exitCode=2;
+      return;
+    }
     await p.tap('[data-view=gallery]');
     await p.waitForFunction(()=>document.querySelector('#film').currentTime>.1);
     const pos=()=>p.locator('#viewport').evaluate(el=>el.scrollLeft);
@@ -506,9 +527,11 @@ async function cadence(){
 }
 
 try {
-  await journey(1280,800,1);
-  await journey(393,851,3);
-  await journey(320,680,1,true);
+  if(!galleryOnly){
+    await journey(1280,800,1);
+    await journey(393,851,3);
+    await journey(320,680,1,true);
+  }
   await gallery3d();
   await touchGallery();
   if(measure)await cadence();

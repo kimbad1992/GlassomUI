@@ -6,20 +6,25 @@
 <title>GlassomUI · List &amp; Filter Blueprint</title>
 <link rel="stylesheet" href="./glass/glassomui-all.css">
 <script defer src="./glass/glassomui.js"></script>
+<style>
+  #item-list button { width:100%; text-align:start; color:inherit; background:none; border:0; padding:6px 0; cursor:pointer; font:inherit; }
+  #item-list button > :first-child { overflow-wrap:anywhere; }
+  #item-list .xg-badge { flex:none; }
+</style>
 </head>
 <body style="margin:0;background:var(--xg-backdrop)">
 <div id="app" class="xg-shell" data-xg-scroll="viewport">
   <header class="xg-topbar">
     <h1>오늘 할 일</h1>
-    <span class="xg-badge xg-badge--accent">3건 남음</span>
+    <span class="xg-badge xg-badge--accent" id="remaining" role="status">2건 남음</span>
   </header>
 
   <main class="xg-container xg-grid" style="margin-top:var(--xg-space-5)">
     <div class="xg-stack">
       <article class="xg-card xg-card--spacious" data-xg-pane>
         <span class="xg-badge xg-badge--accent">진행률</span>
-        <h2 style="margin-top:var(--xg-space-3)">오늘 목표의 60% 완료</h2>
-        <div class="xg-meter"><div style="width:60%"></div></div>
+        <h2 style="margin-top:var(--xg-space-3)" id="progress">오늘 목표의 33% 완료</h2>
+        <div class="xg-meter"><div style="width:33%"></div></div>
         <p>남은 항목을 눌러 완료 처리할 수 있습니다.</p>
       </article>
 
@@ -37,9 +42,7 @@
       </div>
 
       <div class="xg-card xg-list" data-xg-pane id="item-list">
-        <div class="xg-row"><span>디자인 토큰 동기화 확인</span><span class="xg-badge xg-badge--success">완료</span></div>
-        <div class="xg-row"><span>모바일 120fps 스크롤 점검</span><span class="xg-badge">진행 중</span></div>
-        <div class="xg-row"><span>릴리즈 노트 검수</span><span class="xg-badge">진행 중</span></div>
+        <p id="empty" role="status" hidden>표시할 항목이 없습니다.</p>
       </div>
     </div>
   </main>
@@ -48,19 +51,68 @@
   window.addEventListener('DOMContentLoaded', () => {
     const root = document.getElementById('app');
     const ui = GlassomUI.mount(root, {theme: 'dark', opacity: 22, background: 'azure'});
-    root.querySelectorAll('.xg-segment button').forEach(btn => {
-      btn.onclick = () => root.querySelectorAll('.xg-segment button').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+    const list = document.getElementById('item-list');
+    const filters = Array.from(root.querySelectorAll('.xg-segment button'));
+    const input = document.querySelector('#add-form input');
+    let filter = 0;
+    function render() {
+      const rows = Array.from(list.querySelectorAll('button'));
+      let completed = 0;
+      for (const row of rows) {
+        const done = row.getAttribute('aria-pressed') === 'true';
+        if (done) completed++;
+        row.hidden = filter === 1 ? done : filter === 2 && !done;
+        row.lastChild.textContent = done ? '완료' : '진행 중';
+        row.lastChild.classList.toggle('xg-badge--success', done);
+      }
+      const percentage = rows.length ? Math.round(100 * completed / rows.length) : 0;
+      document.getElementById('remaining').textContent = (rows.length - completed) + '건 남음';
+      document.getElementById('progress').textContent = '오늘 목표의 ' + percentage + '% 완료';
+      root.querySelector('.xg-meter > div').style.width = percentage + '%';
+      document.getElementById('empty').hidden = rows.some(row => !row.hidden);
+      filters.forEach((button, i) => button.setAttribute('aria-pressed', String(i === filter)));
+      ui.refresh();
+    }
+    function add(title, done = false) {
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'xg-row';
+      row.setAttribute('aria-pressed', String(done));
+      row.setAttribute('data-xg-action', '');
+      const label = document.createElement('span');
+      label.textContent = title;
+      const badge = document.createElement('span');
+      badge.className = 'xg-badge';
+      badge.setAttribute('aria-hidden', 'true');
+      row.append(label, badge);
+      row.onclick = () => {
+        row.setAttribute('aria-pressed', String(row.getAttribute('aria-pressed') !== 'true'));
+        render();
+        if (row.hidden) (list.querySelector('button:not([hidden])') || filters[filter]).focus();
+      };
+      list.append(row);
+    }
+    add('디자인 토큰 동기화 확인', true);
+    add('모바일 120fps 스크롤 점검');
+    add('릴리즈 노트 검수');
+    render();
+    filters.forEach((button, i) => {
+      button.onclick = () => { filter = i; render(); };
     });
+    input.oninput = () => input.setCustomValidity('');
     document.getElementById('add-form').onsubmit = e => {
       e.preventDefault();
-      const input = e.currentTarget.querySelector('input');
-      const row = document.createElement('div');
-      row.className = 'xg-row';
-      row.innerHTML = '<span></span><span class="xg-badge">진행 중</span>';
-      row.firstChild.textContent = input.value.trim();
-      document.getElementById('item-list').append(row);
+      const title = input.value.trim();
+      if (!title) {
+        input.setCustomValidity('할 일을 입력하세요.');
+        input.reportValidity();
+        return;
+      }
+      add(title);
+      if (filter === 2) filter = 0;
       input.value = '';
-      ui.refresh();
+      render();
+      input.focus();
     };
   });
 </script>

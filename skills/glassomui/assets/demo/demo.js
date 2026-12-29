@@ -28,10 +28,11 @@ function icon(el,name){
 }
 all('[data-icon]').forEach(el=>icon(el,el.dataset.icon));
 
-let theme='dark',scene='skyline',pattern='beam',route='house',contrast=false,motion=true;
+let theme='dark',scene='skyline',pattern='beam',route='house',contrast=false,motion=true,spectrum=true;
 let personal,raf=0,ticket=0;
 const titles={house:'우리 집',today:'오늘',lens:'빛 실험'};
 const pan=$('#pan');
+const more=matchMedia('(prefers-contrast: more)');
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const fixed=matchMedia('(prefers-reduced-transparency: reduce), (forced-colors: active)');
 function lagoon(g,w,h,light){
@@ -76,16 +77,17 @@ function notify(message){
 }
 function syncPreferences(from,style){
   // Dew에는 색 분산이 없다.
-  const gray=route==='lens'&&(style??glass.style)!=='dew'&&$('#spectrum').getAttribute('aria-checked')==='false';
+  const gray=route==='lens'&&(style??glass.style)!=='dew'&&!spectrum;
   const options=posterOpen()?{theme:'dark',contrast,motion,background:picture}:
     {theme,contrast:contrast||gray,motion,background:selectedScene()};
   // Changing the scene must not replace a requested Dew style with its Canvas fallback.
   if(style)options.style=style;
   if(from instanceof Element)glass.transition(options,from);
   else glass.update(options);
-  toggle($('#motion'),motion);toggle($('#contrast'),contrast);
-  $('#spectrum').disabled=contrast||fixed.matches;
-  if(contrast||fixed.matches)toggle($('#spectrum'),false);
+  $('#contrast').disabled=more.matches;
+  toggle($('#contrast'),contrast||more.matches);
+  $('#spectrum').disabled=contrast||more.matches||fixed.matches;
+  toggle($('#spectrum'),spectrum&&!$('#spectrum').disabled);
   $('#play').disabled=!glass.motion||fixed.matches||pattern==='plain';
   $('#pan').disabled=fixed.matches||pattern==='plain';
   if($('#play').disabled)stop();
@@ -130,6 +132,7 @@ $('#play').onclick=()=>{
 };
 pan.oninput=()=>{stop();glass.invalidate()};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
+more.addEventListener('change',syncPreferences);
 reduced.addEventListener('change',syncPreferences);fixed.addEventListener('change',syncPreferences);
 window.addEventListener('resize',()=>{if(route==='lens')glass.invalidate()});
 all('[data-pattern]').forEach(btn=>btn.onclick=()=>{
@@ -140,7 +143,7 @@ all('[data-pattern]').forEach(btn=>btn.onclick=()=>{
 function visit(next) {
   if(next===route)return;
   stop();route=next;
-  if(route!=='lens')toggle($('#spectrum'),!contrast);
+  if(route!=='lens')spectrum=true;
   for(const key of Object.keys(titles))$('#'+key).hidden=key!==next;
   for(const button of all('[data-go]')){
     if(button.dataset.go===next)button.setAttribute('aria-current','page');
@@ -230,7 +233,7 @@ $('#upload').onchange=async event=>{
 };
 $('#reset').onclick=()=>{
   theme='dark';contrast=false;motion=true;personal=null;
-  toggle($('#spectrum'),true);glass.update({style:initialStyle,opacity:50});changeBackground(scenes.has('skyline')?'skyline':'graphite');
+  spectrum=true;glass.update({style:initialStyle,opacity:22});changeBackground(scenes.has('skyline')?'skyline':'graphite');
 };
 const setPower=(b,on)=>{
   attr(b,'aria-pressed',on);b.querySelector('small').textContent=on?'켜짐':'꺼짐';
@@ -242,7 +245,8 @@ all('[data-device]').forEach(button=>button.onclick=()=>{
 all('[data-xg-switch]').forEach(el=>el.onclick=()=>{
   const on=el.getAttribute('aria-checked')!=='true';toggle(el,on);
   if(el.id==='away'&&on)all('[data-device]').forEach(b=>setPower(b,false));
-  if(el.id==='contrast'){contrast=on;toggle($('#spectrum'),!on)}
+  if(el.id==='contrast')contrast=on;
+  if(el.id==='spectrum')spectrum=on;
   if(el.id==='motion')motion=on;
   if(['contrast','motion','spectrum'].includes(el.id))syncPreferences();
 });

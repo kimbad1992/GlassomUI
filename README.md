@@ -76,6 +76,20 @@ Prism 홈랩은 `GlassomUI-Prism.html#home`으로 열 수 있습니다. 사진�
 
 </details>
 
+## 시연과 같은 화면에서 시작하기
+
+이 브랜치의 스킬은 편집할 장면을 `--preset`으로 지정할 수 있습니다. 상단의 4.2.0 릴리스 ZIP은 이 옵션이 추가되기 전의 버전입니다. 아래 명령은 현재 소스에서 실행하거나 [이 브랜치로 만든 스킬 ZIP](#codex에서-사용하기)의 `scripts/export.py`를 사용하세요.
+
+```sh
+python3 skills/glassomui/scripts/export.py project house --preset home --style tactile
+python3 skills/glassomui/scripts/export.py project gallery --preset tactile-gallery
+python3 -m http.server 8000 --bind 127.0.0.1 --directory house
+```
+
+[로컬에서 우리 집 열기](http://127.0.0.1:8000/)로 사진과 글꼴까지 확인하세요. `home`은 장면 전용 CSS와 동작, 사진과 Pretendard를 포함합니다. `tactile-wave`, `tactile-gallery`, `tactile-scroll`은 미디어와 3D 렌더러까지 포함합니다. 기본 화면과 대시보드는 `minimal`과 `dashboard`입니다. 프리셋을 생략하면 여울과 예제 네 가지가 들어갑니다.
+
+공용 웹 키트를 기존 앱에 넣을 때는 [실제 배경](skills/glassomui/references/web.md#실제-사진과-필터-연결)을 전달하고 굴절할 요소에 `data-xg-pane`을 붙이세요. 대표 사진 전체가 휘어야 하는 Tactile 화면에는 `data-xg-finish="spectrum"`을 사용합니다. 시연의 배치, 장면 CSS, 사진과 글꼴은 공용 키트에 들어 있지 않습니다.
+
 ## 내 웹 앱에 붙이기
 
 [시연 ZIP](https://github.com/kimbad1992/GlassomUI/releases/download/v4.2.0/GlassomUI-Demos.zip)의 `web/prism`, `web/dew`, `web/tactile`은 각각 수정해서 사용할 수 있는 웹 프로젝트입니다. 원하는 폴더의 `index.html`을 열면 여울이 실행됩니다. 사진과 동영상을 포함하는 Tactile 시연은 일반 웹 프로젝트에 들어가지 않습니다.
@@ -216,6 +230,7 @@ git archive --format=zip --prefix=glassomui/ --output=glassomui.zip HEAD:skills/
 python3 -m zipfile -e glassomui.zip installed
 python3 installed/glassomui/scripts/export.py project app --style tactile
 node installed/glassomui/scripts/check-styles.mjs results --examples
+node installed/glassomui/scripts/check-presets.mjs comparison
 ```
 
 새 대화에서 적용할 화면과 지켜야 할 동작을 함께 알려 주세요.
@@ -224,7 +239,7 @@ node installed/glassomui/scripts/check-styles.mjs results --examples
 
 ### 실제 앱 검증
 
-[검증 설정과 실행 예제](skills/glassomui/references/verification.md)를 따라 앱의 실제 진입점, 모든 루트, 입력과 기대 상태를 지정합니다. 웹에서는 Playwright와 Chromium을 준비하고, 픽셀 비교에는 `pngjs`를 사용합니다. 변경 전후의 출력은 별도 폴더로 남기세요.
+[검증 설정과 실행 예제](skills/glassomui/references/verification.md)를 따라 앱의 실제 진입점, 모든 루트, 입력과 기대 상태를 지정합니다. 웹에서는 Playwright와 Chromium을 준비하고, 픽셀 비교에는 `pngjs`를 사용합니다. 처음 도입할 때는 [적용 전 기록](skills/glassomui/references/verification.md#처음-도입할-때)으로 기존 동작을 먼저 확인하세요. 변경 전후의 출력은 별도 폴더로 남기세요.
 
 ```sh
 node skills/glassomui/scripts/verify-project.mjs --config project.json

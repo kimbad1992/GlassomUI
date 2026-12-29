@@ -1454,7 +1454,7 @@ async function demoFlow(width,height,mode='',style='prism') {
   await click('#motion');
   assert.equal(await q('#app').getAttribute('data-xg-motion'),'off');
   await click('#reset');
-  assert.equal(await q('#glass').inputValue(),'50');
+  assert.equal(await q('#glass').inputValue(),'22');
   await verifyInitial();
   await choose();
   await click('#photo');await fit(p,'photos');
@@ -1462,6 +1462,10 @@ async function demoFlow(width,height,mode='',style='prism') {
   await click('#photo');await click('#gallery');
   await fit(p,'landscape');
   assert.equal(await q('#location').textContent(),'설산');
+  // The seam probe needs straight track on both sides of the knob.
+  // Set its fixture independently of the demo's 22% reset value.
+  await q('#poster-haze').fill('50');
+  await settled(p);
   await q('#poster-haze').focus();
   // Prism bends the bar below its knob. The knob of Dew is opaque at rest.
   if(style==='prism'){

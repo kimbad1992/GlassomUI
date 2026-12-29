@@ -71,6 +71,7 @@ async function main(){
   try{
     for(const key of fields)if(typeof config[key]!=='string'||!config[key].trim())throw Error('Missing '+key);
     if(!['web','android','apple','glsl'].includes(platform))throw Error('Choose one platform per run');
+    if(platform!=='web'&&config.mode!==undefined)throw Error('Verification modes apply to web projects only');
     if(platform==='web'){
       const {verifyWeb}=await import('./verify/browser.mjs');
       Object.assign(checks,await verifyWeb(config,base,out));
@@ -86,7 +87,7 @@ async function main(){
   }catch(error){checks.setup={status:'fail',reason:error.message}}
   const observed=physicalEvidence(evidence,identity);
   Object.assign(checks,observed);
-  const status=overall(Object.values(checks)),report={status,version,...identity,checks};
+  const status=overall(Object.values(checks)),report={status,version,...identity,mode:config.mode||'regression',checks};
   const lines=[status.toUpperCase()+' — GlassomUI '+version,...Object.entries(checks).map(([key,r])=>
     key+' '+r.status+(r.reason?' — '+r.reason:''))];
   writeFileSync(resolve(out,'report.json'),JSON.stringify(report,null,2)+'\n',{flag:'wx'});

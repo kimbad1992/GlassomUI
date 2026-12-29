@@ -51,19 +51,30 @@ function inspect(rootDir,platform,targetFiles) {
   const appFiles=targetFiles.filter(f=>!SKILL_RUNTIME_FILES.has(basename(f)));
   const violations=[],warnings=[];
   if(!appFiles.length)violations.push('No app source files outside the GlassomUI runtime.');
-  let hasEngineRef=false,hasTokensRef=false;
+  let hasComponentRef=false,hasTokensRef=false,hasBackdrop=false,hasPane=false,hasEngineRef=false;
   const rel=f=>relative(rootDir,f)||basename(f);
   const sources=new Map(appFiles.map(file=>[file,code(file)]));
   for(const src of sources.values()){
     if(platform==='android'){
-      if (/\b(GlassOptics|GlassomScene|GlassomBackdrop|glassomPane|GlassomCard|GlassomSheet|GlassomButton|GlassomChoicePill)\s*[(.{]/.test(src)) hasEngineRef=true;
+      hasBackdrop ||= /\bGlassomBackdrop\s*[({]/.test(src);
+      hasComponentRef ||= /\bGlassom(?:Card|Sheet|Button|ChoicePill|IconButton|HeroBanner|PillNav|Slider|Switch|InputPill|QuickTile|Segment|Row|Badge|Meter|TopBar|RangeSlider)\s*[({]/.test(src);
+      hasPane ||= /\b(?:glassomPane|GlassomCard|GlassomSheet|GlassomButton|GlassomIconButton|GlassomHeroBanner|GlassomPillNav|GlassomSlider|GlassomQuickTile|GlassomSegment|GlassomInputPill)\s*[({]/.test(src);
+      // A Views host must at least bind its scene and draw with the optics instance.
+      hasEngineRef ||= /\bGlassomScene\b/.test(src) && /\bGlassOptics\b/.test(src) &&
+        /\.bindTo\s*\(/.test(src) && /\.draw(?:PrismSlider|PrismSwitch)?\s*\(/.test(src);
       if (/\b(GlassomTokens|LocalGlassomPalette|GlassomPalette)\s*[.(]/.test(src)) hasTokensRef=true;
     }else{
-      if (/(?:\.glassomUI|GlassomPresetBackdrop|GlassomButton|GlassomChoicePill|GlassomCard)\s*[({]/.test(src)) hasEngineRef=true;
+      hasComponentRef ||= /\bGlassom(?:PresetBackdrop|Button|ChoicePill|Row|Badge|Switch|Meter)\s*[({]/.test(src);
+      hasEngineRef ||= /\.glassom(?:UI|Switch|Slider)\s*\(/.test(src);
       if (/\b(GlassomTokens|glassomPalette|glassomTheme)\b/.test(src)) hasTokensRef=true;
     }
   }
 
+  // The official components use the palette internally. A gradient or a button alone
+  // is not evidence of the underlying optical layer.
+  const implicitTokens=!hasTokensRef && hasComponentRef;
+  hasTokensRef ||= implicitTokens;
+  hasEngineRef ||= hasBackdrop && hasPane;
   if (!hasEngineRef) {
     violations.push(platform === 'android'
       ? 'Missing GlassomUI optical engine — integrate GlassomBackdrop + GlassomComposeKit (or GlassOptics + GlassomScene) via `export.py android`.'
@@ -165,5 +176,5 @@ function inspect(rootDir,platform,targetFiles) {
     warnings.push(`Found ${hardcodedHexes.size} hardcoded Color(0x...) literals outside GlassomBrandSlots; prefer LocalGlassomPalette / GlassomTokens for cross-app visual unity.`);
   }
   return {status:violations.length?'fail':'pass', platform, files:targetFiles.length,
-    appFiles:appFiles.length, hasEngineRef, hasTokensRef, violations, warnings};
+    appFiles:appFiles.length, hasComponentRef, hasEngineRef, hasTokensRef, implicitTokens, violations, warnings};
 }

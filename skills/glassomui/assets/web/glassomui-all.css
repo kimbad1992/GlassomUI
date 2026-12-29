@@ -838,11 +838,16 @@
   }
   .xg-input-pill input {
     flex: 1;
-    min-width: 0;
+    min-width: var(--xg-touch-min);
+    min-height: var(--xg-touch-min);
     padding: 0;
     background: none;
     border: 0;
     outline: none;
+  }
+  .xg-input-pill:focus-within {
+    outline: 3px solid currentColor;
+    outline-offset: 3px;
   }
   .xg-input-pill input::placeholder { color: var(--xg-muted); }
 

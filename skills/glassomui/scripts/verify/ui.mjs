@@ -1,5 +1,6 @@
 // Self-contained so Playwright can evaluate this in any installed project.
-export function auditRoots(expectedVersion) {
+export function auditRoots(options) {
+  const {version:expectedVersion,panes=[]}=typeof options==='string'?{version:options}:options||{};
   return Array.from(document.querySelectorAll('[data-xg-root]'), (root,index) => {
     const violations = [], warnings = [];
     const rootStyle = getComputedStyle(root);
@@ -23,10 +24,21 @@ export function auditRoots(expectedVersion) {
     }
 
     const visible = el => {
-      if (!el || el.closest('[hidden], dialog:not([open])')) return false;
+      if (!el || el.closest('[hidden], dialog:not([open])') ||
+          el.checkVisibility?.({opacityProperty:true,visibilityProperty:true})===false) return false;
       const r = el.getBoundingClientRect();
       return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
     };
+    const onScreen = el => {
+      if (!visible(el)) return false;
+      const r = el.getBoundingClientRect();
+      return r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight;
+    };
+    const surface=root.querySelector(':scope > canvas.xg-surface:not(.xg-previous)');
+    const active=[...root.querySelectorAll('[data-xg-pane],[data-xg-float],[data-xg-tabs],[data-xg-opacity],[data-xg-switch]')]
+      .filter(onScreen).length;
+    if (!active) warnings.push('No visible glass components in the viewport. Exercise a dialog or scroll first.');
+    const surfaceVisible=onScreen(surface)&&surface.width>0&&surface.height>0;
     const labelOf = el => {
       const id = el.id ? '#' + el.id : '';
       const cls = typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : '';
@@ -38,6 +50,16 @@ export function auditRoots(expectedVersion) {
       return m ? (m[1] === undefined ? 1 : parseFloat(m[1])) : 0;
     };
 
+    // A style on another card does not establish that the requested pane is mounted.
+    // A closed dialog may qualify in a later snapshot of the same scenario.
+    const matchedPanes=panes.filter(selector=>{
+      const matches=document.querySelectorAll(selector);
+      const el=matches[0];
+      if(matches.length!==1 || !root.contains(el) || !onScreen(el) ||
+         !el.matches('[data-xg-pane],[data-xg-float]') ||
+         el.parentElement?.closest('[data-xg-pane],[data-xg-float]'))return false;
+      return render==='lens' && surfaceVisible && alphaOf(getComputedStyle(el).backgroundColor)<0.85;
+    });
     // Bounding boxes give a review hint only. Rounded corners, masks and
     // intentional transparency can leave the apparent intersection empty.
     const siblings=new Map();
@@ -82,7 +104,7 @@ export function auditRoots(expectedVersion) {
     }
 
     // 3. Canonical touch target minimum (>= 44px) on official interactive components
-    const interactiveSel = '.xg-btn, .xg-icon-btn, .xg-nav > button, .xg-nav > a, .xg-segment > button, [data-xg-switch]';
+    const interactiveSel = '.xg-btn, .xg-icon-btn, .xg-input-pill input, button.xg-row, .xg-nav > button, .xg-nav > a, .xg-segment > button, [data-xg-switch]';
     for (const el of root.querySelectorAll(interactiveSel)) {
       if (!visible(el)) continue;
       const r = el.getBoundingClientRect();
@@ -128,7 +150,7 @@ export function auditRoots(expectedVersion) {
       violations.push('Missing CSS for ' + style + '. Load glassomui-' + style + '.css or glassomui-all.css.');
     if (requestedStyle && requestedStyle !== style)
       warnings.push('Requested ' + requestedStyle + ', resolved ' + style + ' on ' + engine + '.');
-    return {index, id:root.id, version, render, engine, requestedStyle, style, motion, violations,
+    return {index, id:root.id, version, active, surfaceVisible, matchedPanes, contrast:root.dataset.xgContrast, render, engine, requestedStyle, style, motion, violations,
       overlap:{pairs,inversions},warnings};
   });
 }

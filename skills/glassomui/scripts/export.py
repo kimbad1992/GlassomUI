@@ -11,6 +11,8 @@ import sys
 ASSETS = Path(__file__).resolve().parents[1] / "assets"
 STYLES = ("prism", "dew", "tactile")
 FIXED = {"prism": "prism", "tactile": "tactile", "apple": "prism", "glsl": "prism"}
+PRESETS = {"minimal": "starter-minimal.html", "dashboard": "dashboard.html"}
+TACTILE_VIEWS = {"tactile-wave": "modules", "tactile-gallery": "gallery", "tactile-scroll": "scroll"}
 SOURCES = {
     "web": ASSETS / "web",
     "fonts": ASSETS / "demo" / "fonts",
@@ -101,20 +103,37 @@ def replace_once(source, old, new):
     return source.replace(old, new, 1)
 
 
-def project_files(platform, style):
+def project_files(platform, style, preset=None):
     """Resolve all defaults before creating the destination. Preserve original file bytes elsewhere."""
     if platform == "project":
-        yield Path("index.html"), (ASSETS / "project" / "index.html").read_bytes()
-        yield from project_files("templates", style)
+        if preset in TACTILE_VIEWS:
+            yield from tactile_sources(TACTILE_VIEWS[preset])
+            return
+        if preset == "home":
+            demo = ASSETS / "demo"
+            html = (demo / "index.html").read_text(encoding="utf-8").replace("../web/", "./glass/")
+            html = replace_once(html, "<html ", f'<html data-initial-style="{style or "prism"}" ')
+            yield Path("index.html"), html.encode()
+            for name in ("demo.css", "demo.js"):
+                yield Path(name), (demo / name).read_bytes()
+            for folder in ("fonts", "wallpapers"):
+                for name, data in directory_files(demo / folder):
+                    yield Path(folder) / name, data
+        elif preset in PRESETS:
+            for name, data in project_files("templates", style):
+                if name.name == PRESETS[preset]:
+                    yield Path("index.html"), data
+                    break
+            else:
+                raise ValueError(f"템플릿 파일이 없습니다. {PRESETS[preset]}")
+        else:
+            yield Path("index.html"), (ASSETS / "project" / "index.html").read_bytes()
+            yield from project_files("templates", style)
         for name, data in project_files("web", style):
             yield Path("glass") / name, data
         return
     src = SOURCES[platform]
-    files = sorted(p for p in src.rglob("*") if p.is_file() and not p.name.startswith("."))
-    if not files:
-        raise ValueError(f"{platform} 소스 파일이 없습니다. 스킬 패키지를 확인하세요.")
-    for path in files:
-        data = path.read_bytes()
+    for path, data in directory_files(src):
         if style:
             if platform == "web" and path.name == "glassomui.js":
                 data = replace_once(data, b"const defaultStyle='prism';",
@@ -125,7 +144,15 @@ def project_files(platform, style):
             elif platform == "templates" and path.suffix == ".html":
                 marker = b"GlassomUI.mount(root, {"
                 data = replace_once(data, marker, marker + f"style: '{style}', ".encode())
-        yield path.relative_to(src), data
+        yield path, data
+
+
+def directory_files(src):
+    files = sorted(p for p in src.rglob("*") if p.is_file() and not p.name.startswith("."))
+    if not files:
+        raise ValueError(f"{src.name} 소스 파일이 없습니다. 스킬 패키지를 확인하세요.")
+    for path in files:
+        yield path.relative_to(src), path.read_bytes()
 
 
 def tactile_sources(view):
@@ -213,6 +240,8 @@ def offline_demo(kind="demo", photos=None, style=None, view=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("platform", choices=["project", "demo", "gallery", "prism", "catalog", "tactile", *SOURCES])
+    parser.add_argument("--preset", choices=[*PRESETS, "home", *TACTILE_VIEWS],
+                        help="project의 편집 가능한 시작 화면 (생략하면 여울과 템플릿 4종)")
     parser.add_argument("destination", type=Path, help="새 HTML 파일 또는 비어 있는 대상 디렉터리")
     parser.add_argument("--photos", type=Path, help="gallery에 넣을 mountain.jpg, city.jpg, forest.jpg가 있는 디렉터리")
     parser.add_argument("--style", choices=STYLES, type=str.lower,
@@ -220,6 +249,10 @@ def main():
     parser.add_argument("--view", choices=["modules", "gallery", "scroll"], help="tactile의 시작 화면")
     parser.add_argument("--source", action="store_true", help="tactile 시안을 수정할 수 있는 앱 폴더로 내보내기")
     args = parser.parse_args()
+    if args.preset and args.platform != "project":
+        parser.error("--preset은 project에만 쓸 수 있습니다.")
+    if args.preset in TACTILE_VIEWS and args.style not in (None, "tactile"):
+        parser.error("tactile-* 프리셋은 --style tactile만 지원합니다.")
     if args.source and args.platform != "tactile":
         parser.error("--source는 tactile에만 쓸 수 있습니다.")
     if args.photos and args.platform != "gallery":
@@ -243,7 +276,7 @@ def main():
     else:
         if dest.exists() and (not dest.is_dir() or any(dest.iterdir())):
             parser.error("이미 사용 중인 경로입니다. 새 디렉터리를 지정하세요.")
-        files = tactile_sources(args.view) if args.source else project_files(args.platform, args.style)
+        files = tactile_sources(args.view) if args.source else project_files(args.platform, args.style, args.preset)
         for name, data in list(files):
             target = dest / name
             target.parent.mkdir(parents=True, exist_ok=True)

@@ -8,7 +8,8 @@ try {
   if(positionals.length!==1||!positionals[0])throw Error('Supply one source directory');
   for(const result of auditNative(resolve(positionals[0]),values.platform)){
     const {status,platform,files,appFiles,violations,warnings}=result;
-    console.log(status.toUpperCase(),platform, 'static audit,',appFiles,'app file(s) of',files);
+    console.log(status.toUpperCase(),platform, 'static audit,',appFiles,'app file(s) of',files,
+      'components='+result.hasComponentRef,'optics='+result.hasEngineRef,'tokens='+(result.implicitTokens?'component':result.hasTokensRef));
     for(const v of violations)console.error('  -',v);
     for(const warning of warnings)console.warn('  [warn]',warning);
     if(status==='fail')process.exitCode=1;

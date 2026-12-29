@@ -3,10 +3,10 @@
 앱의 실제 배경 레이어를 입력으로 연결한다. 배경을 먼저 그리고 유리를 합성한 뒤, 제목·아이콘·접근성 이름과 이벤트는 시스템 UI에 남긴다. 화면 전체를 녹화하거나 제삼자 앱과 다른 창의 픽셀을 가져올 필요가 없다.
 
 ```sh
-# SKILL.md가 있는 디렉터리에서 필요한 플랫폼만 선택한다.
-python3 scripts/export.py android ../glass-android --style tactile
-python3 scripts/export.py apple ../glass-apple
-python3 scripts/export.py glsl ../glass-shader
+# KIT는 SKILL.md가 있는 폴더의 절대 경로다. 작업 폴더에서 필요한 플랫폼만 고른다.
+python3 "$KIT/scripts/export.py" android ./glass-android --style tactile
+python3 "$KIT/scripts/export.py" apple ./glass-apple
+python3 "$KIT/scripts/export.py" glsl ./glass-shader
 ```
 
 ## 장면과 좌표계
@@ -28,7 +28,7 @@ python3 scripts/export.py glsl ../glass-shader
 
 ## Android (Jetpack Compose 공식 키트 & Views)
 
-`python3 scripts/export.py android <dest>`는 패키지 `dev.glassomui` 아래에 4개 공식 파일을 복사한다:
+`python3 "$KIT/scripts/export.py" android <dest>`는 패키지 `dev.glassomui` 아래에 4개 공식 파일을 복사한다:
 - [GlassomTokens.java](../assets/native/android/GlassomTokens.java): `tokens.json`과 1:1 자동 동기화된 컬러·반경(`CARD = 28f`, `CARD_COMPACT = 24f`, `SHEET = 32f`, `PILL = 999f`)·여백(`TOUCH_MIN = 44f`)·광학 2단 레이어링(`FROSTED_BLUR_DP = 9.5f`, `LAYER2_OPACITY_BOOST = 22`, `LAYER2_NESTED_BOOST = 10`, `SLIDER_TRACK_DP = 6.2f`)·엘리베이션·스크림 상수.
 - [GlassOptics.java](../assets/native/android/GlassOptics.java): API 33+ 하드웨어 가속 AGSL `RuntimeShader` 광학 엔진(`draw` 4도형 + Layer 2 프로스티드 + 틴트 CTA + Prism `Role.SELECTION` 렌즈, `drawPrismSlider` 0-할당 해석적 벡터 슬라이더, `drawPrismSwitch` Prism Eclipse 탄성 크리스털 스위치, `getLastError()` 진단 포함).
 - [GlassomScene.java](../assets/native/android/GlassomScene.java): 배경 사진(`buildFromBitmap`) 또는 내장 광학 프리셋(`Preset.AZURE` · `GRAPHITE` · `CRYSTAL` · `PASTEL`)에서 `sharp` · `mist(2.35dp)` · `frosted(9.5dp)` · `illumination(5.2dp)` 4장 `BitmapShader`(`FILTER_MODE_LINEAR`)를 25ms 내에 자동 생성·바인딩하는 씬 빌더.
@@ -125,12 +125,12 @@ if (!dew) scene.drawReadabilityTint(canvas, bounds, 0, opacity, highContrast);
 
 Views에서 Tactile을 쓸 때는 마지막 `dew` 인수를 `GlassOptics.Material.TACTILE, press, wake`로 바꾼다. 입력이 없으면 두 효과 모두 `null`을 넘긴다. `GlassOptics.Ripple`의 `x`, `y`에는 판 안의 상대 좌표를 넣는다. `press.progress`는 한 번 누른 뒤 흐른 시간의 비율(0~1)이다. 이동할 때는 `wake`의 좌표를 부드럽게 갱신하고 `wake.progress`에 1에서 움직임의 세기(0~1)를 뺀 값을 넣는다. 동작을 줄일 때는 두 값 모두 1로 둔다. Tactile의 셰이더가 표면색을 계산하므로 별도의 `drawReadabilityTint` 호출은 생략한다.
 
-- **자동 정합성 검사:** Android 소스 반영 후 반드시 `node scripts/check-native.mjs <android-src-dir>`를 실행해 가짜 그라데이션·불투명 흰 시트·흰 테두리 링·44dp 미만 칩이 0건인지 확인한다.
+- **자동 정합성 검사:** Android 소스 반영 후 반드시 `node "$KIT/scripts/check-native.mjs" <android-src-dir>`를 실행해 가짜 그라데이션·불투명 흰 시트·흰 테두리 링·44dp 미만 칩이 0건인지 확인한다.
 - **`GlassomTokens.java` 토큰 이름:** 카드 반경은 `RadiusDp.CARD = 28f` / `RadiusDp.CARD_COMPACT = 24f`(모바일), 시트 `RadiusDp.SHEET = 32f`, 타이포는 `TypographySp.DISPLAY` · `TITLE` · `SUBTITLE` · `BODY` · `CAPTION` · `KPI`, 팔레트는 `Dark.*` / `Light.*`를 사용한다.
 
 ## Apple 플랫폼
 
-[SwiftUI 적용 코드](../assets/native/apple/GlassomUI.swift), [Metal 함수](../assets/native/apple/GlassomUI.metal)(`glassomUI`, `glassomSlider`, `glassomSwitch`), [공식 SwiftUI 컴포넌트 키트](../assets/native/apple/GlassomSwiftUIKit.swift)(`glassomLayerDepth`, `GlassomSwitch` 포함), 그리고 자동 동기화된 디자인 토큰 [GlassomTokens.swift](../assets/native/apple/GlassomTokens.swift)(`tokens.json` 원본)를 같은 앱 타깃에 포함한다. 반경(`GlassomTokens.Radius.card = 28`), 여백(`GlassomTokens.Spacing`), 라이트/다크 팔레트(`GlassomTokens.light` / `.dark`)와 `GlassomButton` · `GlassomChoicePill` · `GlassomSwitch` · `GlassomRow` · `GlassomMeter` · `GlassomBadge` · `GlassomPresetBackdrop`를 웹·Android와 동일하게 맞춘다. iOS 17·macOS 14 이상에서 [layerEffect](https://developer.apple.com/documentation/swiftui/view/layereffect%28_%3Amaxsampleoffset%3Aisenabled%3A%29)와 [Shader.Argument](https://developer.apple.com/documentation/swiftui/shader/argument)를 사용한다. 레이어 범위, 판의 위치와 크기, 반경, 베일, 역할, 대비, 화면 배율, `frostLevel`, `tintRgba`, `darkMode` 순서가 두 파일에서 같아야 하며, 적용 후 `node scripts/check-native.mjs <swift-src-dir>`로 정합성을 확인한다.
+[SwiftUI 적용 코드](../assets/native/apple/GlassomUI.swift), [Metal 함수](../assets/native/apple/GlassomUI.metal)(`glassomUI`, `glassomSlider`, `glassomSwitch`), [공식 SwiftUI 컴포넌트 키트](../assets/native/apple/GlassomSwiftUIKit.swift)(`glassomLayerDepth`, `GlassomSwitch` 포함), 그리고 자동 동기화된 디자인 토큰 [GlassomTokens.swift](../assets/native/apple/GlassomTokens.swift)(`tokens.json` 원본)를 같은 앱 타깃에 포함한다. 반경(`GlassomTokens.Radius.card = 28`), 여백(`GlassomTokens.Spacing`), 라이트/다크 팔레트(`GlassomTokens.light` / `.dark`)와 `GlassomButton` · `GlassomChoicePill` · `GlassomSwitch` · `GlassomRow` · `GlassomMeter` · `GlassomBadge` · `GlassomPresetBackdrop`를 웹·Android와 동일하게 맞춘다. iOS 17·macOS 14 이상에서 [layerEffect](https://developer.apple.com/documentation/swiftui/view/layereffect%28_%3Amaxsampleoffset%3Aisenabled%3A%29)와 [Shader.Argument](https://developer.apple.com/documentation/swiftui/shader/argument)를 사용한다. 레이어 범위, 판의 위치와 크기, 반경, 베일, 역할, 대비, 화면 배율, `frostLevel`, `tintRgba`, `darkMode` 순서가 두 파일에서 같아야 하며, 적용 후 `node "$KIT/scripts/check-native.mjs" <swift-src-dir>`로 정합성을 확인한다.
 
 ```swift
 import SwiftUI
@@ -174,10 +174,12 @@ SwiftUI는 `maxSampleOffset`을 계산할 때 2단 TIR 윤곽선 광도파관의
 
 앱 코드가 있는 디렉터리에서 플랫폼을 하나씩 검사한다. 키트 자체와 함께 배포된 런타임 파일만 있는 경로는 연동을 확인할 수 없다. Android와 Apple이 섞여 있으면 각 대상의 소스와 기기 기록을 분리한다.
 
+소스 검사는 앱 코드에서 공식 컴포넌트, 광학 호출, 토큰 참조를 나눠 보고한다. Compose는 `GlassomBackdrop`과 판을 그리는 컴포넌트 또는 `glassomPane`을 함께 찾는다. Views는 같은 파일에서 `GlassomScene`, `GlassOptics`, `bindTo`와 그리기 호출을 찾는다. SwiftUI의 배경 그라데이션과 버튼만으로는 광학 경로를 확인할 수 없다. `.glassomUI(...)`, `.glassomSlider(...)` 또는 `.glassomSwitch(...)`가 필요하다. 이 검사는 호출 관계나 실행 여부를 보장하지 않는다. 래퍼와 별칭을 쓴 앱은 실제 호출과 빌드 결과를 함께 확인한다.
+
 ```sh
-node /path/to/glassomui/scripts/check-native.mjs --platform android path/to/android-app
-node /path/to/glassomui/scripts/check-native.mjs --platform apple path/to/apple-app
-node /path/to/glassomui/scripts/verify-project.mjs --config project.json
+node "$KIT/scripts/check-native.mjs" --platform android path/to/android-app
+node "$KIT/scripts/check-native.mjs" --platform apple path/to/apple-app
+node "$KIT/scripts/verify-project.mjs" --config project.json
 ```
 
 [프로젝트 검증 설정](verification.md)으로 기준·후보 PNG 폴더를 비교한다. [빌드·실행과 기기 측정](measurements.md)은 같은 플랫폼, 기기, 빌드, 시나리오 식별자를 사용한다. Apple의 Metal 출력은 Apple 기기에서, GLSL의 재질은 실제 호스트 텍스처와 배경 좌표에서 별도로 확인한다.

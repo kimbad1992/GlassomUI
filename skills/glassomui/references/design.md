@@ -20,7 +20,7 @@ Prism의 해·달 스위치는 전환 중 같은 배경을 캐시해 두고 밝�
 
 임의로 CSS를 새로 작성하지 않고, `glassomui-all.css`(또는 `glassomui-tokens.css` + `glassomui.css` + `glassomui-kit.css` + `glassomui-dew.css` + `glassomui-tactile.css`)가 제공하는 아래 공식 클래스와 속성 조합으로 화면을 조립한다. 전체 실물 견본은 `export.py catalog GlassomUI-Catalog.html`에서 확인할 수 있다.
 
-[Tactile](tactile.md)은 같은 마크업에서 동작한다. 사진 타일은 `data-xg-finish="clear"`, 넓은 광학 시안은 `data-xg-finish="spectrum"`을 쓴다. 글자, 포커스 링, 아이콘과 입력 영역은 움직이는 배경 앞에 둔다.
+[Tactile](tactile.md)은 같은 마크업에서 동작한다. 작은 사진 타일은 `data-xg-finish="clear"`, 대표 사진 전체가 휘고 정지한 포인터 위치에 굴곡이 남는 넓은 판은 `data-xg-finish="spectrum"`, 목록과 조작부는 `soft`를 쓴다. 글자, 포커스 링, 아이콘과 입력 영역은 움직이는 배경 앞에 둔다.
 
 | 대상 | 공식 마크업 / 클래스 조합 | 핵심 규격 (잠금) |
 | --- | --- | --- |

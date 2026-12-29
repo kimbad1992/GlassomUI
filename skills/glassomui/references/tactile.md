@@ -6,27 +6,28 @@
 
 ## 앱에 필요한 모듈
 
-`SKILL.md`의 루트에서 다음 중 목적에 맞는 명령을 실행합니다. 앱마다 하나의 `style`을 고르고, 같은 화면에서 여러 스타일을 비교하려면 기존 루트의 `update`를 사용합니다.
+`KIT`에 `SKILL.md` 폴더의 절대 경로를 지정하고 작업 폴더에서 목적에 맞는 명령을 실행합니다. 앱마다 하나의 `style`을 고르고, 같은 화면에서 여러 스타일을 비교하려면 기존 루트의 `update`를 사용합니다.
 
 | 목적 | 명령 | 포함하는 것 |
 | --- | --- | --- |
-| 새 웹 앱 | `python3 scripts/export.py project ../app --style tactile` | 여울, 템플릿 4개, 웹 키트 |
-| 기존 웹 앱 | `python3 scripts/export.py web ../kit --style tactile` | [렌더러](../assets/web/glassomui.js), [Tactile 스타일](../assets/web/glassomui-tactile.css), 통합 CSS, 아이콘, ES 모듈과 타입 |
-| Compose·Views | `python3 scripts/export.py android ../android-kit --style tactile` | [광학 엔진](../assets/native/android/GlassOptics.java), 장면, 토큰, [Compose 부품](../assets/native/android/GlassomComposeKit.kt) |
-| 3D 갤러리와 스크롤 소스 | `python3 scripts/export.py tactile ../study --source --view gallery` | `index.html`, `glass/`, 글꼴, 사진, 영상, 시안 전용 렌더러와 조작 코드 |
+| 새 웹 앱 | `python3 "$KIT/scripts/export.py" project ./app --style tactile` | 여울, 템플릿 4개, 웹 키트 |
+| 기존 웹 앱 | `python3 "$KIT/scripts/export.py" web ./kit --style tactile` | [렌더러](../assets/web/glassomui.js), [Tactile 스타일](../assets/web/glassomui-tactile.css), 통합 CSS, 아이콘, ES 모듈과 타입 |
+| Compose·Views | `python3 "$KIT/scripts/export.py" android ./android-kit --style tactile` | [광학 엔진](../assets/native/android/GlassOptics.java), 장면, 토큰, [Compose 부품](../assets/native/android/GlassomComposeKit.kt) |
+| 시연 그대로 시작 | `python3 "$KIT/scripts/export.py" project wave --preset tactile-wave` | 같은 구성에서 `tactile-gallery`, `tactile-scroll`로 첫 화면 선택 |
+| 3D 갤러리와 스크롤 소스 | `python3 "$KIT/scripts/export.py" tactile ./study --source --view gallery` | `index.html`, `glass/`, 글꼴, 사진, 영상, 시안 전용 렌더러와 조작 코드 |
 
 웹 앱에는 `glassomui-all.css`와 `glassomui.js`를 연결합니다. 프레임워크를 쓰면 [ES 모듈](web.md#유리-스타일-고르기)로 가져옵니다. 이미 `style`을 명시한 앱에서는 그 값을 바꾸거나 설정 UI로 전환해야 합니다. 앱의 요청값은 `ui.requestedStyle`, 실제 결과는 `ui.style`, `ui.engine`, `root.dataset.xgRender`로 확인합니다.
 
 ## 오프라인에서 열기
 
-`SKILL.md`가 있는 폴더에서 실행합니다. 파일마다 아직 쓰지 않은 출력 경로를 지정하세요. Tactile 시안은 사진과 영상, 아이콘, 글꼴, 스크립트를 하나의 HTML에 담습니다.
+작업 폴더에서 실행합니다. 파일마다 아직 쓰지 않은 출력 경로를 지정하세요. Tactile 시안은 사진과 영상, 아이콘, 글꼴, 스크립트를 하나의 HTML에 담습니다.
 
 ```sh
-python3 scripts/export.py tactile ../GlassomUI-Tactile.html
-python3 scripts/export.py tactile ../GlassomUI-Gallery.html --view gallery
-python3 scripts/export.py tactile ../GlassomUI-Scroll.html --view scroll
-python3 scripts/export.py catalog ../Tactile-Catalog.html --style tactile
-python3 scripts/export.py demo ../Tactile-Demo.html --style tactile
+python3 "$KIT/scripts/export.py" tactile ./GlassomUI-Tactile.html
+python3 "$KIT/scripts/export.py" tactile ./GlassomUI-Gallery.html --view gallery
+python3 "$KIT/scripts/export.py" tactile ./GlassomUI-Scroll.html --view scroll
+python3 "$KIT/scripts/export.py" catalog ./Tactile-Catalog.html --style tactile
+python3 "$KIT/scripts/export.py" demo ./Tactile-Demo.html --style tactile
 ```
 
 - **모듈**에서 마감, 불투명도, 대비와 포인터 반응을 바꿉니다. 투과율 수치는 설정한 불투명도를 100에서 뺀 예시 값입니다. 그래프는 현재 값을 끝점으로 쓰는 예시 곡선입니다.
@@ -35,7 +36,7 @@ python3 scripts/export.py demo ../Tactile-Demo.html --style tactile
 
 ## 편집용 갤러리 띄우기
 
-같은 출처에서 사진과 영상을 디코딩하도록 `python3 -m http.server 8000 --bind 127.0.0.1 --directory ../study`로 편집용 폴더만 서빙하고 [시안](http://127.0.0.1:8000/)을 엽니다. 서버 없이 파일을 바로 열려면 단일 HTML을 사용합니다.
+같은 출처에서 사진과 영상을 디코딩하도록 `python3 -m http.server 8000 --bind 127.0.0.1 --directory ./study`로 편집용 폴더만 서빙하고 [시안](http://127.0.0.1:8000/)을 엽니다. 서버 없이 파일을 바로 열려면 단일 HTML을 사용합니다.
 
 - [tactile.js](../assets/tactile/tactile.js)의 `studies`가 제목과 이미지 순서를, `drawPhoto`가 크롭을 정합니다. `atlas.webp`는 3×3 패널이고 `wallpapers/`에는 나머지 세 사진이 들어 있습니다.
 - `index.html`의 `#film`은 `data-src="afterglow.webm"`을 필요할 때만 읽습니다. 소유한 영상을 같은 폴더에 놓고 파일명을 바꾸거나 화면의 **영상 열기**를 씁니다. 브라우저 디코더, 자동 재생과 교차 출처 정책이 적용됩니다.
@@ -85,10 +86,10 @@ python3 scripts/export.py demo ../Tactile-Demo.html --style tactile
 | `data-xg-finish` | 쓰임 |
 | --- | --- |
 | `soft` 또는 생략 | 목록과 조작부. 평소에는 중앙이 평평하고 가장자리에 반사가 맺힙니다. |
-| `spectrum` | 넓은 강조 판. 포인터 위치에 따라 판 전체의 굴곡과 색 분산이 바뀝니다. |
-| `clear` | 사진 타일. 투명한 곡면과 좁은 반사광으로 사진에 색이 번지는 범위를 줄입니다. |
+| `spectrum` | 대표 사진을 포함한 넓은 강조 판. 포인터를 멈춘 자리에도 굴곡이 남고 판을 벗어나면 복원됩니다. |
+| `clear` | 작은 사진 타일. 투명한 곡면과 좁은 반사광으로 사진에 색이 번지는 범위를 줄입니다. |
 
-판의 형태는 [공식 카탈로그](design.md)의 카드, 스쿼클, 캡슐, 원형을 그대로 씁니다. 배경은 `background`로 넘긴 사진, 캔버스 또는 그리기 함수에서 읽습니다. 사진을 넘기면 라이트 모드에서 유리 밖 원본 색을 유지합니다. 일반 DOM을 캡처하지 않습니다. 웹의 [광학 계산](optics.md#tactile에서-물결이-퍼지는-방식)은 판마다 마지막 누르기 위치와 부드럽게 보간한 포인터 위치 및 속도만 사용합니다.
+판의 형태는 [공식 카탈로그](design.md)의 카드, 스쿼클, 캡슐, 원형을 그대로 씁니다. 배경은 `background`로 넘긴 사진, 캔버스 또는 그리기 함수에서 읽습니다. 사진을 넘기면 라이트 모드에서 유리 밖 원본 색을 유지합니다. 일반 DOM을 캡처하지 않습니다. [실제 사진과 필터 연결](web.md#실제-사진과-필터-연결)에서 기존 앱의 장면을 전달하는 방법을 확인하세요. 웹의 [광학 계산](optics.md#tactile에서-물결이-퍼지는-방식)은 판마다 마지막 누르기 위치와 부드럽게 보간한 포인터 위치 및 속도만 사용합니다.
 
 WebGL 2에서는 위치에 따라 굴절이 움직입니다. Canvas 2D는 고정 굴절과 반사를 그립니다. 물결을 끄려면 `ui.update({motion: false})`를 사용합니다. 동작 줄이기나 고대비에서는 파동을 멈추며 강제 색상과 투명도 줄이기에서는 단색 표면을 사용합니다. 그 상태에서도 사진 선택과 키보드 조작은 가능합니다. WebGL 2가 없거나 동작을 줄인 환경에서는 `local: true, motion: false`로 사진 12장을 표시합니다. 영상 형식을 지원하지 않으면 사진으로 대체합니다.
 
@@ -117,10 +118,11 @@ WebGL 2에서는 위치에 따라 굴절이 움직입니다. Canvas 2D는 고정
 [테스트 환경](verification.md#준비)에 Playwright, Chromium과 pngjs를 설치합니다. 스킬 폴더 안에 공용 검사와 시안 전용 검사가 모두 있습니다. 단일 HTML이나 편집용 폴더를 인수로 전달합니다. `CHROMIUM_PATH`를 지정하면 해당 브라우저를 GPU 사용 옵션으로 실행합니다. 실제 경로는 출력되는 렌더러 이름으로 확인합니다.
 
 ```sh
-node scripts/check.mjs
-node scripts/check-tactile.mjs ../GlassomUI-Tactile.html --measure
-node scripts/check-tactile.mjs ../study
-node scripts/check-styles.mjs ../style-results --examples
+node "$KIT/scripts/check.mjs"
+node "$KIT/scripts/check-tactile.mjs" ./GlassomUI-Tactile.html --measure
+node "$KIT/scripts/check-tactile.mjs" ./study
+node "$KIT/scripts/check-tactile.mjs" ./study --gallery-only
+node "$KIT/scripts/check-styles.mjs" ./style-results --examples
 ```
 
 검사는 1280×800, 393×851, 320×680에서 모듈, 설정, 아이콘, 사진 선택, 강제 색상 및 대체 렌더링을 확인합니다. 스크롤 탭에서는 속도 전환, 직접 조작 시 정지, 끝에서 다시 재생, 맨 위로 복귀를 확인합니다. 공용 렌더러 검사는 클릭 80ms와 240ms 후 줄무늬가 굴절되는 위치를 비교합니다. 여섯 구역에서 포인터 위치에 따른 굴절 변화를 확인하고, 일정한 속도로 움직일 때 밝기가 튀거나 판 밖으로 나간 뒤 잔상이 남는지도 검사합니다.

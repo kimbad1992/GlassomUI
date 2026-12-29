@@ -60,14 +60,32 @@ await exportTo('templates',app);
 await exportTo('web',join(app,'glass'));
 for(const [name,actions] of Object.entries(templates)){
   const target=join(app,name+'.html');
-  const ui=await run(process.execPath,[script('check-ui.mjs'),target],{cwd:dir});
-  assert.match(ui.stdout,/desktop/);assert.match(ui.stdout,/mobile/);
-  const checks=await verify(name,{...host,target,scenario:name,actions},'unverified');
+  const sheet=name==='settings-sheet';
+  const ui=await run(process.execPath,[script('check-ui.mjs'),target],{cwd:dir}).catch(error=>error);
+  if(sheet){
+    assert.equal(ui.code,2);
+    assert.match(ui.stderr,/UNVERIFIED/);
+  }else{
+    assert.match(ui.stdout,/desktop/);assert.match(ui.stdout,/mobile/);
+  }
+  const roots=sheet?[{...host.roots[0],panes:['#sheet']}]:host.roots;
+  const checks=await verify(name,{...host,target,scenario:name,roots,actions},'unverified');
   assert.equal(checks.project.status,'pass');
   assert.equal(checks.accessibility.status,'pass');
   if(name==='settings-sheet')assert.equal(checks.accessibility.actions[2].disabled,true);
   assert.match(checks.pixels.reason,/Stable candidate/);
 }
+
+const original=join(app,'before.html');
+writeFileSync(original,'<!doctype html><button onclick="this.textContent=\'Saved\'">Save</button>');
+const beforeConfig={...host,mode:'before',target:original,ready:'button',roots:undefined,
+  actions:[click('button',{target:'button',text:'Saved'})]};
+const previous=await verify('before',beforeConfig,'unverified');
+assert.equal(previous.original.status,'pass');
+assert.equal(previous.pixels.status,'unverified');
+assert.ok(readFileSync(join(dir,'before/original/state-1.png')).length);
+const invalidBefore=await verify('before-broken',{...beforeConfig,actions:[click('button',{target:'button',text:'Save'})]},'fail');
+assert.equal(invalidBefore.original.status,'fail');
 
 const fixture=`<!doctype html><meta charset="utf-8">
 <link rel="stylesheet" href="./glass/glassomui-all.css">
@@ -94,6 +112,12 @@ const drag={type:'drag',target:{role:'button',name:'이동'},delta:[108,0],steps
   motion:{pane:'main article',foreground:'main strong'}};
 const test={...host,ready:'aside[data-xg-root]',target:path,roots,scenario:'two roots',
   actions:[drag,{type:'scroll',target:'aside section',dy:16}]};
+const quick=async(...args)=>run(process.execPath,[script('check-ui.mjs'),path,...args],{cwd:dir}).catch(error=>error);
+assert.match((await quick('--expect-pane','main article','--live')).stdout,/desktop/);
+assert.equal((await quick('--expect-pane','main strong')).code,1);
+assert.equal((await quick('--expect-pane','article')).code,1);
+const unrelated=await verify('unrelated',{...test,roots:[{...roots[0],panes:['aside article']},roots[1]]},'fail');
+assert.match(unrelated.project.reason,/top-level glass pane/);
 const checks=await verify('multiple',{...test,baseline:'multiple/visual'},'unverified');
 assert.equal(checks.pixels.status,'unverified');
 assert.equal(checks.project.status,'pass');

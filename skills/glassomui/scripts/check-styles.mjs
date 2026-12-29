@@ -206,28 +206,100 @@ async function template(name,style,baseline=false){
     assert.equal(await p.locator('#app').getAttribute('data-xg-style'),style);
     assert.equal(await p.locator('#app').getAttribute('data-xg-engine'),'webgl2');
   }else await load(p,path,style);
+  if(!baseline){
+    await p.setViewportSize({width:320,height:680});
+    if(name==='settings-sheet')await p.locator('#open-sheet').click();
+    if(name==='list-filter'){
+      await p.locator('#add-form input').fill('긴 항목 '+'W'.repeat(70));
+      await p.locator('#add-form input').press('Enter');
+    }
+    await settle(p);
+    const issues=await p.evaluate(()=>[...document.querySelectorAll('html,.xg-card,.xg-row,button,.xg-input-pill,dialog,header')]
+      .filter(el=>el.clientWidth>0&&el.scrollWidth>el.clientWidth+2).map(el=>[el.id||el.tagName,el.scrollWidth-el.clientWidth]));
+    assert.deepEqual(issues,[],name+' overflow at 320px');
+    write(style+'-'+name+'-320.png',await p.screenshot());
+    await p.setViewportSize(desktop);
+    await p.reload();
+    await p.waitForSelector('#app[data-xg-root]');
+  }
   const frames=[];
   const capture=async()=>{await settle(p);frames.push(await p.screenshot())};
   await capture();
   if(name==='list-filter'){
     const input=p.locator('#add-form input');
+    assert.equal(await p.locator('#remaining').innerText(),'2건 남음');
+    assert.match(await p.locator('#progress').innerText(),/33%/);
+    await input.focus();
+    if(!baseline)assert.ok(await input.evaluate(el=>el.getBoundingClientRect().height>=44&&
+      getComputedStyle(el.parentNode).outlineStyle!=='none'));
+    await input.fill('   ');
+    await input.press('Enter');
+    assert.equal(await p.locator('#item-list .xg-row').count(),3);
     await input.fill('유리 테스트');
     await input.press('Enter');
     assert.equal(await p.locator('#item-list .xg-row').count(),4);
     await p.locator('.xg-segment button').last().click();
     assert.equal(await p.locator('.xg-segment button').last().getAttribute('aria-pressed'),'true');
+    const rows=p.locator('#item-list .xg-row:visible');
+    assert.equal(await rows.count(),1);
+    assert.match(await p.locator('#progress').innerText(),/25%/);
+    await rows.first().press('Space');
+    assert.equal(await rows.count(),0);
+    assert.ok(await p.locator('#empty').isVisible());
+    assert.equal(await p.locator('#remaining').innerText(),'4건 남음');
+    await p.locator('.xg-segment button').nth(1).click();
+    assert.equal(await rows.count(),4);
+    await rows.last().click();
+    assert.equal(await rows.count(),3);
+    assert.equal(await p.locator('#remaining').innerText(),'3건 남음');
   }else if(name==='settings-sheet'){
     await p.locator('#open-sheet').click();
     await p.locator('#sheet').waitFor({state:'visible'});
     await capture();
+    if(!baseline){
+      const motion=p.locator('#sw-motion'),contrast=p.locator('#sw-contrast');
+      assert.ok(await motion.isDisabled());
+      assert.equal(await motion.getAttribute('aria-checked'),'false');
+      await p.emulateMedia({reducedMotion:'no-preference',contrast:'more'});
+      await p.waitForSelector('#app[data-xg-contrast=more][data-xg-motion=on]');
+      assert.ok(await contrast.isDisabled());
+      assert.equal(await contrast.getAttribute('aria-checked'),'true');
+      assert.equal(await motion.getAttribute('aria-checked'),'true');
+      await motion.click();
+      await p.emulateMedia({reducedMotion:'reduce',contrast:'no-preference'});
+      await p.waitForSelector('#app[data-xg-contrast=normal][data-xg-motion=off]');
+      await p.emulateMedia({reducedMotion:'no-preference'});
+      await p.waitForSelector('#sw-motion:enabled');
+      assert.equal(await motion.getAttribute('aria-checked'),'false','User preference must survive the system override');
+      await p.emulateMedia({reducedMotion:'reduce'});
+    }
     await p.locator('#sw-contrast').click();
     assert.equal(await p.locator('#sw-contrast').getAttribute('aria-checked'),'true');
   }else{
     const input=p.locator('input[type="range"]');
     await input.press('ArrowRight');
     assert.equal(await input.inputValue(),'23');
-    if(name==='dashboard')await p.locator('[role="switch"]').first().click();
-    else await p.locator('#theme-btn').click();
+    if(name==='dashboard'){
+      await p.locator('[role="switch"]').first().click();
+      await p.locator('#details').click();
+      assert.ok(await p.locator('#summary').isVisible());
+      await p.keyboard.press('Escape');
+      await p.locator('[aria-controls=activity]').click();
+      assert.ok(!await p.locator('#home').isVisible());
+      assert.match(await p.locator('#log').innerText(),/자동 스케줄 꺼짐/);
+      await p.locator('[aria-controls=settings]').click();
+      await p.locator('#light').click();
+      assert.equal(await p.locator('#app').getAttribute('data-xg-theme'),'light');
+      await p.locator('[aria-controls=home]').click();
+      assert.ok(await p.locator('#home').isVisible());
+    }else{
+      await p.locator('#theme-btn').click();
+      await settle(p);
+      const before=await p.screenshot();
+      await p.locator('#background-btn').click();
+      await settle(p);
+      assert.ok(compare(before,await p.screenshot()).pixels>1000,'Background did not change');
+    }
   }
   await capture();
   await p.close();
@@ -289,10 +361,22 @@ try {
     if(values.examples)for(const name of ['demo','catalog','gallery']){
       const page=await tab();
       await load(page,style+'/'+name,style);
+      if(name==='demo'||name==='catalog'){
+        const control=page.locator(name==='demo'?'#contrast':'#cat-contrast');
+        await page.emulateMedia({contrast:'more'});
+        await page.waitForSelector('[data-xg-contrast=more]');
+        assert.ok(await control.isDisabled());
+        assert.equal(await control.getAttribute('aria-checked'),'true');
+        await page.emulateMedia({contrast:'no-preference'});
+        await page.waitForSelector('[data-xg-contrast=normal]');
+        assert.ok(await control.isEnabled());
+        assert.equal(await control.getAttribute('aria-checked'),'false');
+      }
       if(name==='demo'){
         await page.locator('#settings').click();
         await page.locator('[data-style='+(style==='prism'?'tactile':'prism')+']').click();
         await page.locator('#reset').click();
+        assert.equal(await page.locator('#glass').inputValue(),'22');
         assert.equal(await page.locator('#app').getAttribute('data-xg-style'),style);
         assert.equal(await page.locator('#app').getAttribute('data-xg-requested-style'),style);
         if(style==='dew'){

@@ -11,10 +11,11 @@
 새 테스트 폴더에서 시작하는 예시다. `/path/to/glassomui`를 `SKILL.md`가 있는 폴더로 바꾼다. Windows에서 필요하면 `python3`을 `python`으로 바꾼다.
 
 ```sh
+KIT="/path/to/glassomui"
 npm install --no-save --package-lock=false playwright pngjs
 npx playwright install chromium
-python3 /path/to/glassomui/scripts/export.py project app --style prism
-node /path/to/glassomui/scripts/check-ui.mjs app/starter-minimal.html --style prism
+python3 "$KIT/scripts/export.py" project app --style prism
+node "$KIT/scripts/check-ui.mjs" app/starter-minimal.html --style prism
 ```
 
 ## 스타일과 내보내기 검사
@@ -22,16 +23,44 @@ node /path/to/glassomui/scripts/check-ui.mjs app/starter-minimal.html --style pr
 스킬만 설치한 환경에서 아래 명령을 실행한다. 출력은 새 폴더에 남긴다. WebGL 2가 제공되는 Chromium에서 가속 경로를 확인하고 별도 페이지에서 강제로 Canvas 2D와 강제 색상 경로를 확인한다.
 
 ```sh
-node /path/to/glassomui/scripts/check-styles.mjs reports --examples --measure
-python3 /path/to/glassomui/scripts/export.py tactile gallery.html --view gallery
-node /path/to/glassomui/scripts/check-tactile.mjs gallery.html --measure
+node "$KIT/scripts/check-presets.mjs" scenes
+node "$KIT/scripts/check-styles.mjs" reports --examples --measure
+python3 "$KIT/scripts/export.py" tactile gallery.html --view gallery
+node "$KIT/scripts/check-tactile.mjs" gallery.html --measure
 ```
 
+- `check-presets.mjs`는 ‘우리 집’의 독립 HTML과 편집본을 별도로 생성한다. Chromium에서 390×844와 1280×800, DPR 1, 동작 줄이기, WebGL 2로 초기 사진, Pretendard, 테마, 불투명도와 실제 스타일을 확인하고 모든 RGBA 픽셀을 대조한다. 편집본은 다시 열어 안정성도 확인한다. `--reference /path/to/trusted/glassomui`를 주면 해당 키트의 내보내기 스크립트를 실행해 비교용 HTML을 만든다. 신뢰하는 버전만 고른다. 같은 키트끼리의 일치는 내보내기 경로의 일관성만 보여 준다. 동작과 이전 버전의 보존은 별도로 검증한다.
 - `check-styles.mjs`는 기본 앱과 세 스타일의 새 프로젝트, 템플릿, 기존 ES 모듈 호스트, 독립적인 두 루트, 판 중첩, 입력, 모드 전환, 복원과 정리를 검사한다. Android 기본값은 내보낸 소스에서 확인하므로 기기 실행 증거는 별도로 확보한다. `--examples`는 데모·카탈로그·STILL까지 검사한다.
 - 기존 버전의 스킬 사본이 있으면 `--reference /path/to/v4.1.0/glassomui`로 같은 HTML의 Prism·Dew 화면을 비교한다. 비교할 번들은 `reference`에 내보내고 실패 시 양쪽 PNG를 보관한다.
 - `--measure`의 포인터 이동과 시안별 rAF 간격은 프레임 진단용이다. 물리 입력 지연과 표시 주사율은 [별도로 측정](measurements.md)한다.
 - `check-ui.mjs <경로> --style tactile`은 모든 루트의 요청값과 결과가 Tactile이어야 통과한다. 여러 스타일을 섞은 앱은 아래 설정처럼 루트별로 지정한다. 후속 전환은 `expect`로 해당 루트의 `data-xg-style`과 컨트롤 상태를 확인한다.
 - 번들 검사는 스킬의 공식 파일이나 `--style`로 만든 세 가지 기본값만 인식한다. 같은 페이지에 다른 버전의 렌더러를 중복으로 넣지 않는다. 최종 빌드에서 파일이 합쳐지거나 압축되면 실제 출력의 해시를 지정한다.
+
+### 판과 동작 확인
+
+```sh
+python3 "$KIT/scripts/export.py" project wave --preset tactile-wave
+node "$KIT/scripts/check-ui.mjs" wave/index.html --style tactile --live --expect-pane '#wave[data-xg-finish="spectrum"]'
+```
+
+3D 벽은 기본 캔버스를 숨기고 별도 장면을 그린다. 일반 검사는 이 화면을 미검증으로 분류한다. `node "$KIT/scripts/check-tactile.mjs" wall --gallery-only`로 영상 변화, 사진·영상 굴절, 드래그, 터치와 대체 경로를 확인한다. WebGL 2가 없어 3D 검사를 건너뛰면 종료 코드는 2다.
+
+기본 검사는 동작 줄이기 상태다. `--live`는 일반 모션 설정으로 실행해 활성 상태와 Tactile의 WebGL 2 경로를 확인한다. `--expect-pane`을 여러 번 지정할 수 있다. 각 선택자는 화면에 보이는 최상위 판 하나를 가리켜야 한다. 이 검사는 DOM과 렌더러 상태를 읽으므로 실제 픽셀이나 포인터 반응은 별도로 검사한다. 선택한 판이 누락되면 1, 오류 없이 빈 루트·닫힌 시트만 있거나 단색 대체 상태이면 2다. 시트를 열거나 화면을 스크롤해야 보이는 판은 아래 `roots[].panes`에 넣는다. 각 선택자가 조작 전후 중 적어도 한 상태에서 해당 루트에 보여야 한다. 강제 색상 모드에서는 단색 대체 동작을 평가한다.
+
+## 처음 도입할 때
+
+GlassomUI가 아직 없는 웹 화면은 `"mode": "before"`로 기록한다. 아래 예시의 이름과 기대값을 실제 앱에 맞추고 `node "$KIT/scripts/verify-project.mjs" --config before.json`을 실행한다.
+
+```json
+{
+  "platform": "web", "mode": "before", "target": "old-app/index.html", "ready": "#save",
+  "build": "before-1", "device": "desktop-chromium", "scenario": "save",
+  "actions": [{"type": "click", "target": "#save", "expect": {"target": "#status", "text": "저장됨"}}],
+  "output": "reports/before"
+}
+```
+
+`original/state-*.png`와 `original/scenario.json`을 보관한다. 이 모드는 루트, 엔진, 유리 에셋을 요구하지 않는다. 동작 확인은 `checks.original`에 기록하고 픽셀 회귀는 미검증으로 둔다. 적용 후에는 `mode`를 지우고 `roots`, 새 `build`와 `output`을 지정해 같은 동작을 실행한다. 원래 화면과 새 화면의 의도한 차이, 텍스트·입력·레이아웃 보존을 검토한다. 이후 회귀 검사는 검토한 적용본의 `visual/`을 기준으로 한다.
 
 ## 웹 설정 예시
 
@@ -45,7 +74,7 @@ node /path/to/glassomui/scripts/check-tactile.mjs gallery.html --measure
   "scenario": "starter-theme",
   "target": "app/starter-minimal.html",
   "ready": "#app[data-xg-root]",
-  "roots": [{ "selector": "#app", "style": "prism", "engine": "webgl2" }],
+  "roots": [{ "selector": "#app", "style": "prism", "engine": "webgl2", "panes": ["#app article"] }],
   "actions": [{
     "type": "click",
     "target": { "role": "button", "name": "테마 전환" },
@@ -56,7 +85,7 @@ node /path/to/glassomui/scripts/check-tactile.mjs gallery.html --measure
 ```
 
 ```sh
-node /path/to/glassomui/scripts/verify-project.mjs --config project.json
+node "$KIT/scripts/verify-project.mjs" --config project.json
 ```
 
 1. `summary.txt`와 `report.json`에서 `project`, `accessibility`, `pixels`와 `motion`을 각각 확인한다. 처음에는 기준이 없어서 `pixels`가 미검증이다. 위 예제는 카드를 옮기지 않으므로 `motion`도 미검증이다.
@@ -79,7 +108,7 @@ node /path/to/glassomui/scripts/verify-project.mjs --config project.json
 
 `click`, `press`, `range`는 조작 전에는 거짓이고 조작 후에도 유지되는 `expect`가 필요하다. 한 번에 `visible`, `text`, `attribute`와 `equals`의 조합, `value` 중 한 조건만 고른다. 슬라이더는 앱에서 바뀐 출력이나 `aria-valuetext`를 확인한다. `scroll`에는 실제 스크롤되는 요소와 수직 거리 `dy`를 쓴다. `drag`는 기본 12단계로 이동한 뒤 역방향으로 돌아온다. `reverse: false`이면 이동한 위치에서 손을 뗀다.
 
-홈랩은 `python3 /path/to/glassomui/scripts/export.py prism home.html`로 만든다. 작은 화면에서 수평 여유가 적으면 `delta`를 세로 이동으로 바꾼다.
+홈랩은 `python3 "$KIT/scripts/export.py" prism home.html`로 만든다. 작은 화면에서 수평 여유가 적으면 `delta`를 세로 이동으로 바꾼다.
 
 ```json
 {
@@ -156,7 +185,7 @@ node /path/to/glassomui/scripts/verify-project.mjs --config project.json
 번들러가 파일을 합치거나 변환한 경우 검토한 빌드 산출물의 해시를 `assets.js`와 `assets.css`에 각각 문자열 배열로 지정한다. UTF-8 텍스트의 줄 끝을 LF로 통일하고 양 끝 공백을 제거한 SHA-256 소문자 64자리 값이다. 각 항목은 로드된 파일과 대응해야 한다. 비활성 스타일과 인쇄 전용 스타일을 구분한다. 검증 실패를 없애기 위해 현재 응답의 값을 그대로 승인하지 않는다.
 
 ```sh
-node scripts/verify-project.mjs --assets dist/app.js dist/app.css
+node "$KIT/scripts/verify-project.mjs" --assets dist/app.js dist/app.css
 ```
 
 출력된 `assets` 항목을 프로젝트 검증 설정에 복사한다. 실제로 불러올 파일이 여러 개라면 명령에 공백으로 구분해 함께 적는다. 예를 들어 지연 로드하는 패널을 포함한 경우 패널을 여는 동작까지 설정한다. 이 명령은 선택한 파일을 읽고 JSON을 출력하며 설정이나 기준 화면을 수정하지 않는다.

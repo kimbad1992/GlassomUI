@@ -17,13 +17,13 @@
   </header>
 
   <nav class="xg-nav" data-xg-float="pill" data-xg-tabs aria-label="주 메뉴">
-    <button type="button" aria-current="page">홈</button>
-    <button type="button">활동</button>
-    <button type="button">설정</button>
+    <button type="button" aria-controls="home" aria-current="page">홈</button>
+    <button type="button" aria-controls="activity">활동</button>
+    <button type="button" aria-controls="settings">설정</button>
   </nav>
 
   <main class="xg-container">
-    <section class="xg-page xg-grid">
+    <section id="home" class="xg-page xg-grid">
       <div class="xg-stack">
         <div class="xg-hero" data-xg-pane="pill">
           <span class="xg-status-badge" aria-hidden="true">✓</span>
@@ -31,22 +31,22 @@
             <h2>모두 정상</h2>
             <p>서비스 12개 · 정상 운영 중</p>
           </div>
-          <button type="button" class="xg-btn" data-xg-action>상세 보기</button>
+          <button type="button" class="xg-btn" id="details" data-xg-action>상세 보기</button>
         </div>
 
         <h2 class="xg-section-title">빠른 제어</h2>
         <div class="xg-quick-grid">
           <button type="button" class="xg-quick-btn" aria-pressed="true">
             <span class="xg-quick-tile" data-xg-pane="circle" data-xg-action>☀</span>
-            조명<small>켜짐</small>
+            <span class="name">조명</span><small>켜짐</small>
           </button>
           <button type="button" class="xg-quick-btn" aria-pressed="false">
             <span class="xg-quick-tile" data-xg-pane="circle" data-xg-action>❄</span>
-            공조<small>꺼짐</small>
+            <span class="name">공조</span><small>꺼짐</small>
           </button>
           <button type="button" class="xg-quick-btn" aria-pressed="false">
             <span class="xg-quick-tile" data-xg-pane="circle" data-xg-action>⚡</span>
-            절전<small>꺼짐</small>
+            <span class="name">절전</span><small>꺼짐</small>
           </button>
         </div>
 
@@ -91,19 +91,62 @@
         </div>
       </div>
     </section>
+    <section class="xg-page" id="activity" hidden>
+      <article class="xg-card xg-stack" data-xg-pane>
+        <h2>최근 활동</h2>
+        <ol id="log" aria-live="polite"><li>서비스 12개 상태 확인 완료</li></ol>
+      </article>
+    </section>
+    <section class="xg-page" id="settings" hidden>
+      <article class="xg-card xg-stack" data-xg-pane>
+        <h2>화면 설정</h2>
+        <div class="xg-row">
+          <span id="light-label">밝은 테마</span>
+          <button type="button" role="switch" aria-checked="false" data-xg-switch aria-labelledby="light-label" id="light"></button>
+        </div>
+      </article>
+    </section>
   </main>
+  <dialog id="summary" class="xg-sheet" data-xg-float aria-labelledby="summary-title">
+    <div class="xg-sheet-head">
+      <h2 id="summary-title">서비스 상태</h2>
+      <button type="button" class="xg-btn" data-xg-action id="close">닫기</button>
+    </div>
+    <div class="xg-sheet-body xg-stack">
+      <p>조명 6개 · 냉난방 2개 · 센서 4개</p>
+      <p>정상 12개 · 점검 필요 0개</p>
+    </div>
+  </dialog>
 </div>
 <script>
   window.addEventListener('DOMContentLoaded', () => {
     let theme = 'dark';
     const root = document.getElementById('app');
     const ui = GlassomUI.mount(root, {theme, opacity: 22, background: 'azure'});
-    document.getElementById('theme-btn').onclick = e => {
+    const summary = document.getElementById('summary');
+    document.getElementById('details').onclick = () => { summary.showModal(); ui.refresh(); };
+    document.getElementById('close').onclick = () => summary.close();
+    summary.onclose = () => ui.refresh();
+    function log(message) {
+      const entry = document.createElement('li');
+      entry.textContent = message;
+      document.getElementById('log').prepend(entry);
+    }
+    const light = document.getElementById('light');
+    light.onclick = document.getElementById('theme-btn').onclick = e => {
       theme = theme === 'dark' ? 'light' : 'dark';
+      light.setAttribute('aria-checked', String(theme === 'light'));
+      log(theme === 'light' ? '밝은 테마 사용' : '어두운 테마 사용');
       ui.transition({theme}, e.currentTarget);
     };
     root.querySelectorAll('.xg-nav button').forEach(btn => {
       btn.onclick = () => {
+        for (const panel of root.querySelectorAll('main > section')) {
+          panel.hidden = panel.id !== btn.getAttribute('aria-controls');
+        }
+        root.querySelector('h1').textContent = btn.textContent === '홈' ? '대시보드' : btn.textContent;
+        window.scrollTo({top: 0, behavior: 'instant'});
+        ui.refresh();
         root.querySelectorAll('.xg-nav button').forEach(b => b === btn ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
       };
     });
@@ -112,11 +155,16 @@
         const on = btn.getAttribute('aria-pressed') !== 'true';
         btn.setAttribute('aria-pressed', String(on));
         btn.querySelector('small').textContent = on ? '켜짐' : '꺼짐';
+        log(btn.querySelector('.name').textContent + ' ' + btn.querySelector('small').textContent);
         ui.refresh();
       };
     });
-    root.querySelectorAll('[data-xg-switch]').forEach(sw => {
-      sw.onclick = () => sw.setAttribute('aria-checked', String(sw.getAttribute('aria-checked') !== 'true'));
+    root.querySelectorAll('#home [data-xg-switch]').forEach(sw => {
+      sw.onclick = () => {
+        const on = sw.getAttribute('aria-checked') !== 'true';
+        sw.setAttribute('aria-checked', String(on));
+        log(document.getElementById(sw.getAttribute('aria-labelledby')).textContent + (on ? ' 켜짐' : ' 꺼짐'));
+      };
     });
   });
 </script>

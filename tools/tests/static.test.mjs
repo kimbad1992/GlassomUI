@@ -108,17 +108,42 @@ test('audits mixed platforms separately and rejects runtime-only and import-only
   write('App.swift','/* Button().glassomUI(GlassomTokens.spacing) */\nimport GlassomUI');
   assert.ok(auditNative(dir).every(r=>!r.hasEngineRef&&!r.hasTokensRef));
   write('App.kt','fun App() { GlassomCard { Text(GlassomTokens.palette) } }');
+  assert.equal(exec('--platform','android',dir).status,1);
+  write('App.kt','fun App() { GlassomBackdrop { GlassomCard { Text("Hello") } } }');
   assert.equal(exec('--platform','android',dir).status,0);
+  write('App.swift','GlassomPresetBackdrop()\nGlassomCard { GlassomButton("OK") {} }\nlet palette = GlassomTokens.spacing');
+  const [gradient]=auditNative(dir,'apple');
+  assert.equal(gradient.hasComponentRef,true);
+  assert.equal(gradient.hasEngineRef,false);
   assert.equal(exec(dir,'--platform','apple').status,1);
   assert.equal(exec(dir).status,1);
   write('App.swift','Text("hello").glassomUI(GlassomTokens.spacing)');
   assert.equal(exec(dir).status,0);
   assert.equal(exec(dir,'--platform','windows').status,2);
   assert.equal(exec(dir,'--platform').status,2);
-  write('App.kt','fun App() { GlassomCard { Text(GlassomTokens.palette) }; Button(Modifier.height(43.dp)) }');
+  write('App.kt','fun App() { GlassomBackdrop { GlassomCard { Text(GlassomTokens.palette) } }; Button(Modifier.height(43.dp)) }');
   assert.equal(exec(dir).status,1);
-  write('App.kt','fun App() { GlassomCard { Text(GlassomTokens.palette) }; Button(Modifier.height(143.dp)) }');
+  write('App.kt','fun App() { GlassomBackdrop { GlassomCard { Text(GlassomTokens.palette) } }; Button(Modifier.height(143.dp)) }');
   assert.equal(exec(dir).status,0);
+});
+
+test('native documentation snippets contain a real optical entry point',t=>{
+  const dir=fixture(t);
+  const text=readFileSync(join(skill,'references/native.md'),'utf8');
+  const blocks=text.split('```').filter((_,i)=>i%2);
+  for(const [ext,tag] of [['kt','kotlin'],['java','java'],['swift','swift']]){
+    const sample=blocks.find(block=>block.startsWith(tag+'\n')&&
+      (ext!=='kt'||block.includes('GlassomCard')));
+    assert.ok(sample,tag);
+    const file=join(dir,'Screen.'+ext);
+    writeFileSync(file,sample.slice(tag.length+1));
+    const [audit]=auditNative(file);
+    assert.equal(audit.status,'pass',audit.violations.join(' / '));
+    assert.equal(audit.hasEngineRef,true);
+  }
+  const file=join(dir,'App.java');
+  writeFileSync(file,'GlassOptics g = new GlassOptics(scale); GlassomScene scene = new GlassomScene(scale); GlassomTokens.Optics.APP_OPACITY;');
+  assert.equal(auditNative(file)[0].hasEngineRef,false);
 });
 
 test('token checker requires each CSS input before comparing generated assets',t=>{

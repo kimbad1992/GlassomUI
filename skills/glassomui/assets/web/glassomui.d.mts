@@ -25,6 +25,7 @@ export interface GlassomInstance {
   readonly style: GlassomStyle;
   readonly engine: GlassomEngine | undefined;
   readonly opacity: number;
+  readonly contrast: boolean;
   readonly motion: boolean;
   update(patch?: GlassomUpdate): void;
   transition(patch: GlassomUpdate, from?: Element | { clientX: number; clientY: number }): void;

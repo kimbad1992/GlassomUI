@@ -4,24 +4,34 @@
 
 ## 실행 및 파일 선택
 
-`SKILL.md` 폴더에서 Python 3.9 이상으로 실행한다. 대상 파일이나 기존 프로젝트의 폴더를 덮어쓰지 않는다.
+`KIT`에 `SKILL.md`가 있는 폴더의 절대 경로를 지정한다. 작업 폴더에서 Python 3.9 이상으로 실행한다. 대상 파일이나 기존 프로젝트의 폴더를 덮어쓰지 않는다.
 
 ```sh
-python3 scripts/export.py project ../my-app --style tactile
-python3 scripts/export.py web ../existing-kit --style dew
-python3 scripts/export.py catalog ../GlassomUI-Catalog.html
-python3 scripts/export.py demo ../glassomui-demo.html
-python3 scripts/export.py prism ../GlassomUI-Prism.html
-python3 scripts/export.py tactile ../GlassomUI-Tactile.html
-python3 scripts/export.py tactile ../GlassomUI-Gallery.html --view gallery
-python3 scripts/export.py tactile ../GlassomUI-Scroll.html --view scroll
-python3 scripts/export.py catalog ../Tactile-Catalog.html --style tactile
-python3 scripts/export.py templates ../glass-example
-python3 scripts/export.py web ../glass-example/glass
-python3 scripts/export.py fonts ../glass-example/fonts
+python3 "$KIT/scripts/export.py" project ./my-app --style tactile
+python3 "$KIT/scripts/export.py" project ./house --preset home --style dew
+python3 "$KIT/scripts/export.py" project ./wave --preset tactile-wave
+python3 "$KIT/scripts/export.py" web ./existing-kit --style dew
+python3 "$KIT/scripts/export.py" catalog ./GlassomUI-Catalog.html
+python3 "$KIT/scripts/export.py" demo ./glassomui-demo.html
+python3 "$KIT/scripts/export.py" prism ./GlassomUI-Prism.html
+python3 "$KIT/scripts/export.py" tactile ./GlassomUI-Tactile.html
+python3 "$KIT/scripts/export.py" tactile ./GlassomUI-Gallery.html --view gallery
+python3 "$KIT/scripts/export.py" tactile ./GlassomUI-Scroll.html --view scroll
+python3 "$KIT/scripts/export.py" catalog ./Tactile-Catalog.html --style tactile
+python3 "$KIT/scripts/export.py" templates ./glass-example
+python3 "$KIT/scripts/export.py" web ./glass-example/glass
+python3 "$KIT/scripts/export.py" fonts ./glass-example/fonts
 ```
 
-새 프로젝트는 `project`로 한 번에 만든다. `index.html`에서 풍경을 바꿔 가며 세 가지 스타일과 불투명도를 비교할 수 있다. 화면 설정에서 스타일, 엔진과 마운트된 상태를 읽고 네 개의 앱 템플릿을 연다. 공용 키트는 `glass/`에 있다. 글꼴·영상·3D 갤러리는 이 앱에 필요하지 않다.
+`--preset` 없이 `project`를 실행하면 여울로 시작한다. `index.html`에서 풍경을 바꿔 가며 세 가지 스타일과 불투명도를 비교할 수 있다. 화면 설정에서 스타일, 엔진과 마운트된 상태를 읽고 네 개의 앱 템플릿을 연다. 공용 키트는 `glass/`에 있다. 글꼴·영상·3D 갤러리는 이 앱에 필요하지 않다.
+
+### 시연을 편집할 때
+
+- `project house --preset home --style dew`는 ‘우리 집’의 마크업, `demo.css`, `demo.js`, Pretendard와 라이선스, 도시·설산·숲 사진, `glass/`를 함께 내보낸다. 다크 테마, 도시, 지정한 재질과 불투명도 22%로 시작하고 초기화하면 처음 설정으로 돌아간다. 비교 이미지의 50%는 별도 상태다.
+- `project app --preset minimal` 또는 `--preset dashboard`는 선택한 화면을 `index.html`로 만들고 공용 키트를 넣는다. 기본 여울 프로젝트의 네 가지 예제는 메모리 안의 예시 데이터를 사용한다. 실제 앱에서는 저장과 라우팅을 앱에 연결한다.
+- `tactile-wave`, `tactile-gallery`, `tactile-scroll`은 각각 모듈, 3D 벽, 스크롤에서 시작한다. Tactile 전용이며 `tactile --source --view modules|gallery|scroll`과 같은 소스를 쓴다. `--view`와 `--source`는 `tactile` 명령에만 사용한다.
+- 편집본은 `python3 -m http.server 8000 --bind 127.0.0.1 --directory house`로 해당 폴더만 연다. `file:`에서 사진이 차단되어 단색 배경이 나올 수 있다. 오프라인 배포용 단일 HTML에는 필요한 파일이 내장된다.
+- `node "$KIT/scripts/check-presets.mjs" comparison`으로 ‘우리 집’의 단일 HTML과 편집본을 비교한다. 동일한 장면을 검증하려면 배경과 크롭, 글꼴 로드, 반응형 배치, 초기 상태, 전용 CSS와 JS, 마감, 뷰포트와 DPR까지 맞춘다.
 
 | 대상 | `--style prism\|dew\|tactile`의 효과 |
 | --- | --- |
@@ -37,7 +47,7 @@ python3 scripts/export.py fonts ../glass-example/fonts
 - `glassomui.js` (WebGL 2 · Canvas 2D 렌더러), `glassomui-icons.svg` (24종 공식 SVG 스프라이트), `glassomui-tailwind.preset.js` (Tailwind 토큰 프리셋)
 - ES 모듈 `glassomui.mjs`, 타입 선언 `glassomui.d.mts`, 패키지 설정 `package.json`
 
-별도 커스텀 CSS 없이 `glassomui-all.css`와 `glassomui.js`만 연결하면 모든 프로젝트가 동일한 GlassomUI UI를 즉시 공유한다. 아래를 `../glass-example/index.html`에 저장하거나 `../glass-example/dashboard.html`을 그대로 출발점으로 삼는다.
+`glassomui-all.css`와 렌더러는 공용 스타일과 광학 효과를 제공한다. 기존 DOM에 판과 조작부를 지정하고 마운트해야 한다. 시연 고유의 화면 배치와 동작은 위 프리셋에서 가져온다. 아래를 `./glass-example/index.html`에 저장하거나 `./glass-example/dashboard.html`을 그대로 출발점으로 삼는다.
 
 ```html
 <!doctype html>
@@ -114,7 +124,7 @@ ui.update({style: 'tactile'});               // 곧바로 바꾼다
 ```
 
 - 같은 숫자라도 스타일별 진하기가 다르다. 불투명도 없이 스타일만 바꾸면 그 스타일에서 마지막으로 쓴 값으로 돌아가고, 처음이면 50이다. 앱이 설정을 저장한다면 스타일마다 따로 저장한다.
-- `ui.style`은 지금 그리는 스타일이다. WebGL 2를 쓸 수 없으면 `dew`를 골라도 `prism`이다. 선택 버튼은 이 값에 맞춰 표시한다.
+- `ui.style`은 지금 그리는 스타일이다. `ui.motion`과 `ui.contrast`는 시스템 설정을 반영한다. 고대비에서는 Tactile 파동이 꺼지므로 `ui.motion`만으로 판정하지 않는다. WebGL 2를 쓸 수 없으면 `dew`를 골라도 `prism`이다. 선택 버튼은 이 값에 맞춰 표시한다.
 - 앱의 CSS를 스타일에 맞춰 달리하려면 루트의 `data-xg-style`을 읽는다. 하단 메뉴는 Dew에서 내용의 너비에 맞춰 좁아진다.
 - Dew의 하단 메뉴와 떠 있는 판은 브라우저의 배경 필터를 쓴다. Chromium에서는 굴절까지 하고, Safari를 비롯한 다른 브라우저에서는 흐림과 톤만 입힌다. 모달과 `.xg-sheet`는 Prism처럼 배경만 비춘다.
 - 스타일은 루트마다 하나다. 한 페이지의 루트끼리는 다를 수 있다.
@@ -138,41 +148,65 @@ ui.update({opacity: 50});
 
 서버에서 모듈을 가져올 수 있다. `mount()`는 클라이언트의 연결된 HTML 요소를 받는다. `local: true`에는 실제 크기가 있는 컨테이너를 사용한다. TypeScript는 `GlassomOptions`, `GlassomUpdate`, `GlassomInstance` 등을 `import type`으로 가져온다.
 
-**React**에서는 마운트와 설정 갱신을 분리한다. 아래 예제는 클라이언트 컴포넌트다.
+**React**에서는 설정을 한 번 읽어 마운트하고 이후 변경을 전달한다. `material`은 HTML의 `style` 속성과 구분하기 위한 컴포넌트 속성이다. `undefined`인 값은 보내지 않는다. 첫 렌더 전에 복원한 사용자 설정을 우선하고, 지정하지 않은 재질은 내보내기 기본값을 따른다.
 
 ```jsx
 'use client';
 import {useEffect, useRef} from 'react';
 import {mount} from './glass/glassomui.mjs';
 
-export function GlassScreen({children, opacity = 50}) {
+function options(style, theme, opacity, background) {
+  return Object.fromEntries(Object.entries({style, theme, opacity, background})
+    .filter(([, value]) => value !== undefined));
+}
+
+export function GlassScreen({children, material, theme, opacity, background, finish = 'soft'}) {
   const node = useRef(null);
   const glass = useRef(null);
+  const initial = useRef(options(material, theme, opacity, background));
   useEffect(() => {
-    const ui = mount(node.current, {style: 'prism'});
+    const ui = mount(node.current, initial.current);
     glass.current = ui;
     return () => { ui.destroy(); glass.current = null; };
   }, []);
-  useEffect(() => { glass.current?.update({opacity}); }, [opacity]);
-  return <main ref={node} className="xg-shell">{children}</main>;
+  useEffect(() => {
+    glass.current?.update(options(material, theme, opacity, background));
+  }, [material, theme, opacity, background]);
+  return <main ref={node} className="xg-shell" data-xg-scroll="viewport">
+    <article className="xg-card" data-xg-pane="" data-xg-finish={finish}>{children}</article>
+  </main>;
 }
 ```
 
-**Vue 3**에서는 `onMounted`와 `onBeforeUnmount`를 짝지어 쓴다. 속성 변경은 기존 인스턴스에 전달한다.
+**Vue 3**에서는 마운트된 인스턴스에 변경을 전달하고 루트를 제거하기 전에 정리한다.
 
 ```vue
 <script setup>
 import {ref, onMounted, onBeforeUnmount, watch} from 'vue';
 import {mount} from './glass/glassomui.mjs';
-const props = defineProps({opacity: {type: Number, default: 50}});
+const props = defineProps({
+  material: String, theme: String, opacity: Number, background: null,
+  finish: {type: String, default: 'soft'}
+});
 const node = ref(null);
 let ui;
-onMounted(() => { ui = mount(node.value, {opacity: props.opacity}); });
-watch(() => props.opacity, opacity => ui?.update({opacity}));
+function options() {
+  const {material: style, theme, opacity, background} = props;
+  return Object.fromEntries(Object.entries({style, theme, opacity, background})
+    .filter(([, value]) => value !== undefined));
+}
+onMounted(() => { ui = mount(node.value, options()); });
+watch(options, patch => ui?.update(patch), {flush: 'post'});
 onBeforeUnmount(() => ui?.destroy());
 </script>
-<template><main ref="node" class="xg-shell"><slot /></main></template>
+<template>
+  <main ref="node" class="xg-shell" data-xg-scroll="viewport">
+    <article class="xg-card" data-xg-pane :data-xg-finish="finish"><slot /></article>
+  </main>
+</template>
 ```
+
+두 예제 모두 대표 사진에는 `material="tactile"`, `finish="spectrum"`과 디코딩한 사진 객체를 전달한다. 불투명도 22는 숫자로 전달한다. 선택한 스타일의 마지막 값을 앱이 저장한다면 해당 스타일의 값만 복원한다. `opacity`를 생략하면 엔진이 스타일별 값을 기억한다. 같은 캔버스 안에서만 픽셀이 바뀌면 아래처럼 그리기 직후 `invalidate()`를 호출한다.
 
 목록의 키, 클릭, 라우팅과 상태는 앱에서 관리한다. 렌더러가 넣은 캔버스와 장식 노드를 프레임워크의 반복 렌더링으로 지우지 않는다. Strict Mode 재마운트 후에도 루트마다 활성 캔버스가 한 개이고, 해제 후 생성 노드와 관찰자가 남지 않는지 확인한다. [실제 적용 프로젝트 검사](verification.md)에서 번들 파일, 모든 루트, 입력과 화면을 함께 검증한다.
 
@@ -193,7 +227,7 @@ onBeforeUnmount(() => ui?.destroy());
 WebView가 `@layer` 규칙 전체를 무시하면 `--xg-ds-version`이 비고 스위치가 사라지거나 캔버스가 화면보다 크게 확장될 수 있다. 브라우저 버전과 실제 계산 스타일을 함께 확인한다. 업데이트가 어려운 내장 WebView에서만 아래 보조 파일을 선택한다.
 
 ```sh
-node scripts/webview-css.mjs ../glass-example/glass
+node "$KIT/scripts/webview-css.mjs" ./glass-example/glass
 ```
 
 이 명령은 현재 스킬에서 내보낸 통합 CSS와 JS를 대조한 뒤 `glassomui-webview.css`를 새로 만든다. 통합 CSS 바로 뒤, 앱 CSS 앞에 아래 링크를 한 줄 추가한다.
@@ -226,7 +260,7 @@ GlassomUI의 CSS 변수는 키트 스타일시트를 통해 제공된다. 프리
 ### 모달 시트 & 초기 사진 배경 연결 패턴
 - `<dialog class="xg-sheet" data-xg-float>`는 마운트 루트(`#app`)의 직계 자식으로 두고 `sheet.showModal()` / `sheet.close()` 직후 `ui.refresh()`로 다음 프레임에 좌표를 갱신한다. `3.5`부터 `.xg-sheet`와 `[data-xg-layer="frosted"]`는 WebGL 2의 기존 `SOFT` 밉맵(`lod 2.15`)을 재사용해 추가 GPU 패스 없이 자동으로 Layer 2 최상단 겹침 프로스티드(`+22%` 불투명도 · `9.5px` 서리)로 승격된다. 시트 내부의 닫기 버튼·불투명도 바에는 `data-xg-pane`을 중복 지정하지 않는다.
 - 초기 사진 배경은 먼저 `GlassomUI.mount(root, {theme: 'dark', opacity: 22, background: 'azure'})`로 즉시 마운트한 뒤 `photo.decode().then(() => ui.update({background: photo}))`로 교체한다(네트워크/로컬 로딩 지연을 차단하지 않음).
-- `node scripts/check-ui.mjs <page.html>`는 로컬 HTML 경로를 자동으로 임시 `http://127.0.0.1` 서버로 열어 검증하므로, 로컬 이미지 배경과 외부 `glassomui-icons.svg` 참조도 `file://` CORS 제약 없이 그대로 검사된다.
+- `node "$KIT/scripts/check-ui.mjs" <page.html>`는 로컬 HTML 경로를 자동으로 임시 `http://127.0.0.1` 서버로 열어 검증하므로, 로컬 이미지 배경과 외부 `glassomui-icons.svg` 참조도 `file://` CORS 제약 없이 그대로 검사된다.
 
 이것은 파일 한 장으로 따라 할 수 있는 예시다. 콘텐츠 보안 정책이 인라인 코드를 제한하는 사이트는 CSS와 초기화 코드를 각자의 정적 파일로 옮긴다. WebGL 2를 쓸 수 없는 브라우저에서는 재질의 변위 이미지에 `data:` 이미지 허용이 필요하다. 사진 선택 기능은 `blob:` 이미지, 예제의 내장 글꼴은 `data:` 글꼴을 쓴다. 사이트 정책을 일괄 완화하지 않는다.
 
@@ -241,8 +275,8 @@ GlassomUI의 CSS 변수는 키트 스타일시트를 통해 제공된다. 프리
 [STILL](../assets/gallery/index.html)은 유리를 끌고 눌러 모양을 바꾸는 반응형 갤러리다. 키보드로 초점을 맞추고 방향키로 이동한다. Shift를 함께 누르면 네 배씩 움직인다. Enter나 스페이스바로 모양을 바꾼다. 불투명도는 사진 속 윤곽이 잘 보이도록 28%에서 시작한다.
 
 ```sh
-python3 scripts/export.py gallery ../STILL.html
-python3 scripts/export.py gallery ../STILL-photos.html --photos ../photos
+python3 "$KIT/scripts/export.py" gallery ./STILL.html
+python3 "$KIT/scripts/export.py" gallery ./STILL-photos.html --photos ./photos
 ```
 
 첫 명령은 [기본 사진](design.md#배경-사진) 세 장을 가로 4096픽셀 WebP로 담는다. **내 사진**은 현재 탭에서만 유지된다. 두 번째 명령은 `mountain.jpg`, `city.jpg`, `forest.jpg` 세 파일의 원본과 메타데이터를 HTML에 포함한다. 배포할 때는 공유할 수 있는 자료만 쓴다. 릴리스와 같은 원본이면 파일의 SHA-256을 대조해 촬영자와 링크를 붙인다. 다른 원본의 출처는 배포자가 표시한다.
@@ -287,7 +321,35 @@ function resume() {
 
 일부 브라우저는 `transform`, `translate`, `rotate`, `scale`을 별도 스레드에서 먼저 표시한다. 엔진은 지원되는 문서 시간축의 이동에 한해 판과 전경이 같은 화면에서 갱신되게 한다. 앱의 키프레임과 실행 시간은 그대로다. 메인 스레드가 바쁘면 둘이 함께 멈출 수 있다. 스크롤 시간축, 다른 문서, 부분적으로만 지원하는 WebView와 실제 기기는 별도 확인한다. [프로젝트 검사](verification.md)로 제출 좌표를 확인한다. 각 이동 단계가 고정된 드래그는 [합성 화면 검사](verification.md#드래그-중-합성-화면)로 전경과 곡선이 같이 움직이는지 대조한다. 연속 애니메이션은 실시간 화면에서 급반전·취소·재시작·카드 제거까지 확인한다.
 
-## 배경 연결
+## 실제 사진과 필터 연결
+
+`background`는 CSS의 `background-image`, DOM 위의 `filter`나 앞에 겹쳐 둔 `<img>`를 읽지 않는다. 배경과 전경을 분리해 앱이 실제로 표시하는 장면을 넘긴다. 먼저 작은 기본 배경을 표시하고, 사용자가 사진을 빠르게 바꿀 때는 마지막 요청만 반영한다.
+
+```js
+// 루트 하나당 하나씩 만든다. background에 URL 문자열을 직접 넣지 않는다.
+function photoLoader(ui, onError) {
+  let revision = 0;
+  return {
+    async select(url) {
+      const ticket = ++revision;
+      const image = new Image();
+      image.crossOrigin = 'anonymous';
+      image.src = url;
+      try {
+        await image.decode();
+        if (ticket === revision) ui.update({background: image});
+      } catch (error) {
+        if (ticket === revision) onError(error);
+      }
+    },
+    cancel() { revision++; }
+  };
+}
+```
+
+해제 직전에 `cancel()`을 호출한다. 오류가 나면 이전 배경을 유지하고 사용자에게 알린다. 필터가 있는 앱은 필터·크롭 결과를 같은 출처의 캔버스에 그리고 처음에 `ui.update({background: filteredCanvas})`를 호출한다. 같은 캔버스를 다시 그린 뒤에는 `ui.invalidate()`를 호출한다. 강조 카드에 `data-xg-pane data-xg-finish="spectrum"`을 붙이고, 덮는 불투명 배경과 두 번째 필터를 제거한다. 카드 내용 자체가 사진이면 강제 색상이나 단색 대체 모드에서도 원본과 대체 텍스트를 볼 수 있게 한다.
+
+### 배경 연결
 
 ```js
 // 같은 출처의 사진을 쓰는 예
@@ -361,11 +423,11 @@ React와 Vue 등에서는 클라이언트의 DOM 배치가 끝난 뒤 마운트�
 
 ```sh
 # 1) 디자인 토큰 동기화 검사
-python3 /path/to/glassomui/scripts/sync_tokens.py --check
+python3 "$KIT/scripts/sync_tokens.py" --check
 # 2) 디자인 시스템 UI 정합성 검사 (토큰, 금지 스타일, 44px 터치 영역, 반경, 오버플로)
-node /path/to/glassomui/scripts/check-ui.mjs /path/to/your-page.html
+node "$KIT/scripts/check-ui.mjs" /path/to/your-page.html
 # 3) 광학·증분 갱신·접근성 회귀 검사
-REQUIRE_WEBGL=1 node /path/to/glassomui/scripts/check.mjs /path/to/glassomui-demo.html
+REQUIRE_WEBGL=1 node "$KIT/scripts/check.mjs" /path/to/glassomui-demo.html
 ```
 
 `PLAYWRIGHT_MODULE`로 Playwright 또는 playwright-core 모듈 경로를, `CHROMIUM_PATH`로 Chromium 실행 파일을 지정할 수 있다. `REQUIRE_WEBGL=1`이면 기본 경로가 WebGL 2를 쓰지 못할 때 실패한다. 최종 점검은 제품의 실제 브라우저에서 [광학 검사](optics.md)를 반복한다.

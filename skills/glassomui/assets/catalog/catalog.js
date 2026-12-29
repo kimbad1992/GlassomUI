@@ -136,6 +136,15 @@
     };
   });
 
+  // Preserve the user's choice while system contrast takes priority.
+  const more = matchMedia('(prefers-contrast: more)');
+  function syncContrast() {
+    $('#cat-contrast').disabled = more.matches;
+    $('#cat-contrast').setAttribute('aria-checked', String(ui.contrast));
+  }
+  more.addEventListener('change', syncContrast);
+  syncContrast();
+
   // Switches
   all('[data-xg-switch]').forEach(sw => {
     sw.onclick = () => {
