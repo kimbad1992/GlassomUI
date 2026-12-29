@@ -74,13 +74,12 @@ async function open(width,height,{scale=1,cpu=false,reduce=false}={}){
 async function audit(p,stage){
   await settle(p);
   const reports=await p.evaluate(auditRoots,version);
-  assert(reports.length);
-  for(const r of reports){
-    assert.deepEqual(r.violations,[],stage+' '+JSON.stringify(r.violations));
-    // The full-screen gallery replaces the desk surface with the wall or mosaic.
-    if(r.render==='lens'&&!(stage==='gallery'&&r.id==='desk'))
-      assert.ok(r.surfaceVisible,stage+' hidden canvas on '+r.id);
-  }
+  // The reduced-motion journey keeps its photo mosaic mounted when the
+  // viewport is hidden. Require the active scene's own canvas at every step.
+  const active=stage==='gallery'?'collection':'desk';
+  assert.ok(reports.some(r=>r.id===active&&r.surfaceVisible&&r.render==='lens'),
+    stage+' missing visible surface on '+active);
+  for(const r of reports)assert.deepEqual(r.violations,[],stage+' '+JSON.stringify(r.violations));
   const overflow=await p.evaluate(()=>[...document.querySelectorAll('#modules,.xg-hero,.xg-quick-grid,.xg-segment,dialog,button')]
     .filter(el=>el.clientWidth>0&&el.scrollWidth>el.clientWidth+2).map(el=>[el.className,el.id,el.scrollWidth-el.clientWidth]));
   assert.deepEqual(overflow,[],stage+' overflow '+JSON.stringify(overflow));

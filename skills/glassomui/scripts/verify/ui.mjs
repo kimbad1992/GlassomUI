@@ -55,7 +55,7 @@ export function auditRoots(options) {
     const matchedPanes=panes.filter(selector=>{
       const matches=document.querySelectorAll(selector);
       const el=matches[0];
-      if(matches.length!==1 || !root.contains(el) || !onScreen(el) ||
+      if(matches.length!==1 || el===root || !root.contains(el) || !onScreen(el) ||
          !el.matches('[data-xg-pane],[data-xg-float]') ||
          el.parentElement?.closest('[data-xg-pane],[data-xg-float]'))return false;
       return render==='lens' && surfaceVisible && alphaOf(getComputedStyle(el).backgroundColor)<0.85;
