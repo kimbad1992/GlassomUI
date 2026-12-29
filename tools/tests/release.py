@@ -77,6 +77,10 @@ def verify_bundles(folder, version):
     baseline = command("git", "-c", "core.autocrlf=false", "archive", "--format=zip", "--prefix=glassomui/", "HEAD:skills/glassomui")
     skill = contents(io.BytesIO(baseline), "glassomui/")
     match_zip(contents(folder / "glassomui.zip", "glassomui/"), skill)
+    # The badge, sheet and toast isolate the minor digit to keep their layout stable.
+    catalog = skill["assets/catalog/index.html"].decode("utf-8")
+    labels = re.findall(r'(\d+)\.<span class="cat-minor">(\d+)</span>\.(\d+)', catalog)
+    check([".".join(parts) for parts in labels] == [version] * 3, "Catalog badge, sheet or toast version")
     sources = {"templates/": "", "assets/web/": "glass/", "assets/demo/fonts/": "fonts/"}
     expected = {dest + name[len(src):]: data for src, dest in sources.items()
                 for name, data in skill.items() if name.startswith(src)}
