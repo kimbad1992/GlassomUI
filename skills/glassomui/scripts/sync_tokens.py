@@ -3,6 +3,7 @@
 import argparse
 import json
 from pathlib import Path
+import re
 import sys
 
 SKILL_ROOT = Path(__file__).resolve().parents[1]
@@ -28,6 +29,17 @@ def swift_color(hex_str: str) -> str:
     if a == 255:
         return f"Color(red: {r/255:.4f}, green: {g/255:.4f}, blue: {b/255:.4f})"
     return f"Color(red: {r/255:.4f}, green: {g/255:.4f}, blue: {b/255:.4f}, opacity: {a/255:.4f})"
+
+
+def swift_css_color(value: str) -> str:
+    """Swift color of `#rrggbb` or `rgb(r g b / a)`, the two forms used by tokens.json styles."""
+    if value.startswith("#"):
+        return swift_color(value)
+    parts = re.fullmatch(r"rgb\((\d+) (\d+) (\d+) / ([\d.]+)\)", value)
+    if not parts:
+        raise ValueError(f"Unsupported style color: {value}")
+    r, g, b = (int(v) / 255 for v in parts.groups()[:3])
+    return f"Color(red: {r:.4f}, green: {g:.4f}, blue: {b:.4f}, opacity: {float(parts[4]):.4f})"
 
 
 def java_color(hex_str: str) -> str:
@@ -248,8 +260,18 @@ module.exports = {{
 """
 
 
+def render_swift_style(name: str, tone: str, style: dict) -> str:
+    """Roles the style leaves out keep the base palette, as they do on the web."""
+    roles = ("ink", "muted", "accent", "progress", "success", "warning", "danger", "highlight", "tonal", "border",
+             "paper", "pageInk", "backdrop", "chart1", "chart2", "chart3")
+    lines = ",\n".join(
+        f"        {role}: {swift_css_color(style[tone][role]) if role in style[tone] else f'{tone}.{role}'}" for role in roles)
+    return f"    public static let {name}{tone.title()} = Palette(\n{lines}\n    )"
+
+
 def render_swift_tokens(t: dict) -> str:
     ver = t["meta"]["version"]
+    dew = "\n\n".join(render_swift_style("dew", tone, t["styles"]["dew"]) for tone in ("light", "dark"))
     cl = t["color"]["light"]
     cd = t["color"]["dark"]
     ra = t["radius"]
@@ -328,6 +350,8 @@ public enum GlassomTokens {{
         chart2: {swift_color(cd["chart2"])},
         chart3: {swift_color(cd["chart3"])}
     )
+
+{dew}
 
     public enum Radius {{
         public static let card: CGFloat = {ra["card"]["px"]}

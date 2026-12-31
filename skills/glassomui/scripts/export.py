@@ -10,7 +10,8 @@ import sys
 
 ASSETS = Path(__file__).resolve().parents[1] / "assets"
 STYLES = ("prism", "dew", "tactile")
-FIXED = {"prism": "prism", "tactile": "tactile", "apple": "prism", "glsl": "prism"}
+# 모든 스타일을 고를 수 없는 대상
+LIMITED = {"prism": ("prism",), "tactile": ("tactile",), "apple": ("prism", "dew"), "glsl": ("prism",)}
 PRESETS = {"minimal": "starter-minimal.html", "dashboard": "dashboard.html"}
 TACTILE_VIEWS = {"tactile-wave": "modules", "tactile-gallery": "gallery", "tactile-scroll": "scroll"}
 SOURCES = {
@@ -141,6 +142,9 @@ def project_files(platform, style, preset=None):
             elif platform == "android" and path.name == "GlassOptics.java":
                 data = replace_once(data, b"DEFAULT_MATERIAL = Material.PRISM;",
                                     f"DEFAULT_MATERIAL = Material.{style.upper()};".encode())
+            elif platform == "apple" and path.name == "GlassomUI.swift":
+                data = replace_once(data, b"static let `default`: GlassomStyle = .prism",
+                                    f"static let `default`: GlassomStyle = .{style}".encode())
             elif platform == "templates" and path.suffix == ".html":
                 marker = b"GlassomUI.mount(root, {"
                 data = replace_once(data, marker, marker + f"style: '{style}', ".encode())
@@ -245,7 +249,7 @@ def main():
     parser.add_argument("destination", type=Path, help="새 HTML 파일 또는 비어 있는 대상 디렉터리")
     parser.add_argument("--photos", type=Path, help="gallery에 넣을 mountain.jpg, city.jpg, forest.jpg가 있는 디렉터리")
     parser.add_argument("--style", choices=STYLES, type=str.lower,
-                        help="project, web, templates, android, demo, catalog, gallery의 시작 스타일 (기본 prism)")
+                        help="project, web, templates, android, apple, demo, catalog, gallery의 시작 스타일 (기본 prism, apple은 prism과 dew)")
     parser.add_argument("--view", choices=["modules", "gallery", "scroll"], help="tactile의 시작 화면")
     parser.add_argument("--source", action="store_true", help="tactile 시안을 수정할 수 있는 앱 폴더로 내보내기")
     args = parser.parse_args()
@@ -259,8 +263,8 @@ def main():
         parser.error("--photos는 gallery에만 쓸 수 있습니다.")
     if args.style and args.platform == "fonts":
         parser.error("fonts에는 --style을 적용할 수 없습니다.")
-    if args.style and args.platform in FIXED and args.style != FIXED[args.platform]:
-        parser.error(f"{args.platform}은 {FIXED[args.platform]}만 지원합니다. 다른 스타일은 project 또는 web을 사용하세요.")
+    if args.style and args.style not in LIMITED.get(args.platform, STYLES):
+        parser.error(f"{args.platform}은 {', '.join(LIMITED[args.platform])}만 지원합니다. 다른 스타일은 project 또는 web을 사용하세요.")
     if args.view and args.platform != "tactile":
         parser.error("--view는 tactile에만 쓸 수 있습니다.")
     dest = args.destination.expanduser().absolute()
