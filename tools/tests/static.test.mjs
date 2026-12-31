@@ -66,6 +66,11 @@ test('project checks separate native source, build, runtime and physical evidenc
   const apple=join(dir,'Content.swift');
   writeFileSync(apple,'Text("Example").glassomUI(GlassomTokens.radius)');
   assert.equal(inspect('apple','apple',apple,2,host).apple.status,'pass');
+  const pane='Text("Example").glassomPane(radius: GlassomTokens.Radius.card)';
+  writeFileSync(apple,`GlassomBackdrop(id: "Example") { Color.blue } content: { ${pane} }`);
+  assert.equal(inspect('apple-pane','apple',apple,2,host).apple.status,'pass');
+  writeFileSync(apple,pane);
+  assert.equal(inspect('apple-pane-alone','apple',apple,1,host).apple.status,'fail');
   assert.equal(inspect('glsl','glsl',shader,2).shader.status,'pass');
   writeFileSync(join(dir,'old.frag'),'void main() {}');
   assert.equal(inspect('old','glsl','old.frag',1).shader.status,'fail');

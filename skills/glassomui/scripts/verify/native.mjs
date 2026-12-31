@@ -8,6 +8,8 @@ const SKILL_RUNTIME_FILES = new Set([
   'GlassomScene.java',
   'GlassomComposeKit.kt',
   'GlassomUI.swift',
+  'GlassomDew.swift',
+  'GlassomScene.swift',
   'GlassomTokens.swift',
   'GlassomSwiftUIKit.swift',
 ]);
@@ -66,6 +68,9 @@ function inspect(rootDir,platform,targetFiles) {
     }else{
       hasComponentRef ||= /\bGlassom(?:PresetBackdrop|Button|ChoicePill|Row|Badge|Switch|Meter)\s*[({]/.test(src);
       hasEngineRef ||= /\.glassom(?:UI|Switch|Slider)\s*\(/.test(src);
+      // A pane bends light only inside the container that prepares its backdrop.
+      hasBackdrop ||= /\bGlassomBackdrop\s*[({]/.test(src);
+      hasPane ||= /\.glassomPane\s*\(/.test(src);
       if (/\b(GlassomTokens|glassomPalette|glassomTheme)\b/.test(src)) hasTokensRef=true;
     }
   }
@@ -78,7 +83,7 @@ function inspect(rootDir,platform,targetFiles) {
   if (!hasEngineRef) {
     violations.push(platform === 'android'
       ? 'Missing GlassomUI optical engine — integrate GlassomBackdrop + GlassomComposeKit (or GlassOptics + GlassomScene) via `export.py android`.'
-      : 'Missing GlassomUI Metal optical modifier — integrate `.glassomUI(...)` + `GlassomSwiftUIKit.swift` via `export.py apple`.');
+      : 'Missing GlassomUI Metal optics — integrate `GlassomBackdrop` + `.glassomPane(...)`, or `.glassomUI(...)`, via `export.py apple`.');
   }
   if (!hasTokensRef) {
     violations.push(platform === 'android'
