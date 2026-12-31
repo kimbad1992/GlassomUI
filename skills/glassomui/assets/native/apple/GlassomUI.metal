@@ -133,6 +133,27 @@ namespace xg {
         float span=abs(diff.r-diff.b);
         return diff*(bound/max(span,bound))*smoothstep(0.004f,0.087f,max(abs(d.x),abs(d.y)));
     }
+    // The Eclipse track at pt. A plain function, because Metal 3.1 (iOS 17, macOS 14) has no lambdas.
+    inline float3 switchTrack(SwiftUI::Layer layer, float4 bounds, float4 switchRect, float2 pt, float2 center, float2 trH,
+                              float t, float4 accentCol, float darkMode, float displayScale){
+        float2 a=pt-center;
+        float r=trH.y;
+        float2 e=a-clamp(a,-trH+r,trH-r);
+        float len=length(e);
+        float2 n=e/max(0.001f,len);
+        float sd=len+min(max(abs(a.x)-trH.x+r,abs(a.y)-trH.y+r),0.0f)-r;
+        float d=max(0.0f,-sd);
+        float f=sat(1.0f-d/r);
+        float2 q=pt-n*meniscusOffset(f,r,1.25f,1.38f,0.52f);
+        float3 bg=sampleAt(layer,bounds,switchRect.xy+q).rgb;
+        float3 offTint=mix(float3(0.56f,0.64f,0.75f),float3(0.26f,0.35f,0.49f),darkMode);
+        float3 trackCol=mix(offTint,accentCol.rgb,sat(t));
+        float3 c=mix(bg,trackCol,mix(0.28f,0.62f,sat(t)));
+        c+=mix(0.04f,0.02f,darkMode)*max(0.0f,-a.y/r);
+        float line=smoothLine(d-0.50f,0.46f,displayScale);
+        float flare=pow(sat(abs(dot(n,float2(0.56f,0.83f)))),4.5f);
+        return mix(c,float3(1.0f),clamp(line*(0.24f+0.52f*flare),0.0f,0.90f));
+    }
 }
 
 [[ stitchable ]] half4 glassomUI(float2 position, SwiftUI::Layer layer, float4 bounds,
@@ -389,27 +410,7 @@ namespace xg {
     float3 bgOut=float3(orig.rgb)*(1.0f-outShadow);
     if(trCov<=0.001f) return half4(half3(bgOut),orig.a);
 
-    auto evalTrack = [&](float2 pt) -> float3 {
-        float2 a=pt-center;
-        float r=trH.y;
-        float2 e=a-clamp(a,-trH+r,trH-r);
-        float len=length(e);
-        float2 n=e/max(0.001f,len);
-        float sd=len+min(max(abs(a.x)-trH.x+r,abs(a.y)-trH.y+r),0.0f)-r;
-        float d=max(0.0f,-sd);
-        float f=sat(1.0f-d/r);
-        float2 q=pt-n*meniscusOffset(f,r,1.25f,1.38f,0.52f);
-        float3 bg=sampleAt(layer,bounds,switchRect.xy+q).rgb;
-        float3 offTint=mix(float3(0.56f,0.64f,0.75f),float3(0.26f,0.35f,0.49f),darkMode);
-        float3 trackCol=mix(offTint,accentCol.rgb,sat(t));
-        float3 c=mix(bg,trackCol,mix(0.28f,0.62f,sat(t)));
-        c+=mix(0.04f,0.02f,darkMode)*max(0.0f,-a.y/r);
-        float line=smoothLine(d-0.50f,0.46f,displayScale);
-        float flare=pow(sat(abs(dot(n,float2(0.56f,0.83f)))),4.5f);
-        return mix(c,float3(1.0f),clamp(line*(0.24f+0.52f*flare),0.0f,0.90f));
-    };
-
-    float3 base=evalTrack(p);
+    float3 base=switchTrack(layer,bounds,switchRect,p,center,trH,t,accentCol,darkMode,displayScale);
     float pulse=sin(3.14159265f*sat(t));
     float2 thH=float2(14.5f+1.8f*pulse,12.6f+0.35f*pulse);
     float travel=trH.x-thH.x-2.6f;
@@ -432,12 +433,12 @@ namespace xg {
         float f=sat(1.0f-d/bevel);
         float2 v=n*meniscusOffset(f,bevel,1.22f,1.58f,0.62f)+0.16f*a;
         float2 q=p-v;
-        float3 light=evalTrack(q);
+        float3 light=switchTrack(layer,bounds,switchRect,q,center,trH,t,accentCol,darkMode,displayScale);
         float facet=peak((d-1.3f)/4.8f);
         if(facet>0.001f&&contrast<0.5f){
             float2 shift=v*min(0.20f,2.4f/max(0.001f,length(v)));
-            light.r=mix(light.r,evalTrack(q+shift).r,facet*0.58f);
-            light.b=mix(light.b,evalTrack(q-shift).b,facet*0.58f);
+            light.r=mix(light.r,switchTrack(layer,bounds,switchRect,q+shift,center,trH,t,accentCol,darkMode,displayScale).r,facet*0.58f);
+            light.b=mix(light.b,switchTrack(layer,bounds,switchRect,q-shift,center,trH,t,accentCol,darkMode,displayScale).b,facet*0.58f);
         }
         float norm=smoothstep(0.2f,6.8f,d);
         float3 crystalTint=mix(float3(0.985f,0.994f,1.0f),float3(0.86f,0.94f,1.0f),darkMode);
