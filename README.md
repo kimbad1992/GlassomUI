@@ -188,7 +188,7 @@ console.log(ui.requestedStyle, ui.style, ui.engine);
 | 웹 · WebGL 2 | Prism, Dew, Tactile을 지원합니다. Dew의 하단 메뉴는 Chromium에서 뒤의 내용을 굴절시킵니다. SVG 배경 필터를 지원하지 않는 브라우저에서는 흐림과 색조를 적용합니다. |
 | 웹 · 대체 렌더링 | WebGL 2를 쓸 수 없으면 Canvas 2D에서 Tactile의 고정 굴절과 반사를 그립니다. Dew는 Prism으로 전환됩니다. 3D 영상 갤러리는 사진 목록으로 바뀝니다. 캔버스도 쓸 수 없으면 기본 화면을 유지합니다. 시스템의 동작 줄이기와 강제 색상 설정을 우선합니다. |
 | [Android](skills/glassomui/assets/native/android) | Compose와 Views에서 Prism, Dew, Tactile을 지원합니다. API 33 이상에서 하드웨어 가속과 AGSL로 굴절을 구현합니다. |
-| [Apple](skills/glassomui/assets/native/apple) | iOS 17 또는 macOS 14 이상에서 SwiftUI와 Metal로 Prism을 그립니다. |
+| [Apple](skills/glassomui/assets/native/apple) | iOS 17 또는 macOS 14 이상에서 SwiftUI와 Metal로 Prism과 Dew를 그립니다. |
 | [GLSL](skills/glassomui/assets/native/glsl/glass.frag) | 직접 만든 렌더러에 장면 텍스처와 유리 영역을 전달해 Prism을 그립니다. |
 
 네이티브 앱에서는 `export.py`의 첫 번째 인수로 `android`, `apple`, `glsl` 중 하나를 지정합니다. [플랫폼별 연결 예제](skills/glassomui/references/native.md)에서 장면 좌표와 레이어 순서를 확인하세요.

@@ -5,13 +5,13 @@
 ```sh
 # KIT는 SKILL.md가 있는 폴더의 절대 경로다. 작업 폴더에서 필요한 플랫폼만 고른다.
 python3 "$KIT/scripts/export.py" android ./glass-android --style tactile
-python3 "$KIT/scripts/export.py" apple ./glass-apple
+python3 "$KIT/scripts/export.py" apple ./glass-apple --style dew
 python3 "$KIT/scripts/export.py" glsl ./glass-shader
 ```
 
 ## 장면과 좌표계
 
-빛이 모이는 방향은 판의 중심이 전체 장면 어디에 놓이는지에 따라 달라진다. Android에서는 그리는 Canvas 크기와 같은 좌표로 네 셰이더를 준비한다. SwiftUI에서는 배경 레이어 전체의 경계와 그 안의 판 영역을 전달한다. GLSL의 `uvRect`는 원점과 부호 있는 크기다. 텍스처의 위아래가 뒤집혔으면 세로 크기에도 그 부호를 적용한다. 판 너머를 읽는 원형에 잘린 사진 한 조각을 넘기면 외부 풍경이 휘어 들어오지 않는다.
+빛이 모이는 방향은 판의 중심이 전체 장면 어디에 놓이는지에 따라 달라진다. Android에서는 그리는 Canvas 크기와 같은 좌표로 네 셰이더를 준비한다. SwiftUI에서는 `GlassomBackdrop`이 좌표를 맞춘다. `.glassomUI(in:)`를 직접 쓰면 배경 레이어 전체의 경계와 그 안의 판 영역을 전달한다. GLSL의 `uvRect`는 원점과 부호 있는 크기다. 텍스처의 위아래가 뒤집혔으면 세로 크기에도 그 부호를 적용한다. 판 너머를 읽는 원형에 잘린 사진 한 조각을 넘기면 외부 풍경이 휘어 들어오지 않는다.
 
 [4도형 차별화 풀바디 곡면(`prismRay`)과 윤곽선 추적 TIR 광도파관](optics.md)은 `PANE`과 `DOCK`에 적용된다. 모서리 반경과 종횡비에 따라 사각형 카드(`slab`) · 둥근 정사각(`squircle`) · 캡슐(`capsule`) · 원형(`disk`)의 가중치가 연속 연결된다. 선택 렌즈와 손잡이는 이미 완성된 바탕을 사용하므로 별도 유백색을 더하지 않는다. 모든 예시에서 곡면은 배경에만 적용한다.
 
@@ -36,7 +36,7 @@ python3 "$KIT/scripts/export.py" glsl ./glass-shader
 
 ### Prism, Dew, Tactile 전환
 
-선택 없이 내보내면 기존 `GlassomBackdrop { … }` 호출은 Prism으로 시작한다. `android --style prism`, `--style dew` 또는 `--style tactile`은 `GlassOptics.DEFAULT_MATERIAL`을 설정한다. Compose의 `GlassStyle.Default`와 재질 인수가 없는 Views의 `draw`가 이 값을 읽는다. 직접 지정한 `glassStyle`, `Material`과 이전 코드의 `boolean dew` 인수는 계속 우선한다. Apple과 GLSL 내보내기는 Prism만 지원한다. 스타일을 바꿀 때는 루트에서 `glassStyle`을 지정한다. `opacityPercent`를 생략하면 Prism은 22%, Dew와 Tactile은 50%다. 사용자가 조정한 값은 각 스타일의 이름을 키로 저장한다.
+선택 없이 내보내면 기존 `GlassomBackdrop { … }` 호출은 Prism으로 시작한다. `android --style prism`, `--style dew` 또는 `--style tactile`은 `GlassOptics.DEFAULT_MATERIAL`을 설정한다. Compose의 `GlassStyle.Default`와 재질 인수가 없는 Views의 `draw`가 이 값을 읽는다. 직접 지정한 `glassStyle`, `Material`과 이전 코드의 `boolean dew` 인수는 계속 우선한다. Apple 내보내기는 Prism과 Dew를, GLSL은 Prism만 지원한다. 스타일을 바꿀 때는 루트에서 `glassStyle`을 지정한다. `opacityPercent`를 생략하면 Prism은 22%, Dew와 Tactile은 50%다. 사용자가 조정한 값은 각 스타일의 이름을 키로 저장한다.
 
 ```kotlin
 var style by rememberSaveable { mutableStateOf(GlassStyle.Default) }
@@ -130,12 +130,68 @@ Views에서 Tactile을 쓸 때는 마지막 `dew` 인수를 `GlassOptics.Materia
 
 ## Apple 플랫폼
 
-[SwiftUI 적용 코드](../assets/native/apple/GlassomUI.swift), [Metal 함수](../assets/native/apple/GlassomUI.metal)(`glassomUI`, `glassomSlider`, `glassomSwitch`), [공식 SwiftUI 컴포넌트 키트](../assets/native/apple/GlassomSwiftUIKit.swift)(`glassomLayerDepth`, `GlassomSwitch` 포함), 그리고 자동 동기화된 디자인 토큰 [GlassomTokens.swift](../assets/native/apple/GlassomTokens.swift)(`tokens.json` 원본)를 같은 앱 타깃에 포함한다. 반경(`GlassomTokens.Radius.card = 28`), 여백(`GlassomTokens.Spacing`), 라이트/다크 팔레트(`GlassomTokens.light` / `.dark`)와 `GlassomButton` · `GlassomChoicePill` · `GlassomSwitch` · `GlassomRow` · `GlassomMeter` · `GlassomBadge` · `GlassomPresetBackdrop`를 웹·Android와 동일하게 맞춘다. iOS 17·macOS 14 이상에서 [layerEffect](https://developer.apple.com/documentation/swiftui/view/layereffect%28_%3Amaxsampleoffset%3Aisenabled%3A%29)와 [Shader.Argument](https://developer.apple.com/documentation/swiftui/shader/argument)를 사용한다. 레이어 범위, 판의 위치와 크기, 반경, 베일, 역할, 대비, 화면 배율, `frostLevel`, `tintRgba`, `darkMode` 순서가 두 파일에서 같아야 하며, 적용 후 `node "$KIT/scripts/check-native.mjs" <swift-src-dir>`로 정합성을 확인한다.
+`python3 "$KIT/scripts/export.py" apple <dest>`는 같은 앱 타깃에 넣을 여섯 파일을 복사한다. iOS 17·macOS 14 이상에서 Prism과 Dew를 그린다.
+
+- [GlassomScene.swift](../assets/native/apple/GlassomScene.swift): 배경을 한 번 준비하는 `GlassomBackdrop`, 뷰에 유리를 붙이는 `.glassomPane(...)`
+- [GlassomUI.swift](../assets/native/apple/GlassomUI.swift): 배경 레이어에 좌표로 그리는 `.glassomUI(in:)`, `.glassomSlider(in:)`, `.glassomSwitch(in:)`와 스타일 선택 `GlassomStyle`
+- [GlassomDew.swift](../assets/native/apple/GlassomDew.swift): Dew의 판, 손잡이와 막대
+- [GlassomSwiftUIKit.swift](../assets/native/apple/GlassomSwiftUIKit.swift): `GlassomButton`, `GlassomChoicePill`, `GlassomSwitch`, `GlassomRow`, `GlassomMeter`, `GlassomBadge`, `GlassomPresetBackdrop`와 `.glassomTheme(...)`
+- [GlassomTokens.swift](../assets/native/apple/GlassomTokens.swift): `tokens.json`에서 만든 색, 반경과 여백. Dew의 색은 `dewLight`와 `dewDark`
+- [GlassomUI.metal](../assets/native/apple/GlassomUI.metal): `glassomUI`, `glassomSlider`, `glassomSwitch`와 Dew의 `glassomDew`, `glassomDewScene`, `glassomDewLens`
+
+### 화면에 붙이기
+
+루트를 `GlassomBackdrop`으로 감싸고 카드, 버튼, 시트마다 `.glassomPane(...)`을 붙인다. 판은 자기 위치를 스스로 찾으므로 스크롤되는 카드나 다른 내용 위에 뜨는 시트에도 좌표를 넘기지 않는다. 반경 0은 캡슐이다.
 
 ```swift
 import SwiftUI
 
-@available(iOS 17, macOS 14, *)
+struct ReadingScreen: View {
+    @Environment(\.colorScheme) private var scheme
+    @State private var style = GlassomStyle.default
+    @State private var reminder = true
+
+    var body: some View {
+        GlassomBackdrop(id: "Alpine") {
+            Image("Alpine").resizable().scaledToFill()
+        } content: {
+            ScrollView {
+                VStack(spacing: GlassomTokens.Spacing.s4) {
+                    GlassomRow("알림", subtitle: "매일 저녁 8시") { GlassomSwitch(isOn: $reminder) }
+                        .padding(GlassomTokens.Spacing.cardPad)
+                        .glassomPane(radius: GlassomTokens.Radius.card)
+                    Button("읽기 시작") {}
+                        .buttonStyle(.plain)
+                        .frame(maxWidth: .infinity, minHeight: GlassomTokens.Spacing.touchMin)
+                        .glassomPane()
+                }
+                .padding(GlassomTokens.Spacing.pagePad)
+            }
+        }
+        .glassomTheme(isDark: scheme == .dark, style: style)
+    }
+}
+```
+
+- 배경은 정지된 그림이어야 한다. 크기, 화면 배율, 밝기 모드 또는 `id`가 바뀌면 다시 준비한다. 사진을 바꿀 때는 `id`에 사진의 이름을 넣는다. 새 유리가 준비될 때까지 이전 배경을 유지한다. 처음 켤 때는 준비가 끝날 때까지 판이 단색으로 보인다.
+- `style`은 `.glassomTheme(...)`에서 정한다. `glassomUI(in:style:)`처럼 직접 지정한 값이 우선한다. 지정하지 않으면 `GlassomStyle.default`이고 `apple --style dew`가 이 값을 바꾼다. `opacityPercent`를 생략하면 Prism은 22%, Dew는 50%다. 사용자가 조정한 값은 스타일마다 따로 저장한다.
+- 시트처럼 가장 위에 뜨는 판에는 `role: .dock, frostLevel: 0.9`를 지정한다. 판 안의 판은 Prism에서 서리 유리, Dew에서 옅게 채운 면이 된다.
+- `.sheet`나 `.popover`로 띄운 화면은 별도의 계층이라 배경 좌표가 이어지지 않는다. 같은 `GlassomBackdrop` 안에 겹쳐 놓거나 그 화면에 새 `GlassomBackdrop`을 둔다.
+- 판은 준비한 배경만 비춘다. 막대 아래로 지나가는 글자나 다른 판은 비추지 않는다.
+
+### Dew의 조작부
+
+`GlassomSwitch`는 스타일을 따라 바뀐다. 슬라이더는 `Color.clear.glassomSlider(in:..., style: .dew, lift:)`로 그린다. 누르는 동안 `lift`를 0에서 1로 올리면 흰 손잡이가 유리로 떠오른다. Prism의 슬라이더는 불투명한 배경 레이어에 그려야 한다. 두 스타일의 손잡이는 같은 폭을 움직이므로 끌기 계산을 함께 쓴다.
+
+선택한 탭에는 `.glassomPane(role: .selection)`을 놓고, 옮기는 동안에는 막대 전체에 `.glassomUI(in: 렌즈의 위치, role: .knob, style: .dew)`를 적용한다. 렌즈가 막대와 그 위의 글자를 함께 굴절시킨다.
+
+Dew는 글자 뒤의 명암을 유리의 톤으로 맞춘다. 밝은 화면의 50%에서는 어떤 배경에서도 `ink`가 5.7:1 이상이다. 어두운 화면에서는 흰 배경 위의 작은 판이 2:1까지 내려간다. 밝은 사진을 쓰면 배경을 어둡게 하거나 불투명도를 75% 이상으로 올리고 실제 화면에서 다시 잰다.
+
+### 좌표로 그리기
+
+움직이는 배경이나 SwiftUI 밖에서 좌표를 관리하는 화면에는 배경 레이어에 직접 적용한다. iOS 17·macOS 14 이상에서 [layerEffect](https://developer.apple.com/documentation/swiftui/view/layereffect%28_%3Amaxsampleoffset%3Aisenabled%3A%29)와 [Shader.Argument](https://developer.apple.com/documentation/swiftui/shader/argument)를 사용한다. Prism은 레이어 범위, 판의 위치와 크기, 반경, 베일, 역할, 대비, 화면 배율, `frostLevel`, `tintRgba`, `darkMode` 순서가 Swift와 Metal에서 같아야 한다.
+
+```swift
 struct ReadingPanel: View {
     var body: some View {
         GeometryReader { proxy in
@@ -159,7 +215,11 @@ struct ReadingPanel: View {
 
 SwiftUI는 `maxSampleOffset`을 계산할 때 2단 TIR 윤곽선 광도파관의 최대 탐색 폭(`164pt`)과 모서리·사각형 광학 반경 중 더 큰 값을 사용한다. 반경이 작은 카드도 넓게 휘고 윤곽선을 따라 빛을 모으므로 레이어를 미리 자르면 가장자리에 복제된 선이나 광원 끊김이 생긴다.
 
-`Alpine`에는 앱이 관리하는 불투명 이미지를 지정한다. 보이는 전체 배경에 효과를 적용하고 위치와 반경을 로컬 포인트로 전달한다. `darkInk`는 투명도 줄이기에서 전경색에 어울리는 바탕을 선택한다. 모션은 호스트의 `accessibilityReduceMotion`을 따른다. 현재 예제는 별도 흐림 텍스처 대신 `diffuse(..., 2.35f)` 9-tap 커널로 맑은 리퀴드 글래스 흐림을 근사한다. 플랫폼 뷰를 포함한 레이어와 구형 OS에서는 지원 여부를 확인하고 단색 표면을 준비한다.
+`Alpine`에는 앱이 관리하는 불투명 이미지를 지정한다. 보이는 전체 배경에 효과를 적용하고 위치와 반경을 로컬 포인트로 전달한다. `darkInk`는 투명도 줄이기에서 전경색에 어울리는 바탕을 선택한다. 모션은 호스트의 `accessibilityReduceMotion`을 따른다. 이 방식은 별도 흐림 텍스처가 없다. Prism은 `diffuse(..., 2.35f)` 9-tap 커널로 흐림을 근사하고, Dew는 판마다 44곳을 읽는다. M5 맥에서 잰 Dew의 GPU 비용은 Prism의 두 배쯤이고 `GlassomBackdrop`을 쓰면 절반쯤이다. 플랫폼 뷰를 포함한 레이어와 구형 OS에서는 지원 여부를 확인하고 단색 표면을 준비한다.
+
+Prism의 `.glassomUI(in:)`를 여러 번 이어 쓰면 한 번마다 읽을 레이어가 사방으로 164pt씩 커진다. 3배 화면의 시뮬레이터에서는 여섯 번째부터 배경까지 사라졌다. 호출마다 뒤에 `.clipped()`를 붙이면 열두 번까지 정상으로 그려졌다. Dew에는 이 처리가 들어 있다.
+
+적용 후 `node "$KIT/scripts/check-native.mjs" --platform apple <앱 소스 경로>`로 정합성을 확인한다.
 
 ## OpenGL ES 3.0과 WebGL 2
 
@@ -174,7 +234,7 @@ SwiftUI는 `maxSampleOffset`을 계산할 때 2단 TIR 윤곽선 광도파관의
 
 앱 코드가 있는 디렉터리에서 플랫폼을 하나씩 검사한다. 키트 자체와 함께 배포된 런타임 파일만 있는 경로는 연동을 확인할 수 없다. Android와 Apple이 섞여 있으면 각 대상의 소스와 기기 기록을 분리한다.
 
-소스 검사는 앱 코드에서 공식 컴포넌트, 광학 호출, 토큰 참조를 나눠 보고한다. Compose는 `GlassomBackdrop`과 판을 그리는 컴포넌트 또는 `glassomPane`을 함께 찾는다. Views는 같은 파일에서 `GlassomScene`, `GlassOptics`, `bindTo`와 그리기 호출을 찾는다. SwiftUI의 배경 그라데이션과 버튼만으로는 광학 경로를 확인할 수 없다. `.glassomUI(...)`, `.glassomSlider(...)` 또는 `.glassomSwitch(...)`가 필요하다. 이 검사는 호출 관계나 실행 여부를 보장하지 않는다. 래퍼와 별칭을 쓴 앱은 실제 호출과 빌드 결과를 함께 확인한다.
+소스 검사는 앱 코드에서 공식 컴포넌트, 광학 호출, 토큰 참조를 나눠 보고한다. Compose는 `GlassomBackdrop`과 판을 그리는 컴포넌트 또는 `glassomPane`을 함께 찾는다. Views는 같은 파일에서 `GlassomScene`, `GlassOptics`, `bindTo`와 그리기 호출을 찾는다. SwiftUI의 배경 그라데이션과 버튼만으로는 광학 경로를 확인할 수 없다. `GlassomBackdrop`과 `.glassomPane(...)`을 함께 쓰거나 `.glassomUI(...)`, `.glassomSlider(...)`, `.glassomSwitch(...)` 중 하나가 필요하다. 이 검사는 호출 관계나 실행 여부를 보장하지 않는다. 래퍼와 별칭을 쓴 앱은 실제 호출과 빌드 결과를 함께 확인한다.
 
 ```sh
 node "$KIT/scripts/check-native.mjs" --platform android path/to/android-app
@@ -183,6 +243,12 @@ node "$KIT/scripts/verify-project.mjs" --config project.json
 ```
 
 [프로젝트 검증 설정](verification.md)으로 기준·후보 PNG 폴더를 비교한다. [빌드·실행과 기기 측정](measurements.md)은 같은 플랫폼, 기기, 빌드, 시나리오 식별자를 사용한다. Apple의 Metal 출력은 Apple 기기에서, GLSL의 재질은 실제 호스트 텍스처와 배경 좌표에서 별도로 확인한다.
+
+### Apple 실행 기록
+
+- **확인한 환경:** Xcode 27.3. iPhone 18 Pro 시뮬레이터(iOS 27.2, 3배 화면)와 macOS 27.4(Apple M5, 2배 화면)에서 카드, 버튼, 탭, 슬라이더, 스위치, 시트를 밝은 화면과 어두운 화면, 불투명도 0~100%로 실행했다. 대비 증가와 투명도 줄이기도 켜서 확인했다.
+- **빌드만 확인한 환경:** 최소 버전 iOS 17·macOS 14의 앱 빌드, iPhone용 서명 없는 빌드, tvOS 17·visionOS 1의 타입 검사.
+- **확인하지 않은 것:** 실제 iPhone과 iPad의 화면과 속도, iOS 17·18·26과 macOS 14·15·26에서의 실행.
 
 ### 이전 기록 (3.5)
 - **웹 (Vanilla 1-Link · Tailwind Preset · Catalog · Demo · Prism):** Windows Chrome 159 WebGL 2 / Canvas 2D (`sync_tokens.py --check`, `check.mjs`, `prism.mjs`, `check-ui.mjs`) 실측 통과 — `.xg-sheet` Layer 2 `+22%` 프로스티드 밉맵 블러 및 Prism Eclipse 크리스털 스위치 검증.
