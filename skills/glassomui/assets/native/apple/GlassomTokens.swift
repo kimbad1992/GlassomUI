@@ -71,6 +71,44 @@ public enum GlassomTokens {
         chart3: Color(red: 0.4667, green: 0.9216, blue: 0.8471)
     )
 
+    public static let dewLight = Palette(
+        ink: Color(red: 0.0000, green: 0.0000, blue: 0.0000),
+        muted: Color(red: 0.2275, green: 0.2275, blue: 0.2510),
+        accent: Color(red: 0.0000, green: 0.4667, blue: 0.9020),
+        progress: Color(red: 0.0000, green: 0.5333, blue: 1.0000),
+        success: light.success,
+        warning: light.warning,
+        danger: light.danger,
+        highlight: Color(red: 0.4627, green: 0.4627, blue: 0.5020, opacity: 0.3200),
+        tonal: Color(red: 0.4627, green: 0.4627, blue: 0.5020, opacity: 0.1400),
+        border: Color(red: 0.2353, green: 0.2353, blue: 0.2627, opacity: 0.1600),
+        paper: light.paper,
+        pageInk: Color(red: 0.0000, green: 0.0000, blue: 0.0000),
+        backdrop: light.backdrop,
+        chart1: light.chart1,
+        chart2: light.chart2,
+        chart3: light.chart3
+    )
+
+    public static let dewDark = Palette(
+        ink: Color(red: 1.0000, green: 1.0000, blue: 1.0000),
+        muted: Color(red: 0.8627, green: 0.8627, blue: 0.8863),
+        accent: Color(red: 0.2392, green: 0.6588, blue: 1.0000),
+        progress: Color(red: 0.0000, green: 0.5686, blue: 1.0000),
+        success: dark.success,
+        warning: dark.warning,
+        danger: dark.danger,
+        highlight: Color(red: 0.4627, green: 0.4627, blue: 0.5020, opacity: 0.4400),
+        tonal: Color(red: 0.4627, green: 0.4627, blue: 0.5020, opacity: 0.2600),
+        border: Color(red: 1.0000, green: 1.0000, blue: 1.0000, opacity: 0.1500),
+        paper: dark.paper,
+        pageInk: dark.pageInk,
+        backdrop: dark.backdrop,
+        chart1: dark.chart1,
+        chart2: dark.chart2,
+        chart3: dark.chart3
+    )
+
     public enum Radius {
         public static let card: CGFloat = 28
         public static let cardCompact: CGFloat = 24

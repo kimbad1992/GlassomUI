@@ -44,6 +44,10 @@ for(const style of styles){
   build('android',style+'/android',style);
   const app=join(out,style);
   assert.ok(read(join(app,'android/GlassOptics.java')).includes('DEFAULT_MATERIAL = Material.'+style.toUpperCase()+';'));
+  if(style!=='tactile'){
+    build('apple',style+'/apple',style);
+    assert.ok(read(join(app,'apple/GlassomUI.swift')).includes('static let `default`: GlassomStyle = .'+style+'\n'));
+  }
   assert.deepEqual(readFileSync(join(app,'existing/glassomui.js')),readFileSync(join(app,'glass/glassomui.js')));
   if(style==='prism')assert.deepEqual(readFileSync(join(app,'glass/glassomui.js')),
     readFileSync(join(out,'default/glass/glassomui.js')));

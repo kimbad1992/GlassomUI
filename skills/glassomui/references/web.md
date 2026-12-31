@@ -115,7 +115,7 @@ console.log(ui.requestedStyle, ui.style, ui.engine); // 예: tactile tactile web
 | 흐림 | 배경이 맑게 비친다 | 기본값에서는 배경의 색만 남을 만큼 크게 흐리다 | 불투명도를 올리면 배경이 부드러워지고 잉크색 또는 종이색이 짙어진다 |
 | 손잡이 | 크리스털 | 흰색. 누르거나 움직이는 동안에만 유리가 된다 | 볼록한 크리스털과 슬라이더의 손잡이 홈 |
 | 하단 메뉴 | 배경만 굴절시킨다 | 아래로 스크롤되는 내용까지 비춘다 | 배경을 굴절시키고 탭을 누르면 짧은 반사광이 번진다 |
-| 그리는 곳 | WebGL 2, Canvas 2D, Android, Apple, GLSL | WebGL 2, Android | WebGL 2, Android, 정적 Canvas 2D |
+| 그리는 곳 | WebGL 2, Canvas 2D, Android, Apple, GLSL | WebGL 2, Android, Apple | WebGL 2, Android, 정적 Canvas 2D |
 
 ```js
 const ui = GlassomUI.mount(root, {style: 'dew'});

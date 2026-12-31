@@ -24,14 +24,14 @@ description: 'GlassomUI(글래썸UI, 글래썸 UI) 시연 재현, 새 앱 제작
 
 사용자가 지정한 이름을 아래 한 값으로 정규화한다. 예를 들어 `$glassomui 기존 앱의 설정 화면에 택타일을 적용해 줘`는 `tactile`을 뜻한다. 밝기 설정 `theme: 'light' | 'dark' | 'auto'`와 재질 설정 `style`을 구분한다.
 
-| 요청 | 내보내기와 웹 `style` | Android | 확인할 특징 |
-| --- | --- | --- | --- |
-| Prism · 프리즘 | `prism` | `GlassStyle.Prism` | 맑고 볼록한 렌즈 |
-| Dew · 듀 | `dew` | `GlassStyle.Dew` | 부드러운 흐림, 색 분산 없는 곡면 |
-| Tactile · 택타일 | `tactile` | `GlassStyle.Tactile` | [마감, 물결과 3D 미디어](references/tactile.md) |
+| 요청 | 내보내기와 웹 `style` | Android | Apple | 확인할 특징 |
+| --- | --- | --- | --- | --- |
+| Prism · 프리즘 | `prism` | `GlassStyle.Prism` | `GlassomStyle.prism` | 맑고 볼록한 렌즈 |
+| Dew · 듀 | `dew` | `GlassStyle.Dew` | `GlassomStyle.dew` | 부드러운 흐림, 색 분산 없는 곡면 |
+| Tactile · 택타일 | `tactile` | `GlassStyle.Tactile` | 없음 | [마감, 물결과 3D 미디어](references/tactile.md) |
 
 - 선택을 생략한 새 앱은 Prism이다. 기존 앱에서는 앱의 명시적 설정과 저장된 선택을 유지한다. 여러 스타일을 비교해 달라는 요청이면 같은 콘텐츠로 스타일별로 내보낸다. 알 수 없는 이름을 Prism으로 치환하지 않는다.
-- 요청한 스타일로 내보내고 앱의 마운트 옵션, 상태 복원, 초기 선택 버튼과 검증 설정을 함께 확인한다. 저장된 사용자 값을 지우지 않는다. **요청한 스타일과 실제 스타일, 엔진, 대체 경로**를 결과에 적는다. Apple·GLSL은 Prism만 지원한다. 지원하지 않는 조합은 내보내기 전에 알리고 해당 플랫폼에서 다른 재질이 적용됐다고 보고하지 않는다.
+- 요청한 스타일로 내보내고 앱의 마운트 옵션, 상태 복원, 초기 선택 버튼과 검증 설정을 함께 확인한다. 저장된 사용자 값을 지우지 않는다. **요청한 스타일과 실제 스타일, 엔진, 대체 경로**를 결과에 적는다. Apple은 Prism과 Dew를, GLSL은 Prism만 지원한다. 지원하지 않는 조합은 내보내기 전에 알리고 해당 플랫폼에서 다른 재질이 적용됐다고 보고하지 않는다.
 
 ## 웹
 
@@ -78,13 +78,13 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory my-app
 | 내보내기 | 앱에 연결할 항목 | 실제 경로 확인 |
 | --- | --- | --- |
 | `android` | `GlassomBackdrop`과 Compose 키트 또는 `GlassomScene.bindTo(GlassOptics)`를 사용하는 Views. 기본 Prism 22, Dew와 Tactile 50 | 그리기 후 `getLastSurfacePath()`. API 31·32는 비트맵, 33 이상은 지원되는 가속 캔버스에서 AGSL |
-| `apple` | SwiftUI, Metal, 토큰, `GlassomSwiftUIKit`을 같은 앱 타깃에 추가. iOS 17·macOS 14 이상에서 Prism | 실제 빌드와 호스트에서 `.glassomUI(...)` 및 배경 좌표 확인 |
+| `apple` | Swift 파일 다섯 개와 `GlassomUI.metal`을 같은 앱 타깃에 추가하고 `GlassomBackdrop` 안에서 `.glassomPane(...)`을 붙인다. iOS 17·macOS 14 이상. 기본 Prism 22, Dew 50 | 실제 빌드와 실행 화면. 좌표로 그리는 `.glassomUI(...)`는 배경 좌표까지 확인 |
 | `glsl` | Prism용 `glass.frag`, 동일 좌표의 `sharp`, `mist`, `illumination` | 실제 호스트 프로그램의 컴파일, 링크, 텍스처와 출력 확인 |
 
 ## 디자인과 검증
 
 - 브랜드 색과 글꼴은 공식 슬롯을 사용한다. 조작 영역은 44px·dp·pt 이상으로 유지한다. [아이콘](assets/web/glassomui-icons.svg)은 24×24, 선 두께 1.85 기준이다. 고대비, 동작 줄이기, 투명도 줄이기와 강제 색상을 우선한다.
-- [광학 규격](references/optics.md)의 네 도형, 윤곽선 반사, 색 분산과 겹침 방식을 유지한다. 라이트 테마의 유리 밖 사진을 보정하거나 유리 위에 불투명 채움, 흰 선, 추가 `backdrop-filter`를 덧대지 않는다. Dew의 곡선 보정은 웹 렌더러에서 처리한다.
+- [광학 규격](references/optics.md)의 네 도형, 윤곽선 반사, 색 분산과 겹침 방식을 유지한다. 라이트 테마의 유리 밖 사진을 보정하거나 유리 위에 불투명 채움, 흰 선, 추가 `backdrop-filter`를 덧대지 않는다. Dew의 곡선 보정은 렌더러에서 처리한다.
 - 실제 앱에서 [검증 설정](references/verification.md)을 만들고 `node "$KIT/scripts/verify-project.mjs" --config <설정.json>`을 실행한다. 재현 가능한 테스트 데이터와 안전한 조작을 선택한다. 웹에서는 모든 마운트 루트와 예상 상태, 이동하는 판·글자 쌍을 지정한다. 원본과 같은 상태에서 PNG 전체를 비교하고 겹침 순서 변경, 빠른 반전, 최종 위치, 정지 상태도 확인한다. 각 이동 단계가 고정되고 다른 부분이 움직이지 않으면 `motion.composite`로 [브라우저 합성 화면](references/verification.md#드래그-중-합성-화면)까지 대조한다.
 - 웹의 빠른 점검은 `node "$KIT/scripts/check-ui.mjs" wave/index.html --style tactile --expect-pane '#wave' --live`처럼 실제 카드 선택자로 실행한다. 닫힌 대화상자는 `verify-project.mjs`에서 여는 조작과 `roots[].panes`를 지정한다. 시연 재현은 `node "$KIT/scripts/check-presets.mjs" comparison`, Tactile 입력은 `node "$KIT/scripts/check-tactile.mjs" wave`로 확인한다.
 - 네이티브 소스 점검은 `node "$KIT/scripts/check-native.mjs" --platform android <앱 소스 경로>` 또는 `--platform apple`이다.

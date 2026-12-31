@@ -2,7 +2,7 @@
 // Mirrors glassomui-kit.css (Web) and GlassomComposeKit.kt (Android) 1:1.
 // Supports 2-tier frosted layering (glassomLayerDepth), Prism Eclipse crystal toggle,
 // Prism analytical crystal slider, and Optical Tinted Liquid Glass CTAs.
-// Requires: GlassomTokens.swift, GlassomUI.swift, GlassomUI.metal (via `export.py apple`).
+// Requires: GlassomTokens.swift, GlassomUI.swift, GlassomDew.swift, GlassomUI.metal (via `export.py apple`).
 import SwiftUI
 
 @available(iOS 17.0, macOS 14.0, *)
@@ -31,9 +31,32 @@ public enum GlassomBadgeTone {
     case neutral, accent, success, warning, danger
 }
 
+public extension GlassomStyle {
+    /// Where the opacity starts when an app has not stored its own. Keep one value per style.
+    var defaultOpacity: Double {
+        switch self {
+        case .prism: return GlassomTokens.Optics.appOpacity
+        case .dew: return GlassomTokens.Optics.defaultOpacity
+        }
+    }
+
+    func palette(isDark: Bool) -> GlassomTokens.Palette {
+        switch self {
+        case .prism: return isDark ? GlassomTokens.dark : GlassomTokens.light
+        case .dew: return isDark ? GlassomTokens.dewDark : GlassomTokens.dewLight
+        }
+    }
+}
+
 @available(iOS 17.0, macOS 14.0, *)
 private struct GlassomPaletteKey: EnvironmentKey {
-    static let defaultValue: GlassomTokens.Palette = GlassomTokens.dark
+    static let defaultValue: GlassomTokens.Palette = GlassomStyle.default.palette(isDark: true)
+}
+
+/// Dew switches are green like the system's, unless the app has a brand color.
+@available(iOS 17.0, macOS 14.0, *)
+private struct GlassomSwitchTintKey: EnvironmentKey {
+    static let defaultValue: Color? = nil
 }
 
 @available(iOS 17.0, macOS 14.0, *)
@@ -55,6 +78,10 @@ public extension EnvironmentValues {
     var glassomIsDark: Bool {
         get { self[GlassomDarkKey.self] }
         set { self[GlassomDarkKey.self] = newValue }
+    }
+    fileprivate var glassomSwitchTint: Color? {
+        get { self[GlassomSwitchTintKey.self] }
+        set { self[GlassomSwitchTintKey.self] = newValue }
     }
     /// 0 = Layer 1 crystal-clear glass, 1+ = Layer 2 top-most overlapping frosted glass.
     var glassomLayerDepth: Int {
@@ -103,6 +130,7 @@ public struct GlassomPresetBackdrop: View {
 public struct GlassomButton: View {
     @Environment(\.glassomPalette) private var palette
     @Environment(\.glassomIsDark) private var isDark
+    @Environment(\.glassomStyle) private var style
     private let title: String
     private let variant: GlassomButtonVariant
     private let fullWidth: Bool
@@ -126,7 +154,7 @@ public struct GlassomButton: View {
         }()
         let fg: Color = {
             switch variant {
-            case .primary: return isDark ? Color(red: 0.016, green: 0.078, blue: 0.153) : .white
+            case .primary: return isDark && style == .prism ? Color(red: 0.016, green: 0.078, blue: 0.153) : .white
             case .ink: return isDark ? Color(red: 0.027, green: 0.071, blue: 0.118) : .white
             case .standard, .ghost: return palette.ink
             }
@@ -150,6 +178,7 @@ public struct GlassomButton: View {
 public struct GlassomChoicePill: View {
     @Environment(\.glassomPalette) private var palette
     @Environment(\.glassomIsDark) private var isDark
+    @Environment(\.glassomStyle) private var style
     private let title: String
     private let selected: Bool
     private let circular: Bool
@@ -164,7 +193,7 @@ public struct GlassomChoicePill: View {
 
     public var body: some View {
         let bg = selected ? palette.progress : palette.tonal
-        let fg = selected ? (isDark ? Color(red: 0.016, green: 0.078, blue: 0.153) : .white) : palette.ink
+        let fg = selected ? (isDark && style == .prism ? Color(red: 0.016, green: 0.078, blue: 0.153) : .white) : palette.ink
         Button(action: action) {
             Text(title)
                 .font(.system(size: 14, weight: selected ? .bold : .semibold))
@@ -239,17 +268,34 @@ public struct GlassomMeter: View {
 }
 
 /// Official Prism Day/Night Eclipse Crystal Toggle Switch for SwiftUI (60x31pt capsule inside 72x44pt touch target).
+/// Dew draws a 63x28pt capsule in the same target. Its white thumb turns into glass while it is pressed or moving.
 @available(iOS 17.0, macOS 14.0, *)
 public struct GlassomSwitch: View {
     @Environment(\.glassomPalette) private var palette
     @Environment(\.glassomIsDark) private var isDark
+    @Environment(\.glassomStyle) private var style
+    @Environment(\.glassomSwitchTint) private var tint
     @Binding private var isOn: Bool
 
     public init(isOn: Binding<Bool>) {
         self._isOn = isOn
     }
 
-    public var body: some View {
+    @ViewBuilder public var body: some View {
+        switch style {
+        case .prism: prism
+        case .dew: dew
+        }
+    }
+
+    private var dew: some View {
+        Button { isOn.toggle() } label: { Color.clear }
+            .buttonStyle(GlassomDewSwitchStyle(isOn: isOn, accent: tint ?? palette.progress, night: isDark))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityValue(isOn ? "On" : "Off")
+    }
+
+    private var prism: some View {
         Button {
             withAnimation(.spring(response: 0.36, dampingFraction: 0.78)) {
                 isOn.toggle()
@@ -285,6 +331,28 @@ public struct GlassomSwitch: View {
     }
 }
 
+@available(iOS 17.0, macOS 14.0, *)
+private struct GlassomDewSwitchStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    let isOn: Bool
+    let accent: Color
+    let night: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        let held = configuration.isPressed && !reduceMotion && !reduceTransparency
+        // The held thumb and its shadow reach past the touch target, so their layer is larger than the control.
+        GlassomDewTrack(on: isOn ? 1 : 0, accent: accent, night: night)
+            .frame(width: 112, height: 76)
+            .modifier(GlassomDewThumb(x: isOn ? 67 : 45, y: 38, lift: held ? 1 : 0, night: night))
+            .padding(.horizontal, -20)
+            .padding(.vertical, -16)
+            .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.82), value: isOn)
+            .animation(reduceMotion ? nil : .easeOut(duration: held ? 0.14 : 0.34), value: held)
+            .contentShape(Rectangle())
+    }
+}
+
 /// Official Status Badge (.xg-badge).
 @available(iOS 17.0, macOS 14.0, *)
 public struct GlassomBadge: View {
@@ -317,15 +385,20 @@ public struct GlassomBadge: View {
 }
 
 /// Helper to bind GlassomUI palette (with optional Brand Accent Slots) to any SwiftUI subtree.
+/// `style` reaches the kit controls and every `glassomUI`, `glassomSlider` and `glassomSwitch` inside.
 @available(iOS 17.0, macOS 14.0, *)
 public extension View {
-    func glassomTheme(isDark: Bool, brand: GlassomBrandSlots = GlassomBrandSlots()) -> some View {
-        let base = isDark ? GlassomTokens.dark : GlassomTokens.light
-        let palette = base.withBrand(
+    func glassomTheme(isDark: Bool, brand: GlassomBrandSlots = GlassomBrandSlots(),
+                      style: GlassomStyle = .default) -> some View {
+        let progress = isDark ? brand.progressDark : brand.progressLight
+        let palette = style.palette(isDark: isDark).withBrand(
             accent: isDark ? brand.accentDark : brand.accentLight,
-            progress: isDark ? brand.progressDark : brand.progressLight
+            progress: progress
         )
+        let green = isDark ? Color(red: 0.188, green: 0.820, blue: 0.345) : Color(red: 0.204, green: 0.780, blue: 0.349)
         return environment(\.glassomPalette, palette)
             .environment(\.glassomIsDark, isDark)
+            .environment(\.glassomStyle, style)
+            .environment(\.glassomSwitchTint, style == .dew ? progress ?? green : nil)
     }
 }
